@@ -15,9 +15,12 @@ import { ReasoningBlock } from '../message/ReasoningBlock'
 import { RunProcess, type ProcessItem } from './RunProcess'
 import { ProcessGroup } from './ProcessGroup'
 import { splitProcessSegments } from './process-segments'
-import { toolLabel } from '../tools/labels'
-import { summarizeToolArgs } from '../tools/summaries'
 import { RunRunningStatus } from './RunClock'
+import {
+  liveActivityDetail,
+  parseRunStartedAt,
+  settledReasoningText,
+} from './run-live-detail'
 import {
   cycleRunDisplayMode,
   useRunDisplayPolicy,
@@ -136,61 +139,30 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
   // 只在作答阶段自动收起，避免长过程把正在流式的回答推出视口。
   const open = grouped ? false : !answering
   const showProcessBody = !grouped && open
-  // 标准视图：活动行实时显示“正在分析请求 · <思考最近段落>”，
-  // 详细视图保持原有的逐条过程时间线。
-  const runningCall = calls.find((call) => call.status === 'running')
-  // 标准视图的活动详情（参考 DSH runningDetail）：正在跑工具时显示工具摘要，
-  // 否则显示思考的最近段落——这就是截图里“正在分析请求 · 第二段…”的那一段。
-  const toolDetail =
-    runningCall === undefined
-      ? ''
-      : [toolLabel(runningCall), summarizeToolArgs(runningCall)]
-          .filter((part) => part !== '')
-          .join(' · ')
-  // 详情只在“思考/工具”阶段显示：作答阶段的正文自己会流式出现，
-  // 完成后的状态行变成“已完成，用时 X”，都不应残留最后一段思考。
-  // DSH 的 liveProcessDetail 是"组标题里的当前动作摘要"：只在过程正文
-  // 折叠时才需要；正文展开时其中已含同样的思考/工具行，再显示一次就重复。
-  const showLiveDetail =
-    policy.liveProcessDetail &&
-    props.runActive &&
-    !showProcessBody &&
-    props.runActivity?.phase !== 'answering'
-  const detail = showLiveDetail
-    ? toolDetail !== ''
-      ? toolDetail
-      : latestReasoningDetail(
-          [
-            ...processItems,
-            ...(props.finalItem !== null ? [props.finalItem] : []),
-          ],
-          props.streamingReasoning,
-        )
-    : ''
-  // 用于“思考”行的完整思考文本：取最后一条带 reasoning 的消息（运行中优先流式）。
-  const reasoningText = (() => {
-    if (!policy.settledReasoningPreview) return ''
-    const items = [
+  // 过程区 + 最终消息一起参与"实时摘要/思考预览"的取值：最终消息的思考
+  // 也会被并入过程时间线（见上面的 processItems）。
+  const allItems = useMemo(
+    () => [
       ...processItems,
       ...(props.finalItem !== null ? [props.finalItem] : []),
-    ]
-    for (let index = items.length - 1; index >= 0; index -= 1) {
-      const id = items[index].message.id
-      const streamed = props.streamingReasoning?.[id]
-      const text = streamed ?? items[index].message.reasoning ?? ''
-      if (text === '') continue
-      return text
-    }
-    return ''
-  })()
-  // 分组档位下各组自带折叠态；折叠标题可见时不再补 settled 预览行，
-  // 因为标题本身已经概括了"做了什么"。
-  const groupedOpen = false
-  const runStartedMs =
-    props.runStartedAt !== null && props.runStartedAt !== undefined
-      ? Date.parse(props.runStartedAt)
-      : Number.NaN
-  const startedAtMs = Number.isNaN(runStartedMs) ? null : runStartedMs
+    ],
+    [processItems, props.finalItem],
+  )
+  const detail = liveActivityDetail({
+    policy,
+    runActive: props.runActive,
+    showProcessBody,
+    phase: props.runActivity?.phase,
+    calls,
+    items: allItems,
+    streamingReasoning: props.streamingReasoning,
+  })
+  const reasoningText = settledReasoningText({
+    policy,
+    items: allItems,
+    streamingReasoning: props.streamingReasoning,
+  })
+  const startedAtMs = parseRunStartedAt(props.runStartedAt)
 
   return (
     <div className="run-block">
@@ -263,7 +235,7 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           )}
           {policy.settledReasoningPreview &&
             !props.runActive &&
-            !(grouped ? groupedOpen : open) &&
+            !showProcessBody &&
             reasoningText !== '' && (
               <ReasoningBlock compact text={reasoningText} active={false} />
             )}
@@ -284,9 +256,10 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           message={props.finalItem.message}
           toolCalls={props.finalItem.toolCalls}
           hideReasoning={
-            // 仅当该思考已在上方过程区可见（正文展开且时间线渲染了它）时隐藏，
-            // 否则折叠态会让思考彻底消失。
-            showProcessBody || policy.settledReasoningPreview
+            // 分组档位：思考归组标题管——组里已含它，或按 anchored 档位
+            // 有意不显示（compact 的 settledReasoningPreview=false）。
+            // 平铺档位：只有过程正文确实展开、思考已在上面渲染时才隐藏。
+            grouped || showProcessBody
           }
           hideActivity={true}
           runActive={props.runActive}
@@ -325,37 +298,4 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
       )}
     </div>
   )
-}
-
-/**
- * 标准视图活动详情（参考 DSH liveReasoningDetail）：取最后一条仍在流式的
- * 思考，按其最后一个非空段落压平后前截断；这就是截图里“·”之后实时推进
- * 的那段文字。
- */
-function latestReasoningDetail(
-  items: ProcessItem[],
-  streamingReasoning: Record<string, string> | undefined,
-): string {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    const message = items[index].message
-    const text = streamingReasoning?.[message.id] ?? message.reasoning ?? ''
-    if (text === '') continue
-    const paragraphs = text.split(/\r?\n[\t ]*\r?\n/)
-    for (let p = paragraphs.length - 1; p >= 0; p -= 1) {
-      const detail = paragraphs[p]
-        .replaceAll('**', '')
-        .replace(/\s+/g, ' ')
-        .trim()
-      if (detail !== '') return truncateLiveDetail(detail)
-    }
-  }
-  return ''
-}
-
-const LIVE_DETAIL_MAX = 120
-
-function truncateLiveDetail(text: string): string {
-  return text.length > LIVE_DETAIL_MAX
-    ? `${text.slice(0, LIVE_DETAIL_MAX)}…`
-    : text
 }

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import type {
   Message,
   ResourceLink,
+  Run,
   ToolCall,
 } from '@reflexion-os-studio/runtime-client'
 import { MarkdownCore } from '../../../components/markdown/md-core'
@@ -22,7 +23,7 @@ interface ProcessGroupProps {
   groupIndex: number
   policy: RunDisplayPolicy
   runActive: boolean
-  runStatus?: string
+  runStatus?: Run['status']
   durationMs: number | null
   streaming: Record<string, string>
   streamingReasoning: Record<string, string>
@@ -39,7 +40,10 @@ interface ProcessGroupProps {
  */
 export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
   const [override, setOverride] = useState<boolean | null>(null)
-  const grouped = props.policy.stepGrouping !== 'none'
+  // 只有同时满足"可分组 + 折叠已完成轮次"才渲染组标题；verbose 档
+  // （foldCompletedTurns=false）应保持平铺。
+  const grouped =
+    props.policy.stepGrouping !== 'none' && props.policy.foldCompletedTurns
   // collapsed：默认收起；history：最近一组跟随运行状态；none：始终平铺。
   const followLatest =
     props.policy.stepGrouping === 'history' &&
@@ -70,7 +74,7 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
       {grouped && (
         <RunActivityStatus
           active={props.runActive && props.live === true}
-          status={props.runStatus as never}
+          status={props.runStatus}
           activity={undefined}
           calls={calls}
           delegations={[]}
