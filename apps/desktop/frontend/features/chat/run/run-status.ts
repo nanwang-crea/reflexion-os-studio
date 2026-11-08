@@ -6,6 +6,7 @@ import type {
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
 import type { DelegationAttention } from './DelegationList'
 import { toolLabel } from '../tools/labels'
+import { completedActivityTitle } from './activity-title'
 
 export function runStatusLabel({
   active,
@@ -14,7 +15,6 @@ export function runStatusLabel({
   calls,
   delegations,
   attention,
-  durationMs,
   retryLabel,
 }: {
   active: boolean
@@ -23,17 +23,18 @@ export function runStatusLabel({
   calls: ToolCall[]
   delegations: Delegation[]
   attention?: ReadonlyMap<string, DelegationAttention>
-  durationMs: number | null
   retryLabel?: string | null
 }): string {
   if (!active) {
     if (status === 'failed') return '运行失败'
     if (status === 'cancelled') return '已取消'
     if (status === 'interrupted') return '已中断'
-    // 与 DSH TurnProcessNodeView 一致：已完成 / 已完成，用时 X（不含“处理完成”）。
-    return durationMs === null
-      ? '已完成'
-      : `已完成，用时 ${formatDuration(durationMs)}`
+    // 与 DSH 一致：折叠标题说明"做了什么"，用时另起一段（由调用方渲染）。
+    const title = completedActivityTitle(
+      calls,
+      activity?.phase === 'thinking' || activity?.phase === 'answering',
+    )
+    return title === '' ? '已完成' : title
   }
   const children = delegations.filter(
     (item) => item.status === 'pending' || item.status === 'running',
@@ -71,7 +72,7 @@ export function runStatusLabel({
   return '正在处理…'
 }
 
-function formatDuration(ms: number): string {
+export function formatDurationLabel(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000))
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)

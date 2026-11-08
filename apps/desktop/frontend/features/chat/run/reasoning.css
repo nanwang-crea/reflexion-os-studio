@@ -229,6 +229,13 @@ button.run-process-toggle:hover:not(:disabled) {
   font-size: 11.5px;
 }
 
+/* 完成态的用时：与动作标题分开，弱化一档（DSH 把两者分属不同行内元素）。 */
+.run-process-duration {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .run-activity-status.active .run-process-label::before {
   content: '';
   display: inline-block;

@@ -10,6 +10,7 @@ import type {
 } from '@reflexion-os-studio/runtime-client'
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
 import { AssistantMessage } from '../message/AssistantMessage'
+import { ReasoningBlock } from '../message/ReasoningBlock'
 import { RunProcess, type ProcessItem } from './RunProcess'
 import { toolLabel } from '../tools/labels'
 import { summarizeToolArgs } from '../tools/summaries'
@@ -132,6 +133,22 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           props.streamingReasoning,
         )
     : ''
+  // 用于“思考”行的完整思考文本：取最后一条带 reasoning 的消息（运行中优先流式）。
+  const reasoningText = (() => {
+    if (!compact) return ''
+    const items = [
+      ...processItems,
+      ...(props.finalItem !== null ? [props.finalItem] : []),
+    ]
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      const id = items[index].message.id
+      const streamed = props.streamingReasoning?.[id]
+      const text = streamed ?? items[index].message.reasoning ?? ''
+      if (text === '') continue
+      return text
+    }
+    return ''
+  })()
   const runStartedMs =
     props.runStartedAt !== null && props.runStartedAt !== undefined
       ? Date.parse(props.runStartedAt)
@@ -160,6 +177,12 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
             mode={displayMode}
             onToggleMode={toggleRunDisplayMode}
           />
+          {compact && !props.runActive && reasoningText !== '' && (
+            // DSH standard 档：**结束后**保留“思考”行及首行预览
+            //（settledReasoningPreview）。运行中的思考已经作为活动行的
+            // detail 实时显示，再渲染一行会重复。
+            <ReasoningBlock compact text={reasoningText} active={false} />
+          )}
           {compact && props.runActive && (
             <div className="run-status-row run-clock-row">
               <RunRunningStatus startedAtMs={startedAtMs} />
