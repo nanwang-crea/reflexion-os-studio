@@ -72,6 +72,22 @@ button.run-process-toggle:hover:not(:disabled) {
   border-left: 1px solid var(--border-subtle);
 }
 
+/* ---------- 过程分组（DSH ChatGroupSeat 的等价结构） ---------- */
+/* 一组 = 一个可折叠标题 + 其过程正文；同一轮可以有多个组，之间由过程正文分隔。 */
+.run-process-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 组与组之间留出呼吸感，避免两个标题贴在一起分不清层级。 */
+.run-process-group + .run-process-group,
+.run-process-group + .run-process-text,
+.run-process-text + .run-process-group {
+  margin-top: 10px;
+}
+
 .run-process-timeline {
   display: flex;
   flex-direction: column;

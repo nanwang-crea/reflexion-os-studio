@@ -152,25 +152,23 @@ async function verifyTimeline(page) {
     )
   }
   await page.screenshot({ path: '/tmp/reflexion-chat-timeline.png' })
-  await page.evaluate(() => window.updateRunActivity({ active: false }))
-  await page.getByText('用时 12 秒', { exact: true }).waitFor()
-  assert.equal(await page.locator('.run-process-body').count(), 1)
   assert.equal(
     await page.locator('.tool-trace-group-body pre:visible').count(),
     2,
   )
 
-  // detailed 档：最近一轮平铺展开，阶段变化不影响展开状态。
+  // detailed 档：运行中最近一组平铺展开，阶段变化不影响展开状态。
   await page.evaluate(() =>
     window.updateRunActivity({ active: true, phase: 'thinking' }),
   )
   await page.getByText('正在分析请求', { exact: true }).waitFor()
   assert.equal(await page.locator('.run-process-body').count(), 1)
 
-  // 完成后仍保持展开（DSH detailed：最近一轮不折叠）。
+  // 结束后最近一组折叠成组标题（DSH detailed 的 history 语义）。
   await page.evaluate(() => window.updateRunActivity({ active: false }))
   await page.getByText('用时 12 秒', { exact: true }).waitFor()
-  assert.equal(await page.locator('.run-process-body').count(), 1)
+  assert.equal(await page.locator('.run-process-body').count(), 0)
+  assert.equal(await page.locator('.run-process-group').count(), 1)
 
   // 非完成终态不能显示成已完成。
   for (const [status, label] of [

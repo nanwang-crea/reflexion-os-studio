@@ -1,6 +1,6 @@
 import { RunPerformanceDetails } from './RunPerformanceDetails'
 import { RunActivityStatus } from './RunActivityStatus'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type {
   Delegation,
   ResourceLink,
@@ -9,9 +9,12 @@ import type {
   Run,
 } from '@reflexion-os-studio/runtime-client'
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
+import { MarkdownCore } from '../../../components/markdown/md-core'
 import { AssistantMessage } from '../message/AssistantMessage'
 import { ReasoningBlock } from '../message/ReasoningBlock'
 import { RunProcess, type ProcessItem } from './RunProcess'
+import { ProcessGroup } from './ProcessGroup'
+import { splitProcessSegments } from './process-segments'
 import { toolLabel } from '../tools/labels'
 import { summarizeToolArgs } from '../tools/summaries'
 import { RunRunningStatus } from './RunClock'
@@ -62,8 +65,7 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     () => aggregateChangedFiles(props.processItems, props.finalItem),
     [props.processItems, props.finalItem],
   )
-  // 用户操作后保留展开偏好；未操作时按当前档位的策略决定默认展开。
-  const [openOverride, setOpenOverride] = useState<boolean | null>(null)
+
   // 进入作答阶段后默认收起过程正文：否则长过程会把正在流式的最终回答
   // 推出视口，看起来像“回答完才出现”。用户手动展开仍优先。
   const answering = props.runActivity?.phase === 'answering'
@@ -102,6 +104,13 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
       props.finalItem.message.reasoning
     return reasoning !== '' ? new Set([props.finalItem.message.id]) : undefined
   }, [props.finalItem, props.streamingReasoning])
+  const segments = useMemo(
+    () =>
+      splitProcessSegments(processItems, {
+        reasoningOnlyIds: reasoningOnlyIds,
+      }),
+    [processItems, reasoningOnlyIds],
+  )
   const hasProcess = processItems.length > 0
   // 失败事件卡（RunEventCard）与最终消息的失败行展示同一条错误；
   // 有卡时不再让最终消息重复一遍完整错误文本。
@@ -123,9 +132,10 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
   // - none：全部平铺展开。
   // 平铺时我们额外在作答阶段默认收起：整轮聚合布局下长过程会把正在流式的
   // 最终回答推出视口。用户显式开合始终优先。
-  const defaultOpen = grouped ? false : !answering
-  const open = openOverride ?? defaultOpen
-  const showProcessBody = open
+  // 分组档位由各组的标题控制开合（见 ProcessGroup）；平铺档位无标题可点，
+  // 只在作答阶段自动收起，避免长过程把正在流式的回答推出视口。
+  const open = grouped ? false : !answering
+  const showProcessBody = !grouped && open
   // 标准视图：活动行实时显示“正在分析请求 · <思考最近段落>”，
   // 详细视图保持原有的逐条过程时间线。
   const runningCall = calls.find((call) => call.status === 'running')
@@ -173,6 +183,9 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     }
     return ''
   })()
+  // 分组档位下各组自带折叠态；折叠标题可见时不再补 settled 预览行，
+  // 因为标题本身已经概括了"做了什么"。
+  const groupedOpen = false
   const runStartedMs =
     props.runStartedAt !== null && props.runStartedAt !== undefined
       ? Date.parse(props.runStartedAt)
@@ -187,50 +200,76 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
             policy.liveProcessDetail && props.runActive ? ' standard-live' : ''
           }`}
         >
-          <RunActivityStatus
-            active={props.runActive}
-            status={props.runStatus}
-            activity={props.runActivity}
-            calls={calls}
-            delegations={props.delegations}
-            attention={props.delegationAttention}
-            durationMs={props.runDurationMs}
-            hasProcess={hasProcess}
-            collapsible={hasProcess && grouped}
-            open={open}
-            onToggle={() => setOpenOverride(!open)}
-            detail={detail === '' ? undefined : detail}
-            mode={displayMode}
-            onToggleMode={cycleRunDisplayMode}
-          />
+          {grouped ? (
+            // 分组档位：每组一个可折叠标题（DSH stepGrouping）。
+            segments.map((segment, index) =>
+              segment.kind === 'text' ? (
+                // 组外的过程正文：始终可见，不被折叠吞掉。
+                <div className="run-process-text" key={segment.key}>
+                  <MarkdownCore
+                    text={segment.items[0].message.content}
+                    onResourceClick={props.onResourceClick}
+                  />
+                </div>
+              ) : (
+                <ProcessGroup
+                  key={segment.key}
+                  groupIndex={index}
+                  segment={segment.items}
+                  policy={policy}
+                  runActive={props.runActive}
+                  runStatus={props.runStatus}
+                  durationMs={props.runDurationMs}
+                  streaming={props.streaming ?? {}}
+                  streamingReasoning={props.streamingReasoning ?? {}}
+                  reasoningOnlyMessageIds={reasoningOnlyIds}
+                  onResourceClick={props.onResourceClick}
+                  onToggleMode={cycleRunDisplayMode}
+                  live={segment.last}
+                />
+              ),
+            )
+          ) : (
+            <>
+              <RunActivityStatus
+                active={props.runActive}
+                status={props.runStatus}
+                activity={props.runActivity}
+                calls={calls}
+                delegations={props.delegations}
+                attention={props.delegationAttention}
+                durationMs={props.runDurationMs}
+                hasProcess={hasProcess}
+                collapsible={false}
+                open
+                onToggle={() => undefined}
+                detail={detail === '' ? undefined : detail}
+                mode={displayMode}
+                onToggleMode={cycleRunDisplayMode}
+              />
+              {open && hasProcess && (
+                <div className="run-process-body">
+                  <RunProcess
+                    items={processItems}
+                    streaming={props.streaming ?? {}}
+                    streamingReasoning={props.streamingReasoning ?? {}}
+                    runActive={props.runActive}
+                    reasoningOnlyMessageIds={reasoningOnlyIds}
+                    onResourceClick={props.onResourceClick}
+                  />
+                </div>
+              )}
+            </>
+          )}
           {policy.settledReasoningPreview &&
             !props.runActive &&
-            !showProcessBody &&
+            !(grouped ? groupedOpen : open) &&
             reasoningText !== '' && (
-              // DSH 的 settledReasoningPreview：**过程正文折叠时**，用一行
-              // 「思考 + 首行预览」保持可发现性。正文已展开时其中已含思考行，
-              // 再补一条会重复。
               <ReasoningBlock compact text={reasoningText} active={false} />
             )}
           {props.runActive && (
             <div className="run-status-row run-clock-row">
               <RunRunningStatus startedAtMs={startedAtMs} />
-            </div>
-          )}
-          {showProcessBody && hasProcess && (
-            <div
-              className="run-process-body"
-              onClickCapture={() => setOpenOverride(true)}
-              onFocusCapture={() => setOpenOverride(true)}
-            >
-              <RunProcess
-                items={processItems}
-                streaming={props.streaming}
-                streamingReasoning={props.streamingReasoning}
-                runActive={props.runActive}
-                reasoningOnlyMessageIds={reasoningOnlyIds}
-                onResourceClick={props.onResourceClick}
-              />
             </div>
           )}
         </div>

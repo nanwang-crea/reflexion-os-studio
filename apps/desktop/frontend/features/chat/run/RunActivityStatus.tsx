@@ -26,6 +26,8 @@ export function RunActivityStatus(props: {
   collapsible?: boolean
   open: boolean
   onToggle: () => void
+  /** 覆盖状态文案（分组标题用动作摘要，而不是运行态标签）。 */
+  label?: string
   /** 紧凑视图：追加当前活动详情（工具摘要/思考尾句）。 */
   detail?: string
   mode?: RunDisplayMode
@@ -33,10 +35,12 @@ export function RunActivityStatus(props: {
 }): React.JSX.Element | null {
   const retry = props.active ? props.activity?.retry : undefined
   const countdown = useRetryCountdown(retry)
-  const label = runStatusLabel({
-    ...props,
-    retryLabel: formatRetryLabel(retry, countdown),
-  })
+  const label =
+    props.label ??
+    runStatusLabel({
+      ...props,
+      retryLabel: formatRetryLabel(retry, countdown),
+    })
   // 完成态：标题是"做了什么"，用时单独一段（DSH 的 TurnProcessNodeView 口径）。
   const durationText =
     !props.active &&
