@@ -115,6 +115,16 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
     props.streamingReasoning === undefined
 
   const statusLabel = MESSAGE_STATUS_LABELS[props.message.status]
+  // 失败/中断已经被 Run 状态行或失败事件卡说过一次：消息行只在确实
+  // 需要带重试入口、或还有独立错误详情时才出现，避免同一事实说三遍。
+  const showStatusRow =
+    statusLabel !== undefined &&
+    (props.canRetry ||
+      (props.failureDetail !== null && props.failureDetail !== undefined))
+  // 有重试入口但没有额外详情时，不再重复“回复失败”这句标签。
+  const showStatusText = props.canRetry
+    ? (props.failureDetail ?? '') !== ''
+    : true
 
   // 活重试的内联状态行：随流断点显示（message.reset 清空正文后落在正文位置），
   // 恢复后 delta 事件覆盖 runActivity.retry 随之自动消失。
@@ -164,16 +174,18 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             {retryLabel}
           </div>
         )}
-        {statusLabel && (
+        {statusLabel && showStatusRow && (
           <div className="assistant-error">
             <span className="assistant-error-icon" aria-hidden="true">
               <AlertIcon size={15} />
             </span>
-            <span className="assistant-error-text">
-              {props.message.status === 'failed' && props.failureDetail
-                ? props.failureDetail
-                : statusLabel}
-            </span>
+            {showStatusText && (
+              <span className="assistant-error-text">
+                {props.message.status === 'failed' && props.failureDetail
+                  ? props.failureDetail
+                  : statusLabel}
+              </span>
+            )}
             {props.canRetry && (
               <button
                 type="button"

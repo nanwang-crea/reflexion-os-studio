@@ -1,5 +1,7 @@
-/* ---------- 发送队列(等待上一条回复结束) ---------- */
+/* ---------- 发送队列（等待上一条回复结束） ---------- */
 
+/* 与对话列同宽、同一套圆角/边框/留白语言；浅底色让它明显是"待发草稿"，
+   而不是又一条已发送的消息。 */
 .queue-bar {
   max-width: var(--chat-col);
   margin: 0 auto;
@@ -7,15 +9,27 @@
   padding: 0 16px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .queue-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.queue-count {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 停止回复后的暂停提示条：需显式"继续发送"才恢复自动出队。 */
@@ -23,20 +37,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--warning-text) 35%, transparent);
-  border-radius: 10px;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning-text) 32%, transparent);
+  border-radius: 12px;
   background: var(--warning-bg);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text);
 }
+
 .queue-paused button {
   flex-shrink: 0;
-}
-
-.queue-count {
-  color: var(--info);
 }
 
 .queue-list {
@@ -45,62 +56,97 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .queue-item {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: var(--bg-inset);
   flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-inset);
+  transition: border-color 0.12s ease;
 }
 
+.queue-item:hover {
+  border-color: var(--border);
+}
+
+/* 内容最多两行：队列只是待发预览，不是阅读区。 */
 .queue-content {
   flex: 1 1 100%;
   min-width: 0;
   font-size: 13px;
+  line-height: 1.55;
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
+/* 档位/委派标记：胶囊制、按语义着色（完全允许=警示，读写/委派=中性）。 */
 .queue-trusted-badge {
   flex: none;
-  padding: 1px 6px;
+  align-self: center;
+  max-width: 100%;
+  padding: 1px 8px;
   font-size: 11px;
-  border-radius: 6px;
+  line-height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.queue-trusted-badge[data-risk='high'] {
+  border-color: color-mix(in srgb, var(--warning-text) 45%, transparent);
+  background: var(--warning-bg);
   color: var(--warning-text);
-  border: 1px solid var(--warning-text);
 }
 
 .queue-edit {
   flex: 1 1 100%;
   min-width: 0;
   resize: vertical;
-  padding: 6px 8px;
+  padding: 8px 10px;
   font: inherit;
   font-size: 13px;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 10px;
 }
 
+.queue-edit:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 1px;
+}
+
+/* 操作行：靠右、按钮轻量，与消息操作栏同一视觉权重。 */
 .queue-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
-  flex: none;
+  /* 与标记同一行：内容占满首行，标记与操作在次行左右分列。 */
+  flex: 1 1 auto;
+  margin-left: auto;
   flex-wrap: wrap;
   max-width: 100%;
 }
 
 .queue-actions .ghost {
-  padding: 3px 8px;
+  padding: 3px 10px;
+  border-radius: 8px;
   font-size: 12px;
   display: inline-flex;
   align-items: center;
@@ -109,15 +155,16 @@
 
 .queue-actions .icon-btn {
   padding: 4px;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+.queue-actions .icon-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--danger);
 }
 
 .queue-error {
   font-size: 12px;
   color: var(--danger);
-}
-
-.queue-trusted-badge {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }

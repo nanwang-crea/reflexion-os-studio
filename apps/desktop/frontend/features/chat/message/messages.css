@@ -123,32 +123,41 @@
   pointer-events: auto;
 }
 
-/* 用户消息：按钮位于气泡下方右侧。 */
+/* 用户消息：按钮紧贴气泡右下角，与气泡同一条视觉基线，不再悬空。
+   align-items: flex-end 时 right 对齐气泡右边；bottom 收进预留槽上半部。 */
 .user-actions {
-  right: 6px;
-  bottom: 4px;
+  right: 2px;
+  bottom: 6px;
 }
 
-/* 助手消息：按钮位于正文下方左侧。 */
+/* 助手消息：按钮位于正文下方左侧，与左边缘对齐形成一条竖线。 */
 .assistant-actions {
-  left: 0;
-  bottom: 4px;
+  left: 2px;
+  bottom: 6px;
 }
 
+/* 操作按钮更轻：图标缩小、默认更淡，悬停才提亮，避免抢正文注意力。 */
 .msg-action {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border-radius: 7px;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
+  opacity: 0.75;
   display: grid;
   place-items: center;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease,
+    opacity 0.12s ease;
 }
 
 .msg-action:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
+  opacity: 1;
 }
 
 .msg-system {
@@ -157,20 +166,30 @@
   font-size: 12px;
 }
 
+/* ---------- 就地编辑（与 Composer 同一套视觉语言） ---------- */
 .user-bubble-editing {
-  width: min(680px, 100%);
+  width: min(720px, 100%);
   max-width: 100%;
-  padding: 10px;
-  border-color: var(--border);
+  padding: 12px;
+  /* 编辑态用和输入框一致的圆角/边框/阴影，而不是聊天气泡样式，
+     让"正在编辑"与"已发送气泡"有明确区分。 */
+  border: 1px solid var(--border);
+  border-radius: 18px;
   background: var(--bg-elevated);
-  box-shadow: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.user-bubble-editing:focus-within {
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 .edit-resend-inline {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
+
 .edit-image-attachments {
   display: flex;
   flex-wrap: wrap;
@@ -242,16 +261,12 @@
   font-size: 12px;
 }
 
-.edit-image-add {
-  margin-right: auto;
-}
-
 .edit-resend-textarea {
   width: 100%;
-  min-height: 96px;
-  padding: 8px 10px;
+  min-height: 84px;
+  padding: 10px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 12px;
   outline: none;
   background: var(--bg-inset);
   color: var(--text);
@@ -266,11 +281,26 @@
 
 .edit-resend-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
 
+/* 次要操作（添加文件）靠左，与右侧取消/发送分开，避免三个按钮挤在一起。 */
+.edit-resend-actions .edit-image-add {
+  margin-right: auto;
+}
+
+.edit-resend-actions .ghost {
+  padding: 5px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
 .edit-resend-actions .primary {
+  padding: 5px 16px;
+  border-radius: 8px;
+  font-size: 13px;
   background: var(--accent-solid);
   color: var(--on-accent);
 }

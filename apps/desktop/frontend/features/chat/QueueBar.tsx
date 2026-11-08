@@ -191,6 +191,7 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
               editingId !== entry.id && (
                 <span
                   className="queue-trusted-badge"
+                  data-risk="high"
                   title="该条消息发送时为「工作区完全允许」档：工作区内写入、删除与命令执行将自动放行"
                 >
                   完全允许
