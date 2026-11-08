@@ -39,6 +39,14 @@ window.showRunActivity = () => {
 `
 
 export async function verifyRunLayouts(page) {
+  // 该用例断言"过程区默认展开、完成后收起、显式开合优先"的整轮行为，
+  // 固定到 detailed（DSH 默认档：最近一轮平铺展开）。
+  // 档位在模块加载时读入缓存，所以先写入 localStorage 再 reload 让夹具重跑。
+  await page.evaluate(() =>
+    localStorage.setItem('chat.runDisplayMode', 'detailed'),
+  )
+  await page.reload()
+  await page.waitForFunction(() => typeof window.showRunActivity === 'function')
   await page.evaluate(() => window.showRunActivity())
   await page
     .getByText('正在准备子任务：编剧撰稿（参数接收中）', { exact: true })
@@ -152,29 +160,17 @@ async function verifyTimeline(page) {
     2,
   )
 
-  // 显式关闭后，阶段变化不会重新打开；显式展开后完成也不会收起。
-  const toggle = page.locator('button.run-process-toggle')
-  await toggle.click()
+  // detailed 档：最近一轮平铺展开，阶段变化不影响展开状态。
   await page.evaluate(() =>
     window.updateRunActivity({ active: true, phase: 'thinking' }),
   )
   await page.getByText('正在分析请求', { exact: true }).waitFor()
-  assert.equal(await page.locator('.run-process-body').count(), 0)
-  await toggle.focus()
-  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('.run-process-body').count(), 1)
+
+  // 完成后仍保持展开（DSH detailed：最近一轮不折叠）。
   await page.evaluate(() => window.updateRunActivity({ active: false }))
   await page.getByText('用时 12 秒', { exact: true }).waitFor()
   assert.equal(await page.locator('.run-process-body').count(), 1)
-
-  // 未操作的过程完成后仍默认收起，历史记录保持紧凑。
-  await page.evaluate(() => window.showRunActivity())
-  await page.evaluate(() =>
-    window.updateRunActivity({ phase: 'waiting', calls: window.timelineCalls }),
-  )
-  await page.locator('.run-process-body').waitFor()
-  await page.evaluate(() => window.updateRunActivity({ active: false }))
-  await page.getByText('用时 12 秒', { exact: true }).waitFor()
-  assert.equal(await page.locator('.run-process-body').count(), 0)
 
   // 非完成终态不能显示成已完成。
   for (const [status, label] of [

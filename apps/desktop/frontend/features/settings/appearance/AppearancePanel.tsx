@@ -1,9 +1,9 @@
 import { setThemePreference, type ThemePreference } from '../../../lib/theme'
 import { useTheme } from '../../../lib/theme/useTheme'
 import {
+  RUN_DISPLAY_MODES,
   setRunDisplayMode,
   useRunDisplayMode,
-  type RunDisplayMode,
 } from '../../../hooks/ui/runDisplayMode'
 import './appearance.css'
 
@@ -18,23 +18,6 @@ const options: {
     value: 'system',
     label: '跟随系统',
     description: '随系统的浅色或深色外观切换',
-  },
-]
-
-const runDisplayOptions: {
-  value: RunDisplayMode
-  label: string
-  description: string
-}[] = [
-  {
-    value: 'detailed',
-    label: '详细',
-    description: '展开思考、工具轨迹与过程正文。',
-  },
-  {
-    value: 'standard',
-    label: '标准',
-    description: '只显示当前活动与思考摘要，回答始终可见。',
   },
 ]
 
@@ -78,7 +61,7 @@ export function AppearancePanel(): React.JSX.Element {
       </fieldset>
       <fieldset className="appearance-options">
         <legend>工作步骤显示</legend>
-        {runDisplayOptions.map(({ value, label, description }) => (
+        {RUN_DISPLAY_MODES.map(({ value, label, description }) => (
           <label
             className="appearance-option appearance-option-plain"
             key={value}

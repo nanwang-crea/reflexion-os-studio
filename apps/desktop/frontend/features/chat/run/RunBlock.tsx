@@ -16,8 +16,8 @@ import { toolLabel } from '../tools/labels'
 import { summarizeToolArgs } from '../tools/summaries'
 import { RunRunningStatus } from './RunClock'
 import {
-  toggleRunDisplayMode,
-  useRunDisplayMode,
+  cycleRunDisplayMode,
+  useRunDisplayPolicy,
 } from '../../../hooks/ui/runDisplayMode'
 import { ChangedFiles, aggregateChangedFiles } from './ChangedFiles'
 import { DelegationList, type DelegationAttention } from './DelegationList'
@@ -62,12 +62,11 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     () => aggregateChangedFiles(props.processItems, props.finalItem),
     [props.processItems, props.finalItem],
   )
-  // 用户操作后保留展开偏好；仅未操作的过程跟随运行状态自动展开/收起。
+  // 用户操作后保留展开偏好；未操作时按当前档位的策略决定默认展开。
   const [openOverride, setOpenOverride] = useState<boolean | null>(null)
   // 进入作答阶段后默认收起过程正文：否则长过程会把正在流式的最终回答
   // 推出视口，看起来像“回答完才出现”。用户手动展开仍优先。
   const answering = props.runActivity?.phase === 'answering'
-  const open = openOverride ?? (props.runActive && !answering)
   const calls = useMemo(
     () => [
       ...props.processItems.flatMap((item) => item.toolCalls),
@@ -80,6 +79,9 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     const reasoning =
       props.streamingReasoning?.[props.finalItem.message.id] ??
       props.finalItem.message.reasoning
+    // 把最终消息的思考并入过程时间线时，必须同时清掉它的流式正文缓存，
+    // 否则 RunProcess 会用 streaming[id] 覆盖空 content，导致同一段正文
+    // 在过程区和最终回答各出现一次。
     return reasoning !== ''
       ? [
           ...props.processItems,
@@ -105,8 +107,25 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
   // 有卡时不再让最终消息重复一遍完整错误文本。
   const hasFailureCard =
     (props.failureDetail ?? '') !== '' && props.hasFailureEvent === true
-  const displayMode = useRunDisplayMode()
-  const compact = displayMode === 'standard'
+  const policy = useRunDisplayPolicy()
+  const displayMode = policy.mode
+  // 分组呈现：collapsed=全部折叠成标题，history=仅历史轮次折叠，
+  // none=平铺不分组。运行中的轮次在 history/none 下保持展开。
+  const foldable = policy.stepGrouping !== 'none'
+  const grouped =
+    foldable &&
+    policy.foldCompletedTurns &&
+    (policy.stepGrouping === 'collapsed' ||
+      (policy.stepGrouping === 'history' && !props.runActive))
+  // DSH 的分组规则：
+  // - collapsed：组默认关闭；用户可展开。
+  // - history：最近一轮（运行中或刚结束）保持平铺展开，历史轮次折叠。
+  // - none：全部平铺展开。
+  // 平铺时我们额外在作答阶段默认收起：整轮聚合布局下长过程会把正在流式的
+  // 最终回答推出视口。用户显式开合始终优先。
+  const defaultOpen = grouped ? false : !answering
+  const open = openOverride ?? defaultOpen
+  const showProcessBody = open
   // 标准视图：活动行实时显示“正在分析请求 · <思考最近段落>”，
   // 详细视图保持原有的逐条过程时间线。
   const runningCall = calls.find((call) => call.status === 'running')
@@ -120,8 +139,13 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           .join(' · ')
   // 详情只在“思考/工具”阶段显示：作答阶段的正文自己会流式出现，
   // 完成后的状态行变成“已完成，用时 X”，都不应残留最后一段思考。
+  // DSH 的 liveProcessDetail 是"组标题里的当前动作摘要"：只在过程正文
+  // 折叠时才需要；正文展开时其中已含同样的思考/工具行，再显示一次就重复。
   const showLiveDetail =
-    compact && props.runActive && props.runActivity?.phase !== 'answering'
+    policy.liveProcessDetail &&
+    props.runActive &&
+    !showProcessBody &&
+    props.runActivity?.phase !== 'answering'
   const detail = showLiveDetail
     ? toolDetail !== ''
       ? toolDetail
@@ -135,7 +159,7 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     : ''
   // 用于“思考”行的完整思考文本：取最后一条带 reasoning 的消息（运行中优先流式）。
   const reasoningText = (() => {
-    if (!compact) return ''
+    if (!policy.settledReasoningPreview) return ''
     const items = [
       ...processItems,
       ...(props.finalItem !== null ? [props.finalItem] : []),
@@ -159,7 +183,9 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     <div className="run-block">
       {(hasProcess || props.runActive) && (
         <div
-          className={`run-process${compact && props.runActive ? ' standard-live' : ''}`}
+          className={`run-process${
+            policy.liveProcessDetail && props.runActive ? ' standard-live' : ''
+          }`}
         >
           <RunActivityStatus
             active={props.runActive}
@@ -170,25 +196,28 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
             attention={props.delegationAttention}
             durationMs={props.runDurationMs}
             hasProcess={hasProcess}
-            collapsible={hasProcess && !compact}
+            collapsible={hasProcess && grouped}
             open={open}
             onToggle={() => setOpenOverride(!open)}
             detail={detail === '' ? undefined : detail}
             mode={displayMode}
-            onToggleMode={toggleRunDisplayMode}
+            onToggleMode={cycleRunDisplayMode}
           />
-          {compact && !props.runActive && reasoningText !== '' && (
-            // DSH standard 档：**结束后**保留“思考”行及首行预览
-            //（settledReasoningPreview）。运行中的思考已经作为活动行的
-            // detail 实时显示，再渲染一行会重复。
-            <ReasoningBlock compact text={reasoningText} active={false} />
-          )}
-          {compact && props.runActive && (
+          {policy.settledReasoningPreview &&
+            !props.runActive &&
+            !showProcessBody &&
+            reasoningText !== '' && (
+              // DSH 的 settledReasoningPreview：**过程正文折叠时**，用一行
+              // 「思考 + 首行预览」保持可发现性。正文已展开时其中已含思考行，
+              // 再补一条会重复。
+              <ReasoningBlock compact text={reasoningText} active={false} />
+            )}
+          {props.runActive && (
             <div className="run-status-row run-clock-row">
               <RunRunningStatus startedAtMs={startedAtMs} />
             </div>
           )}
-          {!compact && hasProcess && open && (
+          {showProcessBody && hasProcess && (
             <div
               className="run-process-body"
               onClickCapture={() => setOpenOverride(true)}
@@ -215,11 +244,21 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
         <AssistantMessage
           message={props.finalItem.message}
           toolCalls={props.finalItem.toolCalls}
-          hideReasoning={true}
+          hideReasoning={
+            // 仅当该思考已在上方过程区可见（正文展开且时间线渲染了它）时隐藏，
+            // 否则折叠态会让思考彻底消失。
+            showProcessBody || policy.settledReasoningPreview
+          }
           hideActivity={true}
           runActive={props.runActive}
           runActivity={props.runActivity}
-          streamingText={props.streaming?.[props.finalItem.message.id]}
+          // 消息一旦落终态，正文以 canonical content 为准：流式缓存里可能
+          // 残留同内容占位，会让正文与复制按钮各多算一次。
+          streamingText={
+            props.finalItem.message.status === 'completed'
+              ? undefined
+              : props.streaming?.[props.finalItem.message.id]
+          }
           streamingReasoning={
             props.streamingReasoning?.[props.finalItem.message.id]
           }

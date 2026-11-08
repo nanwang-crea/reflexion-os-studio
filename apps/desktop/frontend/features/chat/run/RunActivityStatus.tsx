@@ -6,7 +6,10 @@ import type {
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
 import type { DelegationAttention } from './DelegationList'
 import { ChevronIcon, ThinkIcon } from '../../../ui/icons'
-import type { RunDisplayMode } from '../../../hooks/ui/runDisplayMode'
+import {
+  runDisplayModeLabel,
+  type RunDisplayMode,
+} from '../../../hooks/ui/runDisplayMode'
 import { formatDurationLabel, runStatusLabel } from './run-status'
 import { formatRetryLabel, useRetryCountdown } from './useRetryCountdown'
 
@@ -112,17 +115,20 @@ export function RunActivityStatus(props: {
   )
 }
 
-/** 工作步骤显示切换：标准（紧凑）/ 详细（逐条过程）。 */
+/**
+ * 工作步骤显示切换：四档循环（极简 → 标准 → 详细 → 完整）。
+ * 与 DSH 的 TranscriptViewMode 同义，只是收敛成一个循环按钮。
+ */
 export function RunModeToggle(props: {
-  mode: 'standard' | 'detailed'
+  mode: RunDisplayMode
   onToggle: () => void
 }): React.JSX.Element {
-  const label = props.mode === 'standard' ? '标准' : '详细'
+  const label = runDisplayModeLabel(props.mode)
   return (
     <button
       type="button"
       className="run-mode-toggle"
-      title={`工作步骤：${label}视图（点击切换）`}
+      title={`工作步骤：${label}（点击切换到下一档）`}
       aria-label={`切换工作步骤显示（当前${label}）`}
       onClick={props.onToggle}
     >
