@@ -38,6 +38,8 @@ interface RunBlockProps {
   runStartedAt?: string | null
   /** 该 Run 的失败事件（含错误码与完整错误信息）；无失败或无记录时为 null。 */
   failureDetail?: string | null
+  /** 失败已由独立的 RunEventCard 展示；最终消息不再重复同一错误文本。 */
+  hasFailureEvent?: boolean
   canRetry: boolean
   onRetry: () => void
   onResourceClick?: (link: ResourceLink) => void
@@ -98,6 +100,10 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
     return reasoning !== '' ? new Set([props.finalItem.message.id]) : undefined
   }, [props.finalItem, props.streamingReasoning])
   const hasProcess = processItems.length > 0
+  // 失败事件卡（RunEventCard）与最终消息的失败行展示同一条错误；
+  // 有卡时不再让最终消息重复一遍完整错误文本。
+  const hasFailureCard =
+    (props.failureDetail ?? '') !== '' && props.hasFailureEvent === true
   const displayMode = useRunDisplayMode()
   const compact = displayMode === 'standard'
   // 标准视图：活动行实时显示“正在分析请求 · <思考最近段落>”，
@@ -196,21 +202,26 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           }
           runDurationMs={props.runDurationMs}
           runUsage={props.runUsage}
-          failureDetail={props.failureDetail}
+          failureDetail={hasFailureCard ? null : props.failureDetail}
           canRetry={props.canRetry}
           onRetry={props.onRetry}
           onResourceClick={props.onResourceClick}
         />
       )}
-      {!props.runActive && (
-        <RunPerformanceDetails metrics={props.runPerformance} />
+      {/* 失败/中断的 Run 不展示耗时明细与变更文件：成功语义的信息会
+          干扰“这轮没跑完”的判断，性能面板里已有同样的数据。 */}
+      {!props.runActive &&
+        (props.runStatus === undefined || props.runStatus === 'completed') && (
+          <RunPerformanceDetails metrics={props.runPerformance} />
+        )}
+      {(props.runStatus === undefined || props.runStatus === 'completed') && (
+        <ChangedFiles
+          files={changedFiles}
+          projectId={props.projectId}
+          onResourceClick={props.onResourceClick}
+          onOpenDiff={props.onOpenDiff}
+        />
       )}
-      <ChangedFiles
-        files={changedFiles}
-        projectId={props.projectId}
-        onResourceClick={props.onResourceClick}
-        onOpenDiff={props.onOpenDiff}
-      />
     </div>
   )
 }

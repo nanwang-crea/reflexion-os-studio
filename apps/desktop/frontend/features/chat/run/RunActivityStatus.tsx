@@ -38,6 +38,14 @@ export function RunActivityStatus(props: {
     (call) => call.status === 'completed' && call.errorCode === null,
   ).length
   if (!props.active && !props.hasProcess) return null
+  // 失败/中断时不再追加“已完成 N 项工具调用”：失败语义与完成计数拼在
+  // 一行会互相打架（例如“运行失败已完成 85 项工具调用”）。
+  // 只有明确完成、或仍在运行（运行中给用户进度感）时才显示计数。
+  const showCompletedCount =
+    completed > 0 &&
+    (props.status === undefined ||
+      props.status === 'completed' ||
+      props.active === true)
   // 标准视图的活行带前置图标（DSH 的 process icon），详细视图保留原有展开行。
   const leadingIcon =
     props.collapsible === false && props.active ? <ThinkIcon size={14} /> : null
@@ -62,7 +70,7 @@ export function RunActivityStatus(props: {
           </span>
         ) : null}
       </span>
-      {completed > 0 && (
+      {showCompletedCount && (
         <span className="run-process-count">已完成 {completed} 项工具调用</span>
       )}
       {props.collapsible && (

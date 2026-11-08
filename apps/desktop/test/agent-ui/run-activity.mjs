@@ -158,7 +158,7 @@ async function verifyTimeline(page) {
   await page.evaluate(() =>
     window.updateRunActivity({ active: true, phase: 'thinking' }),
   )
-  await page.getByText('思考中…', { exact: true }).waitFor()
+  await page.getByText('正在分析请求', { exact: true }).waitFor()
   assert.equal(await page.locator('.run-process-body').count(), 0)
   await toggle.focus()
   await page.keyboard.press('Enter')
@@ -262,7 +262,7 @@ async function verifyTimeline(page) {
   await page.evaluate(() =>
     window.updateRunActivity({ retry: undefined, phase: 'answering' }),
   )
-  await page.getByText('正在作答…', { exact: true }).waitFor()
+  await page.getByText('正在作答', { exact: true }).waitFor()
   assert.equal(await page.locator('.stream-caret').count(), 1)
   await page.evaluate(() => window.updateRunActivity({ phase: 'waiting' }))
   await page.getByText('等待模型响应', { exact: true }).waitFor()

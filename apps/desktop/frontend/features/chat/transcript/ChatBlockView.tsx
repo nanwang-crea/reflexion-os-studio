@@ -98,6 +98,7 @@ function ChatBlockViewComponent({
           runStatus={run?.status}
           runStartedAt={run?.startedAt ?? null}
           failureDetail={failureDetail?.errorMessage ?? null}
+          hasFailureEvent={runEvents.length > 0}
           canRetry={
             lastRetryableRun !== undefined &&
             lastRetryableRun.id === block.runId
