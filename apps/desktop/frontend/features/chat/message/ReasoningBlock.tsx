@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ThinkIcon } from '../../../ui/icons'
+import { MarkdownCore } from '../../../components/markdown/md-core'
 
 /** 折叠行预览保留的最新思考字符数；超出部分截去开头。 */
 const PREVIEW_MAX_CHARS = 160
@@ -83,11 +84,17 @@ export function ReasoningBlock(props: ReasoningBlockProps): React.JSX.Element {
         ) : (
           <>
             <span className="reasoning-label">思考</span>
-            <span className="reasoning-preview">{detailPreview}</span>
+            {!open && (
+              <span className="reasoning-preview">{detailPreview}</span>
+            )}
           </>
         )}
       </button>
-      {open && <div className="reasoning-full">{props.text}</div>}
+      {open && (
+        <div className="reasoning-full">
+          <MarkdownCore text={props.text} />
+        </div>
+      )}
     </div>
   )
 }

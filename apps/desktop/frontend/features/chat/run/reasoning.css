@@ -118,6 +118,8 @@ button.run-process-toggle:hover:not(:disabled) {
   min-width: 0;
   padding: 0;
   border: 0;
+  /* 显式清掉 UA 的 button 外观：否则展开态会出现一条灰色底块。 */
+  appearance: none;
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
@@ -125,6 +127,14 @@ button.run-process-toggle:hover:not(:disabled) {
   line-height: 24px;
   cursor: pointer;
   transition: color 100ms ease;
+}
+
+/* 用元素+类提高特异性：全局 `button:hover:not(:disabled)` 是 (0,2,1)，
+   单靠 .reasoning-toggle:hover (0,2,0) 压不住，会漏出按钮底盘。 */
+button.reasoning-toggle,
+button.reasoning-toggle:hover:not(:disabled),
+button.reasoning-toggle:focus-visible {
+  background: transparent;
 }
 
 .reasoning-toggle:hover {
@@ -225,15 +235,40 @@ button.run-process-toggle:hover:not(:disabled) {
   mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
 }
 
+/* 思考正文：与回答正文形成明确层级差——缩进对齐标题、次级字号、
+   左侧细导线 + 更淡的文字，让人一眼看出"这是过程不是回答"。
+   与 DSH thinkBody 同思路（缩进 + compact 排版），但用导线强化区分。 */
 .reasoning-full {
-  margin: 4px 0 0 28px;
+  position: relative;
+  margin: 6px 0 2px 27px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border-subtle);
   color: var(--text-muted);
   font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
+  line-height: 1.72;
   word-break: break-word;
-  max-height: 220px;
+  max-height: 260px;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* 思考里的 Markdown 跟随容器字号，不继承回答正文的 14px。 */
+.reasoning-full .md,
+.reasoning-full p,
+.reasoning-full li {
+  font-size: 13px;
+  line-height: 1.72;
+}
+
+.reasoning-full code {
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .reasoning-full {
+    margin-left: 0;
+    padding-left: 10px;
+  }
 }
 
 .run-process-label {
