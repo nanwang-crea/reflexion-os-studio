@@ -78,15 +78,17 @@ export function liveActivityDetail(input: {
 }
 
 /**
- * 用于 settled 思考预览行的完整思考文本：取最后一条带 reasoning 的消息
- * （运行中优先流式缓存）。未启用预览时返回空串。
+ * 思考折叠行要展示的完整思考文本：取最后一条带 reasoning 的消息
+ * （运行中优先流式缓存）。
+ *
+ * 注意：这里**不**受 settledReasoningPreview 影响——该策略只决定折叠时
+ * 是否附带摘要文字，思考行本身与展开后的全文永远可访问（DSH 同义）。
  */
 export function settledReasoningText(input: {
   policy: RunDisplayPolicy
   items: ProcessItem[]
   streamingReasoning: Record<string, string> | undefined
 }): string {
-  if (!input.policy.settledReasoningPreview) return ''
   for (let index = input.items.length - 1; index >= 0; index -= 1) {
     const message = input.items[index].message
     const text =

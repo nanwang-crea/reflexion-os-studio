@@ -10,6 +10,8 @@ interface ReasoningBlockProps {
   active?: boolean
   /** 标准视图：带思考图标，折叠时显示“最近一段首行”预览（参考 DSH）。 */
   compact?: boolean
+  /** 折叠时是否显示摘要文字；false 时只留行本身（仍可点开看全文）。 */
+  preview?: boolean
 }
 
 /**
@@ -69,7 +71,7 @@ export function ReasoningBlock(props: ReasoningBlockProps): React.JSX.Element {
               <ThinkIcon size={14} />
               思考
             </span>
-            {!open && compactSummary !== '' && (
+            {!open && props.preview !== false && compactSummary !== '' && (
               <span
                 className="reasoning-preview"
                 data-streaming={props.active || undefined}

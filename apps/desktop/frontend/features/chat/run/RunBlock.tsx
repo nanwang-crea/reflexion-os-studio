@@ -233,12 +233,23 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
               )}
             </>
           )}
-          {policy.settledReasoningPreview &&
-            !props.runActive &&
-            !showProcessBody &&
-            reasoningText !== '' && (
-              <ReasoningBlock compact text={reasoningText} active={false} />
-            )}
+          {/*
+            思考折叠行（DSH ReasoningRow）。同一段思考只能有一处载体：
+            - 分组档位：思考在组里（组展开时可见），折叠时组标题已概括做了什么；
+              这里只在没有任何可见入口时补一行，保证思考永远可访问。
+            - 平铺档位：正文展开时组里已渲染，收起时才用这一行兜底。
+            摘要随流式推进，点击可展开全文。
+          */}
+          {/* 行本身始终存在（可点开看全文）；settledReasoningPreview 只决定
+              折叠时是否附带摘要文字——与 DSH ReasoningRow 的 preview 语义一致。 */}
+          {reasoningText !== '' && !showProcessBody && (
+            <ReasoningBlock
+              compact
+              text={reasoningText}
+              preview={props.runActive || policy.settledReasoningPreview}
+              active={props.runActive}
+            />
+          )}
           {props.runActive && (
             <div className="run-status-row run-clock-row">
               <RunRunningStatus startedAtMs={startedAtMs} />
@@ -256,10 +267,10 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
           message={props.finalItem.message}
           toolCalls={props.finalItem.toolCalls}
           hideReasoning={
-            // 分组档位：思考归组标题管——组里已含它，或按 anchored 档位
-            // 有意不显示（compact 的 settledReasoningPreview=false）。
-            // 平铺档位：只有过程正文确实展开、思考已在上面渲染时才隐藏。
-            grouped || showProcessBody
+            // 思考已由上方折叠行统一承载（带展开按钮），这里不再重复渲染；
+            // 但过程正文展开时其中已含同样内容，折叠行也会让位，所以
+            // 两种情况都不会出现两份。
+            true
           }
           hideActivity={true}
           runActive={props.runActive}
