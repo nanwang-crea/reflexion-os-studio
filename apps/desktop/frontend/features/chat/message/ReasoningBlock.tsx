@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ThinkIcon } from '../../../ui/icons'
 import { MarkdownCore } from '../../../components/markdown/md-core'
+import { displayReasoningText } from './reasoning-text'
 
 /** 折叠行预览保留的最新思考字符数；超出部分截去开头。 */
 const PREVIEW_MAX_CHARS = 160
@@ -48,12 +49,17 @@ function firstLine(text: string): string {
 
 export function ReasoningBlock(props: ReasoningBlockProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  // 先剥掉 Provider 的 <signature> 等不可展示片段，再做任何展示处理。
+  const text = displayReasoningText(props.text)
   // 详细视图保留“压平后取最新尾部”的预览语义；标准视图按 DSH 只取段落首行。
   const compactSummary = reasoningSummary(
-    props.text,
+    text,
     props.active === true,
   ).replaceAll('**', '')
-  const detailPreview = previewOf(props.text)
+  const detailPreview = previewOf(text)
+  // 全是签名（本地模型常见）：整行无意义，直接不渲染。
+  if (text.trim() === '') return <></>
+
   return (
     <div
       className={`reasoning-block${open ? ' open' : ''}${props.compact ? ' compact' : ''}`}
@@ -92,7 +98,7 @@ export function ReasoningBlock(props: ReasoningBlockProps): React.JSX.Element {
       </button>
       {open && (
         <div className="reasoning-full">
-          <MarkdownCore text={props.text} />
+          <MarkdownCore text={text} />
         </div>
       )}
     </div>

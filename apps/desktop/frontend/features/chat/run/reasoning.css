@@ -63,13 +63,12 @@ button.run-process-toggle:hover:not(:disabled) {
   transform: rotate(180deg);
 }
 
+/* 过程正文：只用缩进对齐组标题，不加导线（与 DSH 一致，靠排版分层）。 */
 .run-process-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 4px 0 8px 3px;
-  padding-left: 14px;
-  border-left: 1px solid var(--border-subtle);
+  margin: 4px 0 8px 22px;
 }
 
 /* ---------- 过程分组（DSH ChatGroupSeat 的等价结构） ---------- */
@@ -235,14 +234,11 @@ button.reasoning-toggle:focus-visible {
   mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
 }
 
-/* 思考正文：与回答正文形成明确层级差——缩进对齐标题、次级字号、
-   左侧细导线 + 更淡的文字，让人一眼看出"这是过程不是回答"。
-   与 DSH thinkBody 同思路（缩进 + compact 排版），但用导线强化区分。 */
+/* 思考正文（对应 DSH `.thinkBody`）：缩进对齐标题 + 次级字号 + 更淡的
+   文字层级，不加导线，靠排版而不是装饰与回答正文区分。 */
 .reasoning-full {
-  position: relative;
-  margin: 6px 0 2px 27px;
-  padding: 2px 0 2px 12px;
-  border-left: 2px solid var(--border-subtle);
+  margin: 4px 0 4px 22px;
+  padding: 0;
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1.72;
@@ -252,12 +248,17 @@ button.reasoning-toggle:focus-visible {
   overscroll-behavior-y: contain;
 }
 
-/* 思考里的 Markdown 跟随容器字号，不继承回答正文的 14px。 */
+/* 思考里的 Markdown 跟随容器字号，不继承回答正文的 14px；
+   段落间距比正文更紧，长思考不会被撑成一大块。 */
 .reasoning-full .md,
 .reasoning-full p,
 .reasoning-full li {
   font-size: 13px;
   line-height: 1.72;
+}
+
+.reasoning-full .md > * + * {
+  margin-top: 0.55em;
 }
 
 .reasoning-full code {
@@ -267,7 +268,6 @@ button.reasoning-toggle:focus-visible {
 @media (max-width: 760px) {
   .reasoning-full {
     margin-left: 0;
-    padding-left: 10px;
   }
 }
 
