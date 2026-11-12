@@ -109,6 +109,7 @@ test('composer stays accessible while browser, terminal and window are resized',
                 export const onQueueChanged = fn => {listeners.add(fn); return () => listeners.delete(fn)};
                 export const removeQueue = async (_, id) => {items = items.filter(x=>x.id !== id); notify()};
                 export const updateQueue = async (_, id, content) => {items = items.map(x=>x.id === id ? {...x, content} : x); notify(); return {item: items.find(x=>x.id === id)}};
+                export const pauseQueue = async () => ({paused: false});
                 export const resumeQueue = async () => {};
                 export const sendNow = async () => {};
               `,

@@ -7,7 +7,6 @@ export function useTranscriptFollow(
   sessionId: string | null,
 ) {
   const [pinned, setPinned] = useState(true)
-  const pinnedRef = useRef(true)
   const position = useRef({ top: 0, height: 0, viewport: 0 })
   const recordPosition = useCallback((): void => {
     const el = scrollRef.current
@@ -19,7 +18,6 @@ export function useTranscriptFollow(
       }
   }, [scrollRef])
   const pause = useCallback((): void => {
-    pinnedRef.current = false
     setPinned(false)
   }, [])
   const handleWheel = useCallback(
@@ -52,12 +50,17 @@ export function useTranscriptFollow(
     const layoutChanged =
       previous.height !== el.scrollHeight ||
       previous.viewport !== el.clientHeight
-    if (!layoutChanged && el.scrollTop !== previous.top) {
-      const movingUp = el.scrollTop < previous.top
-      const nextPinned =
-        !movingUp && el.scrollHeight - el.scrollTop - el.clientHeight < 80
-      pinnedRef.current = nextPinned
-      setPinned(nextPinned)
+    const moved = el.scrollTop !== previous.top
+    const movingUp = el.scrollTop < previous.top
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    if (moved && !movingUp && distance < 80) {
+      // 主动向下滚进贴底区：即使记录的高度已过期（流式增长一直在改
+      // scrollHeight）也要立刻恢复贴底，否则这次手势会被当成原生钳位而
+      // 吞掉，用户得再滚一次才生效。
+      setPinned(true)
+    } else if (!layoutChanged && moved) {
+      // 尺寸未变时的上滚或停在半途，才是用户真的离开了底部。
+      setPinned(false)
     }
     recordPosition()
   }, [recordPosition, scrollRef])
@@ -65,7 +68,6 @@ export function useTranscriptFollow(
     const el = scrollRef.current
     if (el) el.scrollTop = el.scrollHeight
     recordPosition()
-    pinnedRef.current = true
     setPinned(true)
   }, [recordPosition, scrollRef])
   useLayoutEffect(scrollToBottom, [sessionId, scrollToBottom])

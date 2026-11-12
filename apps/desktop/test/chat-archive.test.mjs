@@ -138,6 +138,9 @@ createRoot(document.getElementById('root')).render(<App/>);
     await page
       .getByRole('menuitem', { name: '导入聊天记录…', exact: true })
       .waitFor()
+    await page.waitForFunction(() =>
+      document.activeElement?.closest('.session-context-menu'),
+    )
     await page.keyboard.press('Escape')
     await page.waitForFunction(
       () => document.activeElement?.getAttribute('title') === '独立会话',

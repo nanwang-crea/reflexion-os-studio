@@ -51,5 +51,8 @@ test('signature-only reasoning renders as nothing', () => {
 })
 
 test('non-signature angle bracket text is preserved', () => {
-  assert.equal(displayReasoningText('<div>不是签名</div>'), '<div>不是签名</div>')
+  assert.equal(
+    displayReasoningText('<div>不是签名</div>'),
+    '<div>不是签名</div>',
+  )
 })

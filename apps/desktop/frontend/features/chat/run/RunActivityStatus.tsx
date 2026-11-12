@@ -57,8 +57,10 @@ export function RunActivityStatus(props: {
   // 计数只在运行中给进度感；完成后标题已概括"做了什么"，再列数字是重复。
   const showCompletedCount = completed > 0 && props.active === true
   // 标准视图的活行带前置图标（DSH 的 process icon），详细视图保留原有展开行。
+  // 平铺档位的状态行可能同时是可折叠按钮（见 RunBlock），图标与开合互不影响；
+  // 分组档位用 label 概括动作，组标题不需要这个图标。
   const leadingIcon =
-    props.collapsible === false && props.active ? <ThinkIcon size={14} /> : null
+    props.active && props.label === undefined ? <ThinkIcon size={14} /> : null
   const content = (
     <>
       {leadingIcon}

@@ -10,25 +10,37 @@ const OPEN = '<signature>'
 const CLOSE = '</signature>'
 
 /**
+ * 剥掉尾部尚未成形的 `<sig…` 片段。
+ *
+ * 流式输出可能在任意位置停在标签中间（例如 `先看实现。<sig`），这时把
+ * 未完成的标签头暂扣住，避免界面上闪出半截标签、标签补齐后又跳一次。
+ */
+function holdBackPartialTag(tail: string): string {
+  const index = tail.lastIndexOf('<')
+  if (index === -1) return tail
+  const candidate = tail.slice(index)
+  return OPEN.startsWith(candidate) ? tail.slice(0, index) : tail
+}
+
+/**
  * 从原始思考文本里去掉签名块。
  * @param text 原始（可能是流式中间态）思考文本。
  * @returns 可展示文本；仅剩签名时返回空串。
  */
 export function displayReasoningText(text: string): string {
-  // 快速路径：绝大多数内容不以 '<' 开头，无需扫描。
-  if (text[0] !== '<') return text
-  // 流式刚吐出 '<sig…' 的前缀：整段尚未成形，先不展示。
-  if (OPEN.startsWith(text)) return ''
-  if (!text.startsWith(OPEN)) return text
+  // 快速路径：不含 '<' 就不可能藏签名，直接返回。
+  if (!text.includes('<')) return text
 
   let result = ''
   let cursor = 0
   for (;;) {
     const open = text.indexOf(OPEN, cursor)
     if (open === -1) {
-      result += text.slice(cursor)
+      result += holdBackPartialTag(text.slice(cursor))
       break
     }
+    // 签名可以出现在任意位置（思考文字之间常夹带多段签名），
+    // 因此每次都从当前游标继续找，而不是只看开头。
     result += text.slice(cursor, open)
     const close = text.indexOf(CLOSE, open + OPEN.length)
     if (close === -1) {

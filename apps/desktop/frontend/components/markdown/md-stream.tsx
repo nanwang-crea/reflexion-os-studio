@@ -46,8 +46,10 @@ export function StreamedMarkdown(props: {
     }
     if (split.head.length > cache.source.length) {
       const addition = split.head.slice(cache.source.length)
+      // React 已提交的 children 仍引用旧数组，追加时创建新数组。
+      const nodes = [...cache.nodes]
       for (const block of splitMarkdownBlocks(addition)) {
-        cache.nodes.push(
+        nodes.push(
           <ReactMarkdown
             key={`md-block-${cache.nextKey}`}
             remarkPlugins={[remarkGfm]}
@@ -60,6 +62,7 @@ export function StreamedMarkdown(props: {
         )
         cache.nextKey += 1
       }
+      cache.nodes = nodes
       cache.source = split.head
     }
     return { nodes: cache.nodes, tail: split.tail }

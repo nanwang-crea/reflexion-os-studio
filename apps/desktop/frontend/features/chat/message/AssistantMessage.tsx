@@ -73,15 +73,18 @@ function formatSeconds(ms: number): string {
  */
 function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
   const contentText = props.streamingText ?? props.message.content
+  // 历史消息可能没有 parts（旧库行、合成夹具），统一按空数组处理，
+  // 避免可选字段缺失把整条回复渲染成一次异常。
+  const parts = useMemo(() => props.message.parts ?? [], [props.message.parts])
   // Runtime 可能返回新协议 { label, link }，历史消息仍兼容 { resource_link }。
   const structuredParts = useMemo<MessagePart[]>(
     () =>
       props.streamingText === undefined
-        ? (props.message.parts.filter(
-            (part) => part.type !== 'image',
-          ) as unknown as MessagePart[])
+        ? parts.filter(
+            (part) => part.type === 'text' || part.type === 'resource_link',
+          )
         : [],
-    [props.message.parts, props.streamingText],
+    [parts, props.streamingText],
   )
   const structuredText = useMemo(
     () =>
@@ -96,6 +99,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
         .join(''),
     [structuredParts, props.message.content],
   )
+  const replyText = structuredParts.length > 0 ? structuredText : contentText
   const reasoningText = props.streamingReasoning ?? props.message.reasoning
   // Run 统一展示阶段状态时，正文光标只在当前作答阶段出现。
   const answerStreaming =
@@ -118,9 +122,10 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
   // 失败/中断已经被 Run 状态行或失败事件卡说过一次：消息行只在确实
   // 需要带重试入口、或还有独立错误详情时才出现，避免同一事实说三遍。
   const showStatusRow =
-    statusLabel !== undefined &&
-    (props.canRetry ||
-      (props.failureDetail !== null && props.failureDetail !== undefined))
+    props.canRetry ||
+    (statusLabel !== undefined &&
+      props.failureDetail !== null &&
+      props.failureDetail !== undefined)
   // 有重试入口但没有额外详情时，不再重复“回复失败”这句标签。
   const showStatusText = props.canRetry
     ? (props.failureDetail ?? '') !== ''
@@ -139,7 +144,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
   return (
     <div className="msg-assistant">
       <div className="message-images">
-        {props.message.parts
+        {parts
           .filter((part) => part.type === 'image')
           .map((part) => (
             <MessageImage key={part.assetId} assetId={part.assetId} />
@@ -160,10 +165,10 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             <span />
           </div>
         )}
-        {contentText !== '' && (
+        {replyText !== '' && (
           <div className="assistant-content">
             <MarkdownCore
-              text={structuredParts.length > 0 ? structuredText : contentText}
+              text={replyText}
               caret={answerStreaming}
               onResourceClick={props.onResourceClick}
             />
@@ -174,14 +179,14 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             {retryLabel}
           </div>
         )}
-        {statusLabel && showStatusRow && (
+        {showStatusRow && (
           <div className="assistant-error">
             <span className="assistant-error-icon" aria-hidden="true">
               <AlertIcon size={15} />
             </span>
             {showStatusText && (
               <span className="assistant-error-text">
-                {props.message.status === 'failed' && props.failureDetail
+                {props.message.status !== 'interrupted' && props.failureDetail
                   ? props.failureDetail
                   : statusLabel}
               </span>
@@ -198,7 +203,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
           </div>
         )}
         {props.message.status === 'completed' &&
-          contentText !== '' &&
+          replyText !== '' &&
           props.runUsage !== null && (
             <div className="assistant-usage">
               {props.runUsage.promptTokens} 输入 ·{' '}
@@ -208,11 +213,9 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             </div>
           )}
       </div>
-      {contentText !== '' && (
+      {replyText !== '' && (
         <div className="assistant-actions">
-          <CopyButton
-            text={structuredParts.length > 0 ? structuredText : contentText}
-          />
+          <CopyButton text={replyText} />
         </div>
       )}
     </div>

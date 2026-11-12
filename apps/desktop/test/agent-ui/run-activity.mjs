@@ -18,12 +18,13 @@ window.showRunActivity = () => {
       message: {id: 'process-message', content: state.processText, reasoning: ''},
       toolCalls: state.calls,
     }] : [];
+    const finalItem = state.final ? {
+      message: {id: 'activity-message', runId: 'root-run', status: 'pending',
+        content: '现在开始写作。', reasoning: '', parts: []}, toolCalls: [],
+    } : null;
+    if (finalItem) processItems.push(finalItem);
     return <React.Profiler id="activity" onRender={() => window.activityCommits++}>
-      <RunBlock processItems={processItems}
-        finalItem={state.final ? {
-          message: {id: 'activity-message', runId: 'root-run', status: 'pending',
-            content: '现在开始写作。', reasoning: '', parts: []}, toolCalls: [],
-        } : null}
+      <RunBlock processItems={processItems} finalItem={finalItem}
         delegations={children} runActive={state.active}
         runActivity={{phase: state.phase, toolName: state.toolName,
           taskName: state.taskName, retry: state.retry}}

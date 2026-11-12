@@ -76,7 +76,8 @@ function Fixture(){
   const streaming = chars > 0 ? {a1: MARKDOWN_TEXT.slice(0, chars)} : {};
   const done = chars >= MARKDOWN_TEXT.length;
   const message = {
-    id: 'a1', role: 'assistant', content: '', parts: [], status: 'streaming',
+    id: 'a1', role: 'assistant', content: done ? MARKDOWN_TEXT : '',
+    parts: [], status: done ? 'completed' : 'streaming',
     reasoning: '', runId: null, createdAt: 1, completedAt: null,
     tokenCount: null, modelMeta: null, sessionVersionAt: 1,
   };
@@ -114,7 +115,7 @@ function Fixture(){
         renderBlock={(b) => b.item.prior
           ? <div style={{height: PRIOR_HEIGHT}}>{b.item.message.id}</div>
           : <AssistantMessage message={b.item.message} toolCalls={[]}
-              runActive streamingText={streaming.a1}
+              runActive={!done} streamingText={done ? undefined : streaming.a1}
               streamingReasoning={undefined} runDurationMs={null}
               runUsage={null} canRetry={false} onRetry={() => {}} />}/>
     </div>
@@ -156,13 +157,17 @@ async function nextFrames(page) {
 /**
  * 跑一轮流式跟随：逐帧采样离底距离，断言全程贴底、结束后收敛到底。
  * maxGap 给虚拟列表未测量块（estimate 160px）的瞬时误差留余量。
+ * trackStructure 为真时逐帧记录渲染结构计数，断言流式期间只增不减——
+ * 中途减少即意味着已渲染的块被卸载（正文闪烁/内容消失）。
  */
-async function watchStreaming(page, { maxGap, label }) {
+async function watchStreaming(page, { maxGap, label, trackStructure = false }) {
   let worst = 0
   let sawOverflow = false
   let unpinned = false
   let frames = 0
   const trace = []
+  let previous = null
+  let structureDrop = null
   for (let frame = 0; frame < 900; frame += 1) {
     await nextFrames(page)
     frames += 1
@@ -172,7 +177,36 @@ async function watchStreaming(page, { maxGap, label }) {
     if (state.scrollable) sawOverflow = true
     if (!state.pinned) unpinned = true
     if (frame % 15 === 0) trace.push(`${state.chars}:${Math.round(gap)}`)
+    if (trackStructure) {
+      const current = await page.evaluate(() => {
+        const body = document.querySelector('.assistant-content .md')
+        if (!body) return null
+        // A chunk ending at the first # of ## briefly parses as an empty h1.
+        const count = (selector) =>
+          [...body.querySelectorAll(selector)].filter(
+            (element) => element.textContent.trim() !== '',
+          ).length
+        return {
+          h1: count('h1'),
+          h2: count('h2'),
+          li: count('ul > li'),
+          pre: count('pre'),
+        }
+      })
+      if (current && previous && !structureDrop) {
+        for (const key of Object.keys(current)) {
+          if (current[key] < previous[key]) {
+            structureDrop = `${key} ${previous[key]}→${current[key]}（已渲染内容被卸载）`
+            break
+          }
+        }
+      }
+      if (current) previous = current
+    }
     if (state.done) break
+  }
+  if (structureDrop) {
+    assert.fail(`[${label}] 流式过程中结构计数下降：${structureDrop}`)
   }
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 220)))
   const finalGap = await distanceFromBottom(page)
@@ -249,7 +283,11 @@ test('流式 Markdown 结构完整且不留控制符', async () => {
         viewportHeight: 380,
       }),
     )
-    await watchStreaming(page, { maxGap: 90, label: 'markdown' })
+    await watchStreaming(page, {
+      maxGap: 90,
+      label: 'markdown',
+      trackStructure: true,
+    })
     const structure = await page.evaluate(() => {
       const body = document.querySelector('.assistant-content .md')
       if (!body) return null

@@ -81,10 +81,22 @@ button.run-process-toggle:hover:not(:disabled) {
 }
 
 /* 组与组之间留出呼吸感，避免两个标题贴在一起分不清层级。 */
-.run-process-group + .run-process-group,
-.run-process-group + .run-process-text,
-.run-process-text + .run-process-group {
+.run-process-group + .run-process-group {
   margin-top: 10px;
+}
+
+/* 时间线里的回复段（DSH：回复恒在自己位置、全宽、不随过程折叠）：
+   与上下过程行之间留出层级间距，并保持无缩进，避免被误读成组内内容。 */
+.run-reply {
+  margin: 2px 0;
+}
+
+.run-process-group + .run-reply,
+.run-reply + .run-process-group,
+.run-process-body + .run-reply,
+.run-reply + .run-process-body,
+.run-reply + .run-reply {
+  margin-top: 12px;
 }
 
 .run-process-timeline {
@@ -97,12 +109,6 @@ button.run-process-toggle:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.run-process-text {
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.7;
 }
 
 .reasoning-block {

@@ -1,15 +1,12 @@
-import type { Message, ToolCall } from '@reflexion-os-studio/runtime-client'
+import type { ToolCall } from '@reflexion-os-studio/runtime-client'
 import type { RunDisplayPolicy } from '../../../hooks/ui/runDisplayMode'
+import type { ProcessItem } from './RunProcess'
+import { displayReasoningText } from '../message/reasoning-text'
 import { toolLabel } from '../tools/labels'
 import { summarizeToolArgs } from '../tools/summaries'
 
 /** 活动行详情的最大字符数：一行内可读，超出截断。 */
 const LIVE_DETAIL_MAX = 120
-
-export interface ProcessItem {
-  message: Message
-  toolCalls: ToolCall[]
-}
 
 function truncate(text: string): string {
   return text.length > LIVE_DETAIL_MAX
@@ -39,7 +36,9 @@ export function latestReasoningDetail(
 ): string {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const message = items[index].message
-    const text = streamingReasoning?.[message.id] ?? message.reasoning ?? ''
+    const text = displayReasoningText(
+      streamingReasoning?.[message.id] ?? message.reasoning ?? '',
+    )
     if (text === '') continue
     const paragraphs = text.split(/\r?\n[\t ]*\r?\n/)
     for (let p = paragraphs.length - 1; p >= 0; p -= 1) {
@@ -85,14 +84,14 @@ export function liveActivityDetail(input: {
  * 是否附带摘要文字，思考行本身与展开后的全文永远可访问（DSH 同义）。
  */
 export function settledReasoningText(input: {
-  policy: RunDisplayPolicy
   items: ProcessItem[]
   streamingReasoning: Record<string, string> | undefined
 }): string {
   for (let index = input.items.length - 1; index >= 0; index -= 1) {
     const message = input.items[index].message
-    const text =
-      input.streamingReasoning?.[message.id] ?? message.reasoning ?? ''
+    const text = displayReasoningText(
+      input.streamingReasoning?.[message.id] ?? message.reasoning ?? '',
+    )
     if (text !== '') return text
   }
   return ''

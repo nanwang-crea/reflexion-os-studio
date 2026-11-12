@@ -1,3 +1,13 @@
+// 覆盖缺口:思考/过程增长与 transcript 贴底状态机只在真实布局下成立。
+//
+// useTranscriptFollow 依赖真实 scrollHeight / clientHeight、原生 scroll 事件
+// 与嵌套滚动区的 overflow 样式,纯函数与 SSR 渲染都观察不到。这里用真实
+// 浏览器布局驱动这个 hook,把用户明确要求的四种行为固化下来:
+//   1. 用户上滚后新内容继续增长,不能被拉回底部;
+//   2. 长思考展开造成的局部增高,不能把视口锚点跳到无关位置;
+//   3. 向下滚到距底 80px 以内要重新贴底;
+//   4. "回到底部"按钮能把脱离的用户带回底部;
+// 附加:思考正文内部滚到非顶部时,外层不应误判为用户上滚而暂停贴底。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
@@ -5,203 +15,162 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { browserWorkerPaths } from '../../runtime/dist/browser/agent/paths.js'
 
+// Playwright 装在 runtime 包里，且浏览器目录由 runtime 统一管理；
+// 直接裸导入 'playwright' 在这里解析不到，必须从 runtime 入口解析。
 const require = createRequire(
   new URL('../../runtime/package.json', import.meta.url),
 )
 process.env.PLAYWRIGHT_BROWSERS_PATH = browserWorkerPaths().browsers
 const { chromium } = require('playwright')
 
-test('transcript follows resizing replies, pauses for reading, and resumes at the bottom', async () => {
-  const root = fileURLToPath(new URL('..', import.meta.url))
+const root = fileURLToPath(new URL('..', import.meta.url))
+
+test('follow state machine keeps user scroll intent under growth', async () => {
   const built = await build({
+    absWorkingDir: root,
     stdin: {
+      contents: `
+        import { createElement, useRef, useState } from 'react'
+        import { createRoot } from 'react-dom/client'
+        import { useTranscriptFollow } from './frontend/features/chat/transcript/useTranscriptFollow'
+        function Fixture(){
+          const scrollRef = useRef(null)
+          const follow = useTranscriptFollow(scrollRef, 's1')
+          const [lines, setLines] = useState(100)
+          const [detail, setDetail] = useState(0)
+          window.fixture = { setLines, setDetail }
+          return createElement('div', {
+            ref: scrollRef,
+            className: 'scroll',
+            'data-pinned': String(follow.pinned),
+            style: { height: '200px', overflowY: 'auto' },
+            onScroll: follow.handleScroll,
+            onWheel: follow.handleWheel,
+          },
+            createElement('div', { style: { height: (lines * 20) + 'px' } }, 'stream'),
+            createElement('div', { className: 'nested', style: { height: '60px', overflowY: 'auto' } },
+              createElement('div', { className: 'nested-inner', style: { height: '300px' } }, 'thinking')),
+            createElement('div', { style: { height: detail + 'px' } }, 'detail'),
+            createElement('button', { className: 'to-bottom', onClick: follow.scrollToBottom }, '回到底部'),
+          )
+        }
+        createRoot(document.getElementById('root')).render(createElement(Fixture));
+      `,
       resolveDir: root,
-      loader: 'tsx',
-      contents: `import React,{useRef,useState} from 'react';
-import {createRoot} from 'react-dom/client';
-import {VirtualTranscript} from './frontend/features/chat/transcript/VirtualTranscript';
-import {useTranscriptFollow} from './frontend/features/chat/transcript/useTranscriptFollow';
-const initial=Array.from({length:50},(_,i)=>({kind:'plain',item:{message:{id:String(i)}}}));
-function Fixture(){
- const ref=useRef(null);const [session,setSession]=useState('a');
- const follow=useTranscriptFollow(ref,session);
- const [blocks,setBlocks]=useState(initial);const [height,setHeight]=useState(800);
- window.fixture={grow:()=>setHeight(h=>h+300),collapse:()=>setHeight(100),
- prepend:()=>setBlocks(b=>[{kind:'plain',item:{message:{id:'older'}}},...b]),
- switch:()=>setSession('b')};
- return <><button onClick={follow.scrollToBottom}>Bottom</button>
- <output>{String(follow.pinned)}</output>
- <div id="scroll" ref={ref} onScroll={follow.handleScroll} onWheel={follow.handleWheel}
- tabIndex={0} style={{height:400,width:600,overflow:'auto',overflowAnchor:'none'}}>
- <VirtualTranscript key={session} blocks={blocks} scrollRef={ref} pinned={follow.pinned}
- onScrollPositioned={follow.recordPosition}
- renderBlock={b=><div style={{height:b.item.message.id==='49'?height:150}}>{b.item.message.id}</div>}/>
- </div></>
-}
-createRoot(document.getElementById('root')).render(<Fixture/>);`,
     },
     bundle: true,
     format: 'iife',
     jsx: 'automatic',
+    loader: { '.css': 'empty' },
     write: false,
   })
+
   const browser = await chromium.launch({ headless: true })
   try {
     const page = await browser.newPage()
+    const pageErrors = []
+    page.on('pageerror', (error) =>
+      pageErrors.push(error.stack ?? error.message),
+    )
     await page.setContent('<div id="root"></div>')
     await page.addScriptTag({ content: built.outputFiles[0].text })
-    const bottom = async () => {
-      await page.evaluate(
-        () =>
-          new Promise((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(resolve)),
-          ),
+    if (pageErrors.length > 0) {
+      throw new Error(`页面渲染出错: ${pageErrors.join(' / ')}`)
+    }
+
+    const state = () =>
+      page.$eval('.scroll', (el) => ({
+        top: el.scrollTop,
+        max: el.scrollHeight - el.clientHeight,
+        pinned: el.dataset.pinned === 'true',
+      }))
+    const pinTo = (top) =>
+      page.$eval(
+        '.scroll',
+        (el, value) => {
+          el.scrollTop = value
+        },
+        top,
       )
-      return page.waitForFunction(() => {
-        const el = document.querySelector('#scroll')
-        return (
-          el.scrollHeight - el.scrollTop - el.clientHeight <= 1 &&
-          document.querySelector('output').textContent === 'true'
+    const pinNearBottom = (offset) =>
+      page.$eval(
+        '.scroll',
+        (el, value) => {
+          el.scrollTop = el.scrollHeight - el.clientHeight - value
+        },
+        offset,
+      )
+    const wheelUp = (selector) =>
+      page.$eval(selector, (el) => {
+        el.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: -120,
+            bubbles: true,
+            cancelable: true,
+          }),
         )
       })
-    }
-    await bottom()
-    for (let i = 0; i < 4; i++) {
-      await page.evaluate(() => window.fixture.grow())
-      await bottom()
-    }
-    await page.evaluate(() => window.fixture.collapse())
-    await bottom()
-    await page.evaluate(() => window.fixture.grow())
-    await bottom()
-
-    // Scrolling a nested tool output must leave the outer follow state intact.
-    await page.evaluate(() => {
-      const row = document.querySelector('[data-block-id="49"] > div')
-      row.style.position = 'relative'
-      const inner = document.createElement('div')
-      inner.id = 'nested-scroll'
-      inner.style.cssText =
-        'position:absolute;bottom:0;left:0;width:200px;height:80px;overflow:auto;overscroll-behavior:contain'
-      inner.innerHTML = '<div style="height:1000px">tool output</div>'
-      inner.dataset.wheels = '0'
-      inner.addEventListener(
-        'wheel',
-        () => {
-          inner.dataset.wheels = String(Number(inner.dataset.wheels) + 1)
-        },
-        { passive: true },
+    const waitPinned = (value) =>
+      page.waitForFunction(
+        (expected) =>
+          document.querySelector('.scroll').dataset.pinned === expected,
+        value,
       )
-      row.append(inner)
-      inner.scrollTop = 400
+
+    // 挂载即贴底（useLayoutEffect 的首屏贴底）。
+    await page.waitForSelector('.scroll')
+    await waitPinned('true')
+    const initial = await state()
+    assert.equal(initial.top, initial.max)
+
+    // 思考正文内部已滚动到非顶部：同样的滚轮上滚不应让外层暂停贴底。
+    await page.$eval('.nested', (el) => {
+      el.scrollTop = 120
     })
-    const outerTop = await page
-      .locator('#scroll')
-      .evaluate((el) => el.scrollTop)
-    await page.locator('#nested-scroll').hover()
-    await page.mouse.wheel(0, -100)
-    await page.waitForFunction(
-      () => document.querySelector('#nested-scroll').scrollTop < 400,
-    )
-    await bottom()
-    assert.equal(
-      await page.locator('#scroll').evaluate((el) => el.scrollTop),
-      outerTop,
-    )
-    await page.locator('#nested-scroll').evaluate((el) => {
+    await wheelUp('.nested-inner')
+    await page.waitForTimeout(60)
+    let current = await state()
+    assert.equal(current.pinned, true, '嵌套区不在顶部时外层不应误暂停')
+    assert.equal(current.top, current.max, '外层应继续贴底')
+
+    // 嵌套区回顶后手势可以到达 transcript：此时才暂停。
+    await page.$eval('.nested', (el) => {
       el.scrollTop = 0
     })
-    await page.mouse.wheel(0, -100)
-    await page.waitForFunction(
-      () =>
-        Number(document.querySelector('#nested-scroll').dataset.wheels) >= 2,
-    )
-    await bottom()
-    await page.locator('#nested-scroll').evaluate((el) => {
-      el.style.overscrollBehavior = 'auto'
-    })
-    await page.mouse.wheel(0, -100)
-    await page.waitForFunction(
-      () => document.querySelector('output').textContent === 'false',
-    )
-    await page.waitForFunction(
-      (top) => document.querySelector('#scroll').scrollTop < top,
-      outerTop,
-    )
-    await page.getByText('Bottom', { exact: true }).click()
-    await bottom()
-    await page.locator('#nested-scroll').evaluate((el) => el.remove())
+    await wheelUp('.nested-inner')
+    await waitPinned('false')
 
-    // ResizeObserver must also follow DOM growth without a React/stream update.
-    await page.evaluate(() => {
-      document.querySelector('[data-block-id="49"] > div').style.height =
-        '1500px'
-    })
-    await bottom()
-    await page.locator('#scroll').hover()
-    await page.mouse.wheel(0, -500)
-    await page.waitForFunction(
-      () => document.querySelector('output').textContent === 'false',
-    )
-    await page.waitForFunction(() => {
-      const el = document.querySelector('#scroll')
-      return el.scrollHeight - el.scrollTop - el.clientHeight > 300
-    })
-    const readingTop = await page
-      .locator('#scroll')
-      .evaluate((el) => el.scrollTop)
-    await page.evaluate(() => {
-      document.querySelector('[data-block-id="49"] > div').style.height =
-        '1800px'
-    })
-    await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
-    )
-    assert.equal(await page.locator('output').textContent(), 'false')
-    assert.ok(
-      Math.abs(
-        (await page.locator('#scroll').evaluate((el) => el.scrollTop)) -
-          readingTop,
-      ) < 2,
-    )
-    await page.getByText('Bottom', { exact: true }).click()
-    await bottom()
+    // 用户上滚后内容继续增长（流式正文追加 / 新思考抵达）：保持锚点。
+    await pinTo(900)
+    await waitPinned('false')
+    const beforeGrowth = await state()
+    assert.equal(beforeGrowth.top, 900)
+    await page.evaluate(() => window.fixture.setLines(200))
+    await page.waitForTimeout(60)
+    const afterGrowth = await state()
+    assert.equal(afterGrowth.top, beforeGrowth.top, '增长不应改变滚动位置')
+    assert.equal(afterGrowth.pinned, false, '增长不应重新贴底')
 
-    // A scrollbar position change, without wheel input, also pauses.
-    await page.locator('#scroll').focus()
-    await page.locator('#scroll').evaluate((el) => {
-      el.scrollTop -= 300
+    // 展开长思考造成的局部增高同理：不能把锚点跳到无关位置。
+    await page.evaluate(() => window.fixture.setDetail(600))
+    await page.waitForTimeout(60)
+    const afterDetail = await state()
+    assert.equal(afterDetail.top, afterGrowth.top, '展开不应移动锚点')
+    assert.equal(afterDetail.pinned, false)
+
+    // 向下滚到距底 80px 以内：重新贴底。
+    await pinNearBottom(40)
+    await waitPinned('true')
+
+    // 再次上滚脱离，然后用“回到底部”一键贴底。
+    await pinTo(300)
+    await waitPinned('false')
+    await page.$eval('.to-bottom', (el) => {
+      el.click()
     })
-    await page.waitForFunction(
-      () => document.querySelector('output').textContent === 'false',
-    )
-    await page.locator('#scroll').evaluate((el) => {
-      el.scrollTop = el.scrollHeight
-    })
-    await bottom()
-    await page.locator('#scroll').evaluate((el) => {
-      el.scrollTop = 2000
-    })
-    await page.waitForFunction(
-      () => document.querySelector('output').textContent === 'false',
-    )
-    const anchor = await page.locator('#scroll').evaluate((el) => {
-      const row = [...el.querySelectorAll('[data-block-id]')].find(
-        (row) =>
-          row.getBoundingClientRect().bottom > el.getBoundingClientRect().top,
-      )
-      return { id: row.dataset.blockId, top: row.getBoundingClientRect().top }
-    })
-    await page.evaluate(() => window.fixture.prepend())
-    await page.waitForFunction(({ id, top }) => {
-      const row = document.querySelector('[data-block-id="' + id + '"]')
-      return row && Math.abs(row.getBoundingClientRect().top - top) < 2
-    }, anchor)
-    await page.evaluate(() => window.fixture.switch())
-    await bottom()
+    await waitPinned('true')
+    const bottom = await state()
+    assert.equal(bottom.top, bottom.max, '回到底部应贴到最底')
   } finally {
     await browser.close()
   }

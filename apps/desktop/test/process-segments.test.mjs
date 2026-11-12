@@ -82,18 +82,27 @@ test('a reply carrying both text and reasoning splits into text plus group', () 
   )
 })
 
-test('reasoningOnly messages keep no visible text and stay inside the group', () => {
+test('streamed reasoning creates a process group before history refresh', () => {
+  const item = { message: msg('active'), toolCalls: [] }
+  const [group] = splitProcessSegments([item], {}, { active: '还在分析' })
+  assert.equal(group.kind, 'group')
+  assert.equal(group.hasReasoning, true)
+  assert.deepEqual(group.items, [item])
+})
+
+test('completed messages ignore stale streamed text when locating reply segments', () => {
+  const completed = { ...msg('done', '已保存的正文'), status: 'completed' }
+  const tool = { ...msg('tool'), status: 'completed' }
   const segments = splitProcessSegments(
     [
-      { message: msg('a', '', '想一想'), toolCalls: [call('c1')] },
-      { message: msg('final', '会被隐藏的正文', '收尾思考'), toolCalls: [] },
+      { message: completed, toolCalls: [] },
+      { message: tool, toolCalls: [call('read')] },
     ],
-    { reasoningOnlyIds: new Set(['final']) },
+    { done: '', tool: '旧流式缓存' },
   )
-  assert.equal(segments.length, 1)
   assert.deepEqual(
-    segments[0].items.map((item) => item.message.id),
-    ['a', 'final'],
+    segments.map(({ key }) => key),
+    ['done:text', 'tool'],
   )
 })
 

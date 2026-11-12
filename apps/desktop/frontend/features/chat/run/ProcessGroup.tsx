@@ -1,34 +1,25 @@
 import { useCallback, useState } from 'react'
-import type {
-  Message,
-  ResourceLink,
-  Run,
-  ToolCall,
-} from '@reflexion-os-studio/runtime-client'
-import { MarkdownCore } from '../../../components/markdown/md-core'
+import type { Run } from '@reflexion-os-studio/runtime-client'
+import type { RunActivity } from '../../../hooks/session/useRunActivity'
+import { liveActivityDetail } from './run-live-detail'
+import type { ProcessItem } from './RunProcess'
 import { ReasoningBlock } from '../message/ReasoningBlock'
 import { ToolTrace } from '../message/ToolTrace'
 import type { RunDisplayPolicy } from '../../../hooks/ui/runDisplayMode'
 import { RunActivityStatus } from './RunActivityStatus'
 import { completedActivityTitle } from './activity-title'
 
-export interface ProcessItem {
-  message: Message
-  toolCalls: ToolCall[]
-}
-
 interface ProcessGroupProps {
-  segment: { message: Message; toolCalls: ToolCall[] }[]
+  segment: ProcessItem[]
+  hasReasoning: boolean
   /** 该组在整轮中的序号，用于区分同一轮内多个组的折叠状态。 */
   groupIndex: number
   policy: RunDisplayPolicy
   runActive: boolean
+  activity?: RunActivity
   runStatus?: Run['status']
   durationMs: number | null
-  streaming: Record<string, string>
   streamingReasoning: Record<string, string>
-  reasoningOnlyMessageIds?: Set<string>
-  onResourceClick?: (link: ResourceLink) => void
   onToggleMode?: () => void
   /** 该组是否为"当前活跃"的那一组（实时活动行挂在这里）。 */
   live?: boolean
@@ -51,9 +42,6 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
     props.live === true
   const open = override ?? (!grouped || followLatest)
   const calls = props.segment.flatMap((item) => item.toolCalls)
-  const hasReasoning = props.segment.some(
-    (item) => (item.message.reasoning ?? '') !== '',
-  )
   // 终态优先：取消/中断/失败要说清楚没跑完，不能被动作摘要盖住。
   const terminal =
     props.runStatus === 'failed'
@@ -63,7 +51,17 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
         : props.runStatus === 'interrupted'
           ? '已中断'
           : null
-  const title = terminal ?? completedActivityTitle(calls, hasReasoning)
+  const title = terminal ?? completedActivityTitle(calls, props.hasReasoning)
+  const active = props.runActive && props.live === true
+  const detail = liveActivityDetail({
+    policy: props.policy,
+    runActive: active,
+    showProcessBody: open,
+    phase: props.activity?.phase,
+    calls,
+    items: props.segment,
+    streamingReasoning: props.streamingReasoning,
+  })
   const toggle = useCallback(() => setOverride(!open), [open])
 
   return (
@@ -73,9 +71,9 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
     >
       {grouped && (
         <RunActivityStatus
-          active={props.runActive && props.live === true}
+          active={active}
           status={props.runStatus}
-          activity={undefined}
+          activity={active ? props.activity : undefined}
           calls={calls}
           delegations={[]}
           durationMs={props.durationMs}
@@ -83,7 +81,8 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
           collapsible={true}
           open={open}
           onToggle={toggle}
-          label={title === '' ? '已完成分析' : title}
+          label={active ? undefined : title || '已完成分析'}
+          detail={detail}
           mode={props.policy.mode}
           onToggleMode={props.onToggleMode}
         />
@@ -91,11 +90,6 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
       {open && (
         <div className="run-process-body">
           {props.segment.map((item) => {
-            const reasoningOnly =
-              props.reasoningOnlyMessageIds?.has(item.message.id) === true
-            const text = reasoningOnly
-              ? ''
-              : (props.streaming[item.message.id] ?? item.message.content)
             const reasoning =
               props.streamingReasoning[item.message.id] ??
               item.message.reasoning
@@ -106,14 +100,6 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
               <div className="run-process-part" key={item.message.id}>
                 {reasoning !== '' && (
                   <ReasoningBlock text={reasoning} active={thinking} />
-                )}
-                {text !== '' && (
-                  <div className="run-process-text">
-                    <MarkdownCore
-                      text={text}
-                      onResourceClick={props.onResourceClick}
-                    />
-                  </div>
                 )}
                 <ToolTrace calls={item.toolCalls} runActive={props.runActive} />
               </div>

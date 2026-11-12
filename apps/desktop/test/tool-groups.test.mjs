@@ -100,9 +100,17 @@ test('invisible message boundaries merge but commentary separates groups', () =>
   const first = item('1', '', [call('1', 'file.read', 'a')])
   const last = item('3', '', [call('3', 'file.read', 'b')])
   assert.match(render({ ...props, items: [first, last] }), /查看了 2 个文件/)
-  const separated = render({
+  const separated = renderRun({
     ...props,
-    items: [first, item('2', '调查完成', []), last],
+    runActive: true,
+    processItems: [first, item('2', '调查完成', []), last],
+    finalItem: null,
+    delegations: [],
+    runDurationMs: null,
+    runUsage: null,
+    canRetry: false,
+    onRetry() {},
+    projectId: 'p',
   })
   assert.doesNotMatch(separated, /查看了 2 个文件/)
   assert.match(separated, /调查完成/)
@@ -210,7 +218,7 @@ test('successful time lookup is kept in collapsed auxiliary details', () => {
   )
 })
 
-test('final answer remains unique while completed message streaming buffers are retained', () => {
+test('final answer stays unique in the timeline while completed message streaming buffers are retained', () => {
   const finalMessage = {
     id: 'final',
     role: 'assistant',
@@ -231,11 +239,12 @@ test('final answer remains unique while completed message streaming buffers are 
   assert.equal(blocks.length, 1)
   const block = blocks[0]
   assert.equal(block.finalItem.message.id, 'final')
+  // 正文不再从时间线抽出：整轮消息（含最终回复）都在 processItems 原位渲染。
   assert.deepEqual(
     block.processItems.map((item) => item.message.id),
-    ['tool'],
+    ['tool', 'final'],
   )
-  for (const streaming of [{}, { final: 'UniqueAnswer' }]) {
+  for (const streaming of [{}, { final: 'StaleAnswer' }, { final: '' }]) {
     const html = renderRun({
       ...block,
       delegations: [],
@@ -250,7 +259,41 @@ test('final answer remains unique while completed message streaming buffers are 
       projectId: 'p',
     })
     assert.equal((html.match(/UniqueAnswer/g) ?? []).length, 1)
+    assert.doesNotMatch(html, /StaleAnswer/)
     assert.equal((html.match(/UniqueThought/g) ?? []).length, 1)
+  }
+})
+
+test('failed tool-only runs retain retry even after the model turn completed', () => {
+  for (const status of ['failed', 'completed']) {
+    const [block] = buildChatBlocks(
+      [
+        {
+          id: 'tool',
+          role: 'assistant',
+          runId: 'r',
+          status,
+          content: '',
+          reasoning: '',
+        },
+      ],
+      new Map([['tool', [call('read', 'file.read', 'a', 'failed')]]]),
+    )
+    const html = renderRun({
+      ...block,
+      delegations: [],
+      runActive: false,
+      streaming: {},
+      streamingReasoning: {},
+      runDurationMs: null,
+      runUsage: null,
+      runStatus: 'failed',
+      canRetry: true,
+      onRetry() {},
+      projectId: 'p',
+    })
+    assert.match(html, /class="assistant-retry"/)
+    assert.doesNotMatch(html, /class="run-reply"/)
   }
 })
 
@@ -291,29 +334,30 @@ test('historical final messages repair proven line fragments during rendering', 
     ['src/a.ts#L3-L5', 'workspace://p/src/a.ts#L3'],
     ['src/a.ts%23L3-L5', 'workspace://p/src/a.ts%23L3-L5'],
   ]) {
-    const html = renderRun({
-      processItems: [],
-      finalItem: {
-        message: {
-          id: 'final',
-          status: 'completed',
-          reasoning: '',
-          content: `[file](${source})`,
-          parts: [
-            {
-              type: 'resource_link',
-              label: 'file',
-              link: {
-                kind: 'workspaceFile',
-                projectId: 'p',
-                path: 'src/a.ts#L3-L5',
-                uri: 'workspace://p/src/a.ts%23L3-L5',
-              },
+    const item = {
+      message: {
+        id: 'final',
+        status: 'completed',
+        reasoning: '',
+        content: `[file](${source})`,
+        parts: [
+          {
+            type: 'resource_link',
+            label: 'file',
+            link: {
+              kind: 'workspaceFile',
+              projectId: 'p',
+              path: 'src/a.ts#L3-L5',
+              uri: 'workspace://p/src/a.ts%23L3-L5',
             },
-          ],
-        },
-        toolCalls: [],
+          },
+        ],
       },
+      toolCalls: [],
+    }
+    const html = renderRun({
+      processItems: [item],
+      finalItem: item,
       delegations: [],
       runActive: false,
       streaming: {},

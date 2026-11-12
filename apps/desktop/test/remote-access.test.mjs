@@ -15,6 +15,13 @@ const webRoot = fileURLToPath(new URL('../dist-frontend', import.meta.url))
 // A real browser consumes the built shared ChatView over the real HTTPS boundary.
 test('phone browser pairs, restores stream after reload, sends into the same session and handles revocation', async (t) => {
   const h = await harness(t, webRoot)
+  const provider = h.store.providers.upsert({
+    name: 'Fixture',
+    baseUrl: 'https://example.invalid',
+    models: ['fixture-model'],
+    secretRef: 'fixture-ref',
+    enabled: true,
+  })
   h.bus.publish(
     h.event('message.delta', {
       messageId: h.message.id,
@@ -40,16 +47,15 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
   await page.goto(h.status.invitationUrl)
   await page.getByRole('button', { name: '请求连接', exact: true }).click()
   await page
-    .getByText(
-      '等待电脑确认。批准后可查看电脑上的所有会话、发送消息并处理审批。',
-    )
+    .getByText('等待电脑确认。批准后可查看项目、文件和电脑上的会话。')
     .waitFor()
   assert.equal(new URL(page.url()).hash, '')
   const device = h.service.status().devices[0]
   await page.getByText(device.verificationCode, { exact: true }).waitFor()
-  h.service.resolve(device.id, true)
-  await page.getByRole('heading', { name: '所有会话' }).waitFor()
+  assert.equal(h.service.resolve(device.id, true), true)
+  await page.getByRole('complementary', { name: '会话导航' }).waitFor()
   await page.getByText('其他会话', { exact: true }).waitFor()
+  await mkdir('/tmp/reflexion-mobile-qa', { recursive: true })
   await page.screenshot({
     path: '/tmp/reflexion-mobile-qa/session-list.png',
     fullPage: true,
@@ -61,7 +67,6 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
     () => document.documentElement.scrollWidth > innerWidth,
   )
   assert.equal(overflow, false)
-  await mkdir('/tmp/reflexion-mobile-qa', { recursive: true })
   await page.screenshot({
     path: '/tmp/reflexion-mobile-qa/phone-chat.png',
     fullPage: true,
@@ -105,6 +110,8 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
   const sent = h.calls.find((call) => call.method === 'message.send')
   assert.equal(sent.params.sessionId, h.session.id)
   assert.equal(sent.params.content, '从手机发送的消息')
+  assert.equal(sent.params.providerId, provider.id)
+  assert.equal(sent.params.model, 'fixture-model')
   assert.ok(sent.params.requestId.startsWith(`device:${device.id}:`))
   h.service.revoke(device.id)
   await page

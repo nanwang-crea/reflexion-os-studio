@@ -10,7 +10,9 @@ export type ChatBlock =
   | {
       kind: 'run'
       runId: string
+      /** 本轮全部 assistant 消息，按时间顺序；位置即渲染位置，不再剔除最终回复。 */
       processItems: ProcessItem[]
+      /** 收尾锚点（本轮最后一条消息）：只提供耗时/用量/重试等收尾信息。 */
       finalItem: ProcessItem | null
     }
 
@@ -40,7 +42,17 @@ export function isLastEditableUserMessage(
   return userMessages.at(-1)?.id === message.id
 }
 
-/** 按 Run 分组：过程轮次进入一个整体折叠块，最后无工具轮作为最终回复。 */
+/**
+ * 按 Run 分组。
+ *
+ * 对齐 DSH 结构：assistant 的每条消息都留在时间线上自己的位置渲染，折叠只作用于
+ * 过程行（工具/思考）；`finalItem` 不再决定渲染位置，只作为本轮"收尾锚点"
+ * 承载耗时/用量/失败/重试与滚动定位。
+ *
+ * 曾经这里把"最后一条无工具消息"从时间线抽出来、单独渲染在区块底部，导致模型
+ * 每发起一次工具调用，刚流式输出的正文就从底部消失、跳回过程区（再次调工具又
+ * 跳回），视觉上就是正文反复显示/消失。
+ */
 export function buildChatBlocks(
   messages: Message[],
   toolCallsByMessage: Map<string, ToolCall[]>,
@@ -51,21 +63,11 @@ export function buildChatBlocks(
 
   const flushRun = (): void => {
     if (runId === null || runMessages.length === 0) return
-    let finalIndex = -1
-    for (let index = runMessages.length - 1; index >= 0; index -= 1) {
-      if (runMessages[index].toolCalls.length === 0) {
-        finalIndex = index
-        break
-      }
-    }
     blocks.push({
       kind: 'run',
       runId,
-      processItems:
-        finalIndex >= 0
-          ? runMessages.filter((_, index) => index !== finalIndex)
-          : runMessages,
-      finalItem: finalIndex >= 0 ? runMessages[finalIndex] : null,
+      processItems: runMessages,
+      finalItem: runMessages.at(-1) ?? null,
     })
     runId = null
     runMessages = []
