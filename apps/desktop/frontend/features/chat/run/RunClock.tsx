@@ -36,7 +36,7 @@ export function formatRunDuration(ms: number): DurationPart[] {
 }
 
 /**
- * 运行中状态：蓝色“深度求索中，用时 X 分 Y 秒 ···”。
+ * 运行中状态：显示本轮经过的时间。
  * 位于该轮内容末尾，与思考折叠行相互独立（参考 DSH RunningStatus）。
  */
 export function RunRunningStatus(props: {
@@ -59,12 +59,12 @@ export function RunRunningStatus(props: {
       : formatRunDuration(Math.max(1000, now - startedAtMs))
   const text =
     parts === null
-      ? '深度求索中'
-      : `深度求索中，用时 ${parts.map((part) => part.text).join('')} ···`
+      ? '处理中'
+      : `已用时 ${parts.map((part) => part.text).join('')}`
   return (
     <div className="run-clock" data-chat-running>
       {/* 视觉文本本身就是完整名称：不再额外放一份隐藏副本，否则读屏会念两遍。 */}
-      <span className="run-clock-text shimmer" role="status" aria-live="off">
+      <span className="run-clock-text" role="status" aria-live="off">
         {text}
       </span>
     </div>

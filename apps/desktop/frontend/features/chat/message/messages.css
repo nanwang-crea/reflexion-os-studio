@@ -41,6 +41,19 @@
   margin-bottom: -10px;
 }
 
+.msg-assistant .message-images:empty {
+  display: none;
+}
+
+.run-reply .msg-assistant {
+  padding-bottom: 21px;
+  margin-bottom: -6px;
+}
+
+.run-reply .assistant-actions {
+  bottom: 0;
+}
+
 .assistant-main {
   width: 100%;
   min-width: 0;
@@ -51,6 +64,7 @@
 }
 
 .assistant-content {
+  font-size: 15px;
   min-width: 0;
   word-break: break-word;
 }

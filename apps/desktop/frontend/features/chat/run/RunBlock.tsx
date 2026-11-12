@@ -1,5 +1,5 @@
 import { RunPerformanceDetails } from './RunPerformanceDetails'
-import { RunActivityStatus } from './RunActivityStatus'
+import { RunActivityStatus, RunModeToggle } from './RunActivityStatus'
 import { useCallback, useMemo, useState } from 'react'
 import type {
   Delegation,
@@ -19,6 +19,7 @@ import {
   replyStreamingText,
   splitProcessSegments,
 } from './process-segments'
+import { formatDurationLabel } from './run-status'
 import { RunRunningStatus } from './RunClock'
 import {
   liveActivityDetail,
@@ -124,6 +125,16 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
         })
       : ''
   const startedAtMs = parseRunStartedAt(props.runStartedAt)
+  const terminalLabel =
+    props.runStatus === 'failed'
+      ? '运行失败'
+      : props.runStatus === 'cancelled'
+        ? '已取消'
+        : props.runStatus === 'interrupted'
+          ? '已中断'
+          : null
+  const showGroupedSummary =
+    grouped && hasProcess && !props.runActive && props.runDurationMs !== null
 
   // 收尾锚点：本轮最后一条消息。耗时/用量/失败/重试只挂在它身上，
   // 其余正文段不重复展示这些信息。
@@ -158,26 +169,28 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
   return (
     <div className="run-block">
       {(props.processItems.length > 0 || props.runActive) && (
-        <div
-          className={`run-process${
-            policy.liveProcessDetail && props.runActive ? ' standard-live' : ''
-          }`}
-        >
-          {(!grouped || !hasProcess) && (
+        <div className="run-process">
+          {showGroupedSummary && (
+            <div className="run-overview">
+              {props.runDurationMs !== null && (
+                <span>用时 {formatDurationLabel(props.runDurationMs)}</span>
+              )}
+              <RunModeToggle
+                mode={displayMode}
+                onToggle={cycleRunDisplayMode}
+              />
+            </div>
+          )}
+          {(!grouped || !hasProcess) && (props.runActive || hasProcess) && (
             <RunActivityStatus
               active={props.runActive}
-              status={props.runStatus}
+              status={props.runActive ? props.runStatus : undefined}
               activity={props.runActivity}
               calls={calls}
               delegations={props.delegations}
               attention={props.delegationAttention}
               durationMs={props.runDurationMs}
-              hasProcess={
-                hasProcess ||
-                props.runStatus === 'failed' ||
-                props.runStatus === 'cancelled' ||
-                props.runStatus === 'interrupted'
-              }
+              hasProcess={hasProcess}
               // 平铺档位的状态行就是过程正文的开合入口：收起后用户仍能点开
               // 查看工具过程，而回复本身不受开合影响、始终留在原位。
               collapsible={hasProcess}
@@ -205,9 +218,12 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
                 runActive={props.runActive}
                 activity={props.runActivity}
                 runStatus={props.runStatus}
-                durationMs={props.runDurationMs}
                 streamingReasoning={props.streamingReasoning}
-                onToggleMode={cycleRunDisplayMode}
+                onToggleMode={
+                  !showGroupedSummary && segment.last
+                    ? cycleRunDisplayMode
+                    : undefined
+                }
                 live={segment.last}
               />
             ) : showProcessBody ? (
@@ -248,6 +264,13 @@ export function RunBlock(props: RunBlockProps): React.JSX.Element {
         !anchorRendered &&
         (props.canRetry || (!hasFailureCard && props.failureDetail)) &&
         renderReply(props.finalItem)}
+      {!props.runActive && terminalLabel !== null && !props.hasFailureEvent && (
+        <div className="run-outcome">
+          <span className="run-process-label" role="status">
+            {terminalLabel}
+          </span>
+        </div>
+      )}
       {/* 失败/中断的 Run 不展示耗时明细与变更文件：成功语义的信息会
           干扰“这轮没跑完”的判断，性能面板里已有同样的数据。 */}
       {!props.runActive &&

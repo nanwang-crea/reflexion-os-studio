@@ -1,6 +1,7 @@
 /* ---------- 对话视图 ---------- */
 
 .chat-view {
+  --chat-col: 720px;
   position: relative;
   flex: 1;
   display: flex;
@@ -17,6 +18,7 @@
 }
 
 .transcript {
+  width: calc(100% - 40px);
   max-width: var(--chat-col);
   margin: 0 auto;
   padding: 28px 0 16px;

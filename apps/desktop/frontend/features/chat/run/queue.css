@@ -1,170 +1,177 @@
-/* ---------- 发送队列（等待上一条回复结束） ---------- */
-
-/* 与对话列同宽、同一套圆角/边框/留白语言；浅底色让它明显是"待发草稿"，
-   而不是又一条已发送的消息。 */
 .queue-bar {
-  max-width: var(--chat-col);
-  margin: 0 auto;
   width: 100%;
-  padding: 0 16px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  max-width: var(--chat-col);
+  margin: 0 auto 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  overflow: hidden;
 }
 
 .queue-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 0 2px;
-  font-size: 12px;
+  min-height: 36px;
+  padding: 4px 12px;
   color: var(--text-muted);
+  font-size: 12px;
+}
+
+.queue-head > svg {
+  flex: none;
+}
+
+.queue-title {
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .queue-count {
-  flex: none;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-inset);
-  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
-/* 停止回复后的暂停提示条：需显式"继续发送"才恢复自动出队。 */
-.queue-paused {
-  display: flex;
+.queue-head .queue-resume {
+  margin-inline-start: auto;
+  min-width: 0;
+  padding: 3px 6px;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning-text) 32%, transparent);
-  border-radius: 12px;
-  background: var(--warning-bg);
-  font-size: 12.5px;
-  color: var(--text);
-}
-
-.queue-paused button {
-  flex-shrink: 0;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .queue-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  max-height: 9rem;
+  overflow-y: auto;
 }
 
 .queue-item {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
-  background: var(--bg-inset);
-  transition: border-color 0.12s ease;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg);
 }
 
-.queue-item:hover {
-  border-color: var(--border);
+.queue-item:hover,
+.queue-item:focus-within {
+  background: var(--bg-elevated);
 }
 
-/* 内容最多两行：队列只是待发预览，不是阅读区。 */
-.queue-content {
-  flex: 1 1 100%;
+.queue-message {
   min-width: 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.queue-content {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-/* 档位/委派标记：胶囊制、按语义着色（完全允许=警示，读写/委派=中性）。 */
+.queue-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 2px;
+}
+
+.queue-meta:empty {
+  display: none;
+}
+
 .queue-trusted-badge {
-  flex: none;
-  align-self: center;
-  max-width: 100%;
-  padding: 1px 8px;
+  color: var(--text-muted);
   font-size: 11px;
-  line-height: 18px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  white-space: normal;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .queue-trusted-badge[data-risk='high'] {
-  border-color: color-mix(in srgb, var(--warning-text) 45%, transparent);
-  background: var(--warning-bg);
   color: var(--warning-text);
 }
 
-.queue-edit {
-  flex: 1 1 100%;
-  min-width: 0;
-  resize: vertical;
-  padding: 8px 10px;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-
-.queue-edit:focus-visible {
-  outline: 2px solid var(--accent-solid);
-  outline-offset: 1px;
-}
-
-/* 操作行：靠右、按钮轻量，与消息操作栏同一视觉权重。 */
 .queue-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  /* 与标记同一行：内容占满首行，标记与操作在次行左右分列。 */
-  flex: 1 1 auto;
-  margin-left: auto;
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
-.queue-actions .ghost {
-  padding: 3px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 
 .queue-actions .icon-btn {
-  padding: 4px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
-  color: var(--text-muted);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.queue-actions .icon-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
 .queue-actions .icon-btn:hover:not(:disabled) {
   background: var(--bg-hover);
+  color: var(--text);
+}
+
+.queue-actions .queue-remove:hover:not(:disabled) {
   color: var(--danger);
 }
 
+.queue-item.editing .queue-message {
+  grid-column: 1 / -1;
+}
+
+.queue-item.editing .queue-actions {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.queue-edit {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .queue-error {
+  padding: 6px 12px;
   font-size: 12px;
   color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .queue-actions .icon-btn,
+  .queue-head .queue-resume {
+    min-height: 44px;
+  }
+
+  .queue-actions .icon-btn {
+    width: 44px;
+  }
 }

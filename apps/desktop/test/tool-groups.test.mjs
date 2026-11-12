@@ -297,6 +297,40 @@ test('failed tool-only runs retain retry even after the model turn completed', (
   }
 })
 
+test('failed grouped runs show one outcome after the reply and retain each activity label', () => {
+  const read = {
+    message: { id: 'read', content: '', reasoning: '' },
+    toolCalls: [call('read', 'file.read', 'a')],
+  }
+  const reply = {
+    message: { id: 'reply', content: '正在核对结果', reasoning: '' },
+    toolCalls: [],
+  }
+  const command = {
+    message: { id: 'command', content: '', reasoning: '' },
+    toolCalls: [call('command', 'shell.execute', '')],
+  }
+  const html = renderRun({
+    processItems: [read, reply, command],
+    finalItem: command,
+    delegations: [],
+    runActive: false,
+    streaming: {},
+    streamingReasoning: {},
+    runDurationMs: 12000,
+    runUsage: null,
+    runStatus: 'failed',
+    canRetry: false,
+    onRetry() {},
+    projectId: 'p',
+  })
+  assert.equal((html.match(/运行失败/g) ?? []).length, 1)
+  assert.equal((html.match(/用时 12 秒/g) ?? []).length, 1)
+  assert.ok(html.indexOf('已读取文件') < html.indexOf('正在核对结果'))
+  assert.ok(html.indexOf('正在核对结果') < html.indexOf('执行了命令'))
+  assert.ok(html.indexOf('执行了命令') < html.indexOf('运行失败'))
+})
+
 test('process commentary resource links use the same controlled file routing as final answers', () => {
   const html = renderRun({
     processItems: [

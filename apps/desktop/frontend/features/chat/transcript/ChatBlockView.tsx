@@ -78,9 +78,6 @@ function ChatBlockViewComponent({
     const failureDetail = runEvents[0]
     return (
       <div key={block.runId}>
-        {runEvents.map((event) => (
-          <RunEventCard key={event.id} event={event} />
-        ))}
         <RunBlock
           processItems={block.processItems}
           finalItem={block.finalItem}
@@ -108,6 +105,9 @@ function ChatBlockViewComponent({
           onOpenDiff={view.onOpenDiff}
           projectId={view.sessionData?.session?.projectId ?? ''}
         />
+        {runEvents.map((event) => (
+          <RunEventCard key={event.id} event={event} />
+        ))}
       </div>
     )
   }

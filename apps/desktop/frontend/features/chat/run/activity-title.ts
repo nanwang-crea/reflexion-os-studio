@@ -80,7 +80,7 @@ export function completedActivityTitle(
   const counts = new Map<ActivityKind, number>()
   const order: ActivityKind[] = []
   for (const call of calls) {
-    if (call.status === 'failed' || call.status === 'cancelled') continue
+    if (call.status !== 'completed' || call.errorCode) continue
     const kind = activityKind(call.toolName)
     if (!counts.has(kind)) order.push(kind)
     counts.set(kind, (counts.get(kind) ?? 0) + 1)

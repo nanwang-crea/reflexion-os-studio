@@ -5,12 +5,19 @@ import type {
 } from '@reflexion-os-studio/runtime-client'
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
 import type { DelegationAttention } from './DelegationList'
-import { ChevronIcon, ThinkIcon } from '../../../ui/icons'
+import {
+  ChevronIcon,
+  FileIcon,
+  SearchIcon,
+  TerminalIcon,
+  ThinkIcon,
+} from '../../../ui/icons'
 import {
   runDisplayModeLabel,
   type RunDisplayMode,
 } from '../../../hooks/ui/runDisplayMode'
 import { formatDurationLabel, runStatusLabel } from './run-status'
+import { activityKind } from './activity-title'
 import { formatRetryLabel, useRetryCountdown } from './useRetryCountdown'
 
 export function RunActivityStatus(props: {
@@ -56,14 +63,20 @@ export function RunActivityStatus(props: {
   if (!props.active && !props.hasProcess) return null
   // 计数只在运行中给进度感；完成后标题已概括"做了什么"，再列数字是重复。
   const showCompletedCount = completed > 0 && props.active === true
-  // 标准视图的活行带前置图标（DSH 的 process icon），详细视图保留原有展开行。
-  // 平铺档位的状态行可能同时是可折叠按钮（见 RunBlock），图标与开合互不影响；
-  // 分组档位用 label 概括动作，组标题不需要这个图标。
-  const leadingIcon =
-    props.active && props.label === undefined ? <ThinkIcon size={14} /> : null
+  const relevantCall =
+    props.calls.find((call) => call.status === 'running') ?? props.calls[0]
+  const kind = relevantCall ? activityKind(relevantCall.toolName) : 'thinking'
+  const Icon =
+    kind === 'search' || kind === 'webFetch'
+      ? SearchIcon
+      : kind === 'commands'
+        ? TerminalIcon
+        : kind === 'read' || kind === 'write' || kind === 'edit'
+          ? FileIcon
+          : ThinkIcon
   const content = (
     <>
-      {leadingIcon}
+      <Icon size={14} />
       <span className="run-process-label" role="status">
         <span
           className={

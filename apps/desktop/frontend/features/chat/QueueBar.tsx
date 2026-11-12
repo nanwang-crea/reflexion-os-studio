@@ -13,7 +13,7 @@ import {
   sendNow,
   updateQueue,
 } from '../../api/queue'
-import { SendIcon, TrashIcon } from '../../ui/icons'
+import { ListIcon, PencilIcon, SendIcon, TrashIcon } from '../../ui/icons'
 
 const PREVIEW_MAX = 80
 
@@ -142,78 +142,86 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
   if (items.length === 0) return <></>
 
   return (
-    <div className="queue-bar">
-      {paused ? (
-        <div className="queue-paused">
-          <span>队列已暂停发送（{items.length} 条待发）</span>
+    <section className="queue-bar" aria-label="发送队列">
+      <div className="queue-head">
+        <ListIcon />
+        <span className="queue-title">{paused ? '队列已暂停' : '待发送'}</span>
+        <span className="queue-count">{items.length} 条</span>
+        {paused && (
           <button
-            className="ghost"
+            type="button"
+            className="ghost queue-resume"
             onClick={() => void resume()}
             disabled={editingPending || editingId !== null}
           >
             <SendIcon />
             继续发送
           </button>
-        </div>
-      ) : (
-        <div className="queue-head">
-          <span>发送队列（等待上一条回复结束）</span>
-          <span className="queue-count">{items.length} 条</span>
-        </div>
-      )}
+        )}
+      </div>
       <ul className="queue-list">
         {items.map((entry) => (
-          <li className="queue-item" key={entry.id}>
-            {editingId === entry.id ? (
-              <textarea
-                className="queue-edit"
-                value={draft}
-                rows={2}
-                autoFocus
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (isComposing(event.nativeEvent)) return
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    void saveEdit()
-                  }
-                  if (event.key === 'Escape') void finishEdit()
-                }}
-              />
-            ) : (
-              <span className="queue-content" title={entry.content}>
-                {entry.content.length > PREVIEW_MAX
-                  ? `${entry.content.slice(0, PREVIEW_MAX)}…`
-                  : entry.content}
-              </span>
-            )}
-            {entry.permissionPreset === 'workspace-full' &&
-              editingId !== entry.id && (
-                <span
-                  className="queue-trusted-badge"
-                  data-risk="high"
-                  title="该条消息发送时为「工作区完全允许」档：工作区内写入、删除与命令执行将自动放行"
-                >
-                  完全允许
+          <li
+            className={
+              editingId === entry.id ? 'queue-item editing' : 'queue-item'
+            }
+            key={entry.id}
+          >
+            <div className="queue-message">
+              {editingId === entry.id ? (
+                <textarea
+                  className="queue-edit"
+                  aria-label="编辑待发送消息"
+                  value={draft}
+                  rows={2}
+                  autoFocus
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (isComposing(event.nativeEvent)) return
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault()
+                      void saveEdit()
+                    }
+                    if (event.key === 'Escape') void finishEdit()
+                  }}
+                />
+              ) : (
+                <span className="queue-content" title={entry.content}>
+                  {entry.content.length > PREVIEW_MAX
+                    ? `${entry.content.slice(0, PREVIEW_MAX)}…`
+                    : entry.content}
                 </span>
               )}
-            {entry.permissionPreset === 'workspace-write' &&
-              editingId !== entry.id && (
-                <span
-                  className="queue-trusted-badge"
-                  title="该条消息发送时为「工作区读写」档：写入自动放行，删除与命令仍询问"
-                >
-                  读写
-                </span>
-              )}
-            {entry.agentTemplateId && editingId !== entry.id && (
-              <span className="queue-trusted-badge">
-                委派：
-                {props.agentTemplates.find(
-                  (template) => template.id === entry.agentTemplateId,
-                )?.name ?? entry.agentTemplateId}
-              </span>
-            )}
+              <div className="queue-meta">
+                {entry.permissionPreset === 'workspace-full' &&
+                  editingId !== entry.id && (
+                    <span
+                      className="queue-trusted-badge"
+                      data-risk="high"
+                      title="该条消息发送时为「工作区完全允许」档：工作区内写入、删除与命令执行将自动放行"
+                    >
+                      完全允许
+                    </span>
+                  )}
+                {entry.permissionPreset === 'workspace-write' &&
+                  editingId !== entry.id && (
+                    <span
+                      className="queue-trusted-badge"
+                      title="该条消息发送时为「工作区读写」档：写入自动放行，删除与命令仍询问"
+                    >
+                      读写
+                    </span>
+                  )}
+                {entry.agentTemplateId && editingId !== entry.id && (
+                  <span className="queue-trusted-badge">
+                    委派：
+                    {props.agentTemplates.find(
+                      (template) => template.id === entry.agentTemplateId,
+                    )?.name ?? entry.agentTemplateId}
+                  </span>
+                )}
+              </div>
+            </div>
             <span className="queue-actions">
               {editingId === entry.id ? (
                 <>
@@ -231,24 +239,30 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
               ) : (
                 <>
                   <button
-                    className="ghost"
+                    type="button"
+                    className="icon-btn"
+                    aria-label="修改"
+                    title="修改"
                     onClick={() => void startEdit(entry)}
                     disabled={editingPending || editingId !== null}
                   >
-                    修改
+                    <PencilIcon />
                   </button>
                   <button
-                    className="ghost"
+                    type="button"
+                    className="icon-btn queue-send"
+                    aria-label="立即发送"
+                    title="立即发送"
                     onClick={() => void sendNowClick(entry.id)}
                     disabled={editingPending || editingId !== null}
                   >
                     <SendIcon />
-                    立即发送
                   </button>
                 </>
               )}
               <button
-                className="icon-btn danger"
+                type="button"
+                className="icon-btn queue-remove"
                 title="删除"
                 aria-label="删除"
                 onClick={() => void remove(entry.id)}
@@ -260,7 +274,11 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
           </li>
         ))}
       </ul>
-      {error && <div className="queue-error">{error}</div>}
-    </div>
+      {error && (
+        <div className="queue-error" role="alert">
+          {error}
+        </div>
+      )}
+    </section>
   )
 }

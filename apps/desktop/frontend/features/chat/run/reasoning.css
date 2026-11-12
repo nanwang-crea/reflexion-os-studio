@@ -34,19 +34,47 @@
   gap: 8px;
 }
 
+.run-process {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.run-overview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-outcome {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
 .run-process-toggle {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 7px;
   max-width: 100%;
+  min-height: 26px;
   background: transparent;
   border: 0;
   border-radius: 6px;
-  padding: 5px 0;
+  padding: 2px 0;
   text-align: left;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.run-process-toggle > svg {
+  flex: none;
 }
 
 button.run-process-toggle:hover:not(:disabled) {
@@ -80,23 +108,8 @@ button.run-process-toggle:hover:not(:disabled) {
   min-width: 0;
 }
 
-/* 组与组之间留出呼吸感，避免两个标题贴在一起分不清层级。 */
-.run-process-group + .run-process-group {
-  margin-top: 10px;
-}
-
-/* 时间线里的回复段（DSH：回复恒在自己位置、全宽、不随过程折叠）：
-   与上下过程行之间留出层级间距，并保持无缩进，避免被误读成组内内容。 */
 .run-reply {
-  margin: 2px 0;
-}
-
-.run-process-group + .run-reply,
-.run-reply + .run-process-group,
-.run-process-body + .run-reply,
-.run-reply + .run-process-body,
-.run-reply + .run-reply {
-  margin-top: 12px;
+  min-width: 0;
 }
 
 .run-process-timeline {
@@ -278,83 +291,22 @@ button.reasoning-toggle:focus-visible {
 }
 
 .run-process-label {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .run-process-count {
+  flex: none;
   color: var(--text-muted);
   font-size: 11.5px;
 }
 
 /* 完成态的用时：与动作标题分开，弱化一档（DSH 把两者分属不同行内元素）。 */
 .run-process-duration {
+  flex: none;
   color: var(--text-muted);
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-}
-
-.run-activity-status.active .run-process-label::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--info);
-}
-
-/* 标准视图运行中：活动行用蓝色 shimmer（DSH 的 TextShimmer），不显示圆点。 */
-.run-process.standard-live
-  .run-activity-status.active
-  .run-process-label::before {
-  display: none;
-}
-
-.standard-live .run-process-toggle {
-  gap: 6px;
-  padding: 0;
-  font-size: 13px;
-  line-height: 24px;
-}
-
-/* 标准视图活动行的前置图标与文字同色（DSH 图标继承行色）。 */
-.standard-live .run-process-toggle > svg {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.standard-live .run-process-label {
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 24px;
-}
-
-/* 活动行文字与 DSH 一致：三级灰为主，扫光时提亮到二级灰（不是蓝色）。 */
-.standard-live .run-process-label.shimmer-text {
-  background: linear-gradient(
-    100deg,
-    var(--text-muted) 25%,
-    var(--text-secondary) 45%,
-    var(--text-muted) 65%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: run-clock-sweep 2.2s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .standard-live .run-process-label.shimmer-text {
-    animation: none;
-    background: none;
-    color: var(--text-muted);
-  }
-}
-
-.standard-live .run-process-detail {
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 .run-process-toggle:focus-visible {
@@ -397,6 +349,7 @@ button.reasoning-toggle:focus-visible {
 }
 
 .run-status-row:hover .run-mode-toggle,
+.run-overview:hover .run-mode-toggle,
 .run-mode-toggle:focus-visible {
   opacity: 1;
 }
@@ -419,62 +372,24 @@ button.reasoning-toggle:focus-visible {
   color: var(--text-muted);
 }
 
-/* ---------- 运行中状态（标准视图，参考 DSH RunningStatus） ---------- */
-.run-clock {
-  display: flex;
-  align-items: flex-start;
-  min-width: 0;
-  margin-top: 6px;
-  flex: 1 1 auto;
-}
-
-/* DSH：活动行下方一条 0.5px 分隔线，运行时钟落在分隔线之后。 */
-.run-process:has(.run-clock-row) .run-activity-status {
-  padding-bottom: 8px;
-  border-bottom: 0.5px solid var(--border-subtle);
-}
-
-/* 标准视图运行中状态行不含展开按钮，切换按钮自己撑开右侧。 */
 .run-clock-row {
-  margin-top: 6px;
-}
-
-.run-clock-row .run-clock {
-  margin-top: 0;
+  color: var(--text-muted);
 }
 
 .run-clock-text {
-  min-width: 0;
-  /* DSH：比正文小 2px，等宽数字保证秒数不抖动。 */
   font-size: 12px;
-  line-height: 22px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  color: var(--deep-diving);
-  background: linear-gradient(
-    100deg,
-    var(--deep-diving) 20%,
-    var(--deep-diving-shimmer) 45%,
-    var(--deep-diving) 70%
-  );
-  background-size: 220% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  animation: run-clock-sweep 2.2s linear infinite;
 }
 
-@keyframes run-clock-sweep {
-  from {
-    background-position: 120% 0;
-  }
-  to {
-    background-position: -120% 0;
+@media (hover: none) {
+  .run-mode-toggle {
+    opacity: 1;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .run-clock-text {
-    animation: none;
-    background: none;
-    color: var(--deep-diving);
+@container (max-width: 400px) {
+  .run-process-count {
+    flex: 0 1 auto;
   }
 }

@@ -22,6 +22,34 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
     secretRef: 'fixture-ref',
     enabled: true,
   })
+  let queued = {
+    id: 'fixture-queued-message',
+    sessionId: h.session.id,
+    content: '稍后检查手机端布局',
+    providerId: provider.id,
+    model: 'fixture-model',
+    permissionPreset: 'workspace-read',
+    skillId: null,
+    agentTemplateId: null,
+    enqueuedAt: new Date().toISOString(),
+    position: 0,
+  }
+  h.context.agent.listQueue = () => ({ items: [queued], paused: true })
+  h.context.agent.pauseQueue = () => ({ paused: false })
+  h.context.agent.updateQueue = (sessionId, id, content) => {
+    assert.equal(sessionId, h.session.id)
+    assert.equal(id, queued.id)
+    queued = { ...queued, content }
+    h.bus.publish(
+      h.event('queue.changed', {
+        scope: 'session',
+        sessionId,
+        items: [queued],
+        paused: true,
+      }),
+    )
+    return { item: queued }
+  }
   h.bus.publish(
     h.event('message.delta', {
       messageId: h.message.id,
@@ -63,6 +91,8 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
   await page.getByRole('button', { name: '手机测试会话' }).click()
   await page.getByText('已连接电脑', { exact: true }).waitFor()
   await page.getByText('手机同步中的回复', { exact: true }).waitFor()
+  const queue = page.getByRole('region', { name: '发送队列' })
+  await queue.getByText(queued.content, { exact: true }).waitFor()
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > innerWidth,
   )
@@ -78,6 +108,15 @@ test('phone browser pairs, restores stream after reload, sends into the same ses
     ),
     false,
   )
+  const edit = queue.getByRole('button', { name: '修改', exact: true })
+  assert.ok((await edit.boundingBox()).width >= 44)
+  await edit.tap()
+  await queue
+    .getByRole('textbox', { name: '编辑待发送消息' })
+    .fill('队列已从手机修改')
+  await queue.getByRole('button', { name: '保存', exact: true }).tap()
+  await queue.getByText('队列已从手机修改', { exact: true }).waitFor()
+  assert.equal(queued.content, '队列已从手机修改')
   await page.setViewportSize({ width: 390, height: 844 })
   const lease = {
     sessionId: h.session.id,
