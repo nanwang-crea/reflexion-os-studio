@@ -6,6 +6,8 @@ import { ConfirmDialog, type ConfirmDialogState } from './ConfirmDialog'
 import { ResizeHandle } from './ResizeHandle'
 import { Sidebar } from './Sidebar'
 import { ToastHost } from './Toast'
+import { IS_MAC } from '../lib/platform'
+import './window-chrome.css'
 
 export interface AppShellProps {
   children?: ReactNode
@@ -30,7 +32,15 @@ export interface AppShellProps {
 /** 运行时就绪后的主壳：侧栏、主区、确认与危险授权弹层。 */
 export function AppShell(props: AppShellProps): React.JSX.Element {
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-window-overlay={
+        IS_MAC ? (props.sidebar.open ? 'sidebar' : 'main') : undefined
+      }
+    >
+      {IS_MAC && props.sidebar.open && (
+        <div className="window-controls-space" data-tauri-drag-region />
+      )}
       <Sidebar {...props.sidebar} width={props.sidebarWidth} />
       <ResizeHandle
         onResize={(delta, width) =>

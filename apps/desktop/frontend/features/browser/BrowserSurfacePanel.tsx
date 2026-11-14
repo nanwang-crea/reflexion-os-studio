@@ -23,13 +23,21 @@ export function BrowserSurfacePanel({
   onDismissNavigationFailure,
   onWorkspace,
   onTerminal,
+  terminalOpen,
+  onCollaboration,
+  expanded,
+  onToggleExpanded,
   onCollapse,
 }: {
   visible: boolean
   navigationFailure?: BrowserNavigationCompletion | null
   onDismissNavigationFailure?: () => void
-  onWorkspace: () => void
-  onTerminal: () => void
+  onWorkspace?: () => void
+  onTerminal?: () => void
+  terminalOpen?: boolean
+  onCollaboration?: () => void
+  expanded: boolean
+  onToggleExpanded: () => void
   onCollapse: () => void
 }): React.JSX.Element {
   const settings = useBrowserSettings()
@@ -92,7 +100,8 @@ export function BrowserSurfacePanel({
         <BrowserPanelHeader
           state={state}
           control={control}
-          onWorkspace={onWorkspace}
+          expanded={expanded}
+          onToggleExpanded={onToggleExpanded}
           onCollapse={onCollapse}
         />
         <BrowserNavigationFailure
@@ -106,7 +115,8 @@ export function BrowserSurfacePanel({
       <BrowserPanelHeader
         state={state}
         control={control}
-        onWorkspace={onWorkspace}
+        expanded={expanded}
+        onToggleExpanded={onToggleExpanded}
         onCollapse={onCollapse}
       />
       {agentTab && (
@@ -134,7 +144,7 @@ export function BrowserSurfacePanel({
       {importOpen && (
         <BrowserImportDialog onClose={() => setImportOpen(false)} />
       )}
-      <header className="browser-toolbar">
+      <header className="browser-toolbar browser-primary-toolbar">
         <nav className="browser-navigation" aria-label="网页导航">
           <button
             type="button"
@@ -169,20 +179,6 @@ export function BrowserSurfacePanel({
             }}
           >
             <BrowserIcon name={busy ? 'close' : 'reload'} />
-          </button>
-          <button
-            type="button"
-            className="browser-icon-button"
-            title="主页"
-            aria-label="主页"
-            disabled={agentLocked || !state?.available}
-            onClick={() => {
-              const url = browserHomeUrl(settings)
-              if (url) void navigate(url)
-              else void control({ kind: 'newtab' })
-            }}
-          >
-            ⌂
           </button>
         </nav>
         <form
@@ -222,21 +218,11 @@ export function BrowserSurfacePanel({
               setAddressFocused(false)
             }}
             onChange={(event) => setAddress(event.target.value)}
-            placeholder="输入网址或搜索"
+            placeholder="搜索或输入网址"
             autoComplete="off"
             spellCheck={false}
           />
         </form>
-        <button
-          type="button"
-          className="browser-icon-button browser-external"
-          title="系统浏览器打开"
-          aria-label="系统浏览器打开"
-          disabled={!target}
-          onClick={() => void external(target)}
-        >
-          <BrowserIcon name="external" />
-        </button>
         <BrowserMenu
           open={menuOpen}
           onOpenChange={setMenuOpen}
@@ -248,6 +234,14 @@ export function BrowserSurfacePanel({
           onZoom={(factor) => void control({ kind: 'zoom', factor })}
           onImport={() => setImportOpen(true)}
           onNewTab={() => void control({ kind: 'newtab' })}
+          onHome={() => {
+            const url = browserHomeUrl(settings)
+            if (url) void navigate(url)
+            else void control({ kind: 'newtab' })
+          }}
+          onExternal={target ? () => void external(target) : undefined}
+          onWorkspace={onWorkspace}
+          onCollaboration={onCollaboration}
           onClear={() =>
             void control({ kind: 'closeuser' }).then(() =>
               control({ kind: 'attach' }),
@@ -320,31 +314,31 @@ export function BrowserSurfacePanel({
 
         {!state?.url && !agentTab ? (
           <div className="browser-start-page">
-            <p className="browser-mode">
-              {state?.available
-                ? settings.storageMode === 'persistent'
-                  ? '持久浏览会话'
-                  : '临时浏览会话'
-                : '系统浏览器模式'}
-            </p>
             <h2>工具</h2>
             <div className="browser-start-tools">
-              <button type="button" onClick={onWorkspace}>
-                <BrowserIcon name="folder" />
-                <span>工作区文件</span>
-                <span aria-hidden="true">→</span>
-              </button>
-              <button type="button" onClick={onTerminal}>
-                <BrowserIcon name="terminal" />
-                <span>终端</span>
-                <span aria-hidden="true">→</span>
-              </button>
+              {onTerminal && (
+                <button
+                  type="button"
+                  aria-expanded={terminalOpen}
+                  onClick={onTerminal}
+                >
+                  <BrowserIcon name="terminal" />
+                  <span>终端</span>
+                </button>
+              )}
+              {onCollaboration && (
+                <button type="button" onClick={onCollaboration}>
+                  <BrowserIcon name="chat" />
+                  <span>协作</span>
+                </button>
+              )}
+              {onWorkspace && (
+                <button type="button" onClick={onWorkspace}>
+                  <BrowserIcon name="folder" />
+                  <span>文件</span>
+                </button>
+              )}
             </div>
-            <p className="browser-start-hint">
-              {state?.available
-                ? '输入网址或搜索。浏览数据按设置中的会话类型保留。'
-                : '输入网址后按 Enter，使用系统浏览器打开。'}
-            </p>
           </div>
         ) : (
           <p className="browser-empty">

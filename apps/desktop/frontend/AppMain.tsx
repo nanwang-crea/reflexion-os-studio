@@ -24,7 +24,7 @@ import { FileViewerPanel } from './features/workspace/files/FileViewerPanel'
 import { TerminalPanel } from './features/terminal/TerminalPanel'
 import { isTerminalEntryDisabled } from './features/terminal/entry-switch'
 import { ResizeHandle } from './components/ResizeHandle'
-import { SurfacePanelTabs } from './components/surfaces/SurfacePanelTabs'
+import { SurfacePanelHeader } from './components/surfaces/SurfacePanelHeader'
 import { tabIdOf } from './features/workspace/types'
 
 export interface AppMainProps {
@@ -93,6 +93,14 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   useEffect(() => {
     if (!surfaceOpen) setSurfaceExpanded(false)
   }, [surfaceOpen])
+  const toggleSurfaceExpanded = () =>
+    setSurfaceExpanded((expanded) => !expanded)
+  const closeSurface = () => {
+    setSurfaceExpanded(false)
+    setBrowserPanelOpen(false)
+    workspace.setOpen(false)
+    setCollaborationOpen(false)
+  }
   const contextTitle =
     view === 'settings'
       ? '设置'
@@ -134,6 +142,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           browserOpen={browserOpen}
           onToggleBrowser={() => {
             setCollaborationOpen(false)
+            workspace.setOpen(false)
             setBrowserPanelOpen(!browserOpen)
           }}
           showWorkspaceToggle={view === 'chat'}
@@ -217,30 +226,18 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           }}
         />
         <div className="right-surface-content">
-          <SurfacePanelTabs
-            active={
-              browserOpen
-                ? 'browser'
-                : collaborationOpen
-                  ? 'collaboration'
-                  : 'workspace'
-            }
-            showWorkspace={view === 'chat'}
-            showCollaboration={view === 'chat'}
-            expanded={surfaceExpanded}
-            onToggleExpanded={() => setSurfaceExpanded((expanded) => !expanded)}
-            onSelect={(surface) => {
-              setCollaborationOpen(surface === 'collaboration')
-              setBrowserPanelOpen(surface === 'browser')
-              if (surface === 'workspace') workspace.setOpen(true)
-            }}
-            onCollapse={() => {
-              setSurfaceExpanded(false)
-              setBrowserPanelOpen(false)
-              workspace.setOpen(false)
-              setCollaborationOpen(false)
-            }}
-          />
+          {!browserOpen && (
+            <SurfacePanelHeader
+              title={collaborationOpen ? '协作' : '文件'}
+              expanded={surfaceExpanded}
+              onBack={() => {
+                setCollaborationOpen(false)
+                setBrowserPanelOpen(true)
+              }}
+              onToggleExpanded={toggleSurfaceExpanded}
+              onCollapse={closeSurface}
+            />
+          )}
           <div
             className="workspace-surface"
             style={{
@@ -284,20 +281,36 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
               navigationFailure={navigation.failure}
               onDismissNavigationFailure={navigation.dismiss}
               visible={browserOpen}
-              onWorkspace={() => {
-                setCollaborationOpen(false)
-                setBrowserPanelOpen(false)
-                workspace.setOpen(true)
-              }}
-              onTerminal={() => {
-                setSurfaceExpanded(false)
-                if (!terminal.open) terminal.onToggle()
-              }}
-              onCollapse={() => {
-                setBrowserPanelOpen(false)
-                workspace.setOpen(false)
-                setCollaborationOpen(false)
-              }}
+              onWorkspace={
+                view === 'chat'
+                  ? () => {
+                      setCollaborationOpen(false)
+                      setBrowserPanelOpen(false)
+                      workspace.setOpen(true)
+                    }
+                  : undefined
+              }
+              terminalOpen={terminal.open && !surfaceExpanded}
+              onTerminal={
+                isTerminalEntryDisabled() && !terminal.open
+                  ? undefined
+                  : () => {
+                      setSurfaceExpanded(false)
+                      if (!terminal.open || !surfaceExpanded)
+                        terminal.onToggle()
+                    }
+              }
+              onCollaboration={
+                view === 'chat'
+                  ? () => {
+                      setBrowserPanelOpen(false)
+                      setCollaborationOpen(true)
+                    }
+                  : undefined
+              }
+              expanded={surfaceExpanded}
+              onToggleExpanded={toggleSurfaceExpanded}
+              onCollapse={closeSurface}
             />
           </div>
         </div>

@@ -10,6 +10,10 @@ export function BrowserMenu({
   credentialsAvailable,
   onImport,
   onNewTab,
+  onHome,
+  onExternal,
+  onWorkspace,
+  onCollaboration,
   onClear,
   onFind,
   onPrint,
@@ -22,6 +26,10 @@ export function BrowserMenu({
   credentialsAvailable: boolean
   onImport: () => void
   onNewTab: () => void
+  onHome: () => void
+  onExternal?: () => void
+  onWorkspace?: () => void
+  onCollaboration?: () => void
   onClear: () => void
   onFind: () => void
   onPrint: () => void
@@ -47,12 +55,45 @@ export function BrowserMenu({
           sideOffset={6}
           collisionPadding={8}
         >
+          {onWorkspace && (
+            <DropdownMenu.Item
+              className="browser-menu-item"
+              onSelect={onWorkspace}
+            >
+              文件
+            </DropdownMenu.Item>
+          )}
+          {onCollaboration && (
+            <DropdownMenu.Item
+              className="browser-menu-item"
+              onSelect={onCollaboration}
+            >
+              协作
+            </DropdownMenu.Item>
+          )}
+          {(onWorkspace || onCollaboration) && (
+            <DropdownMenu.Separator className="browser-menu-separator" />
+          )}
           <DropdownMenu.Item
             className="browser-menu-item"
             disabled={!available}
             onSelect={onNewTab}
           >
             新标签页
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className="browser-menu-item"
+            disabled={!available}
+            onSelect={onHome}
+          >
+            主页
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className="browser-menu-item"
+            disabled={!onExternal}
+            onSelect={onExternal}
+          >
+            系统浏览器打开
           </DropdownMenu.Item>
           {[0.75, 1, 1.25, 1.5, 2].map((factor) => (
             <DropdownMenu.Item

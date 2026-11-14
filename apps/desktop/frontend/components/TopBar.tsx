@@ -47,7 +47,7 @@ export function TopBar(props: TopBarProps): React.JSX.Element {
         <DoubleChevronIcon direction={props.sidebarOpen ? 'left' : 'right'} />
       </button>
       <span className="topbar-title">{props.contextTitle}</span>
-      <span className="spacer" />
+      <span className="spacer" data-tauri-drag-region />
       <TopBarTools {...props} />
       {props.runtimeState !== 'runtime-ready' &&
         props.runtimeState !== 'system-ready' && (

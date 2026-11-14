@@ -1,0 +1,28 @@
+.app-shell[data-window-overlay] {
+  position: relative;
+  --window-controls-width: 84px;
+  --window-controls-height: 30px;
+}
+
+.app-shell[data-window-overlay='sidebar'] > .sidebar {
+  padding-top: var(--window-controls-height);
+}
+
+.window-controls-space {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: min(30%, 200px);
+  height: var(--window-controls-height);
+  z-index: 1;
+}
+
+.app-shell[data-window-overlay='main'] .topbar,
+.app-shell[data-window-overlay='main']
+  .surface-expanded
+  :is(.right-surface-tabs, .right-surface-browser-header) {
+  padding-left: var(--window-controls-width);
+}
+
+.app-shell[data-window-overlay] .topbar .spacer {
+  align-self: stretch;
+}

@@ -70,7 +70,7 @@ test('shared surface expands files, retains drafts across browser switches and r
                     '<div className="md-preview-body"><textarea aria-label="文件草稿" defaultValue="原文" /></div>'
                 if (name === 'BrowserSurfacePanel')
                   body =
-                    '<div className="browser-surface-panel"><p>浏览器内容</p></div>'
+                    '<div className="browser-surface-panel"><nav aria-label="右侧面板"><button onClick={props.onToggleExpanded}>{props.expanded ? "还原分栏" : "放大右侧面板"}</button><button onClick={props.onCollapse}>收起右侧面板</button></nav><p>浏览器内容</p><button onClick={props.onWorkspace}>文件</button><button onClick={props.onCollaboration}>协作</button></div>'
                 return {
                   contents:
                     'import React from "react"; export function ' +
@@ -127,13 +127,13 @@ test('shared surface expands files, retains drafts across browser switches and r
       Math.round((await page.locator('.workspace-panel').boundingBox()).width),
       1200,
     )
-    await nav.getByRole('button', { name: '浏览器', exact: true }).click()
+    await nav.getByRole('button', { name: '返回浏览器', exact: true }).click()
     assert.equal(await draft.isVisible(), false)
     assert.equal(
       await nav.getByRole('button', { name: '还原分栏' }).isVisible(),
       true,
     )
-    await nav.getByRole('button', { name: '工作区', exact: true }).click()
+    await page.getByRole('button', { name: '文件', exact: true }).click()
     assert.equal(await draft.inputValue(), '未保存草稿')
     assert.equal(
       Math.round((await page.locator('.workspace-panel').boundingBox()).width),
@@ -145,7 +145,7 @@ test('shared surface expands files, retains drafts across browser switches and r
       460,
     )
     assert.equal(await page.locator('.main-chat-column').isVisible(), true)
-    await nav.getByRole('button', { name: '浏览器', exact: true }).click()
+    await nav.getByRole('button', { name: '返回浏览器', exact: true }).click()
     assert.equal(
       Math.round((await page.locator('.right-surface').boundingBox()).width),
       460,
@@ -158,15 +158,15 @@ test('shared surface expands files, retains drafts across browser switches and r
       Math.round((await page.locator('.right-surface').boundingBox()).width),
       472,
     )
-    for (const surface of ['工作区', '协作', '浏览器']) {
-      await nav.getByRole('button', { name: surface, exact: true }).click()
+    for (const surface of ['文件', '返回浏览器', '协作', '返回浏览器']) {
+      await page.getByRole('button', { name: surface, exact: true }).click()
       assert.equal(
         Math.round((await page.locator('.right-surface').boundingBox()).width),
         472,
         `${surface} shares the width adjusted in browser`,
       )
     }
-    await nav.getByRole('button', { name: '工作区', exact: true }).click()
+    await page.getByRole('button', { name: '文件', exact: true }).click()
     await nav.getByRole('button', { name: '放大右侧面板' }).click()
     await page.evaluate(() => window.changeSession())
     await nav.getByRole('button', { name: '放大右侧面板' }).waitFor()

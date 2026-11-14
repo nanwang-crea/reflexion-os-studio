@@ -47,7 +47,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 56px;
+  height: 44px;
   flex-shrink: 0;
   padding: 5px 8px;
   background: var(--bg-sidebar);
@@ -91,6 +91,27 @@
   align-items: center;
   gap: 2px;
 }
+.browser-primary-toolbar {
+  gap: 5px;
+  padding: 7px 8px;
+}
+.browser-primary-toolbar .browser-navigation {
+  gap: 0;
+  padding: 0 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  background: var(--bg);
+}
+.browser-primary-toolbar .browser-navigation .browser-icon-button {
+  width: 30px;
+  border-radius: 50%;
+}
+.browser-primary-toolbar .browser-address {
+  background: var(--bg);
+}
+.browser-primary-toolbar .browser-address input::placeholder {
+  text-align: center;
+}
 .browser-icon-button {
   display: inline-flex;
   align-items: center;
@@ -123,6 +144,7 @@
   min-width: 0;
   gap: 6px;
   height: 34px;
+  margin: 0;
   padding: 0 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
@@ -176,48 +198,49 @@
   padding: 3px 6px;
 }
 .browser-viewport {
-  background: var(--bg-elevated);
+  background: var(--bg-sidebar);
+  overflow: auto;
 }
 .browser-start-page {
-  padding: 22px 20px;
-}
-.browser-mode {
-  margin: 0 0 24px;
-  font-size: 11px;
-  color: var(--text-secondary);
+  max-width: 520px;
+  padding: 32px clamp(12px, 5.5cqi, 24px);
 }
 .browser-start-page h2 {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   font-size: 13px;
   font-weight: 500;
 }
 .browser-start-tools {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
 }
 .browser-start-tools button {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
   background: var(--bg);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 13px;
   text-align: left;
 }
-.browser-start-tools button span:first-of-type {
-  flex: 1;
+.browser-start-tools button[aria-expanded='true'] {
+  background: var(--bg-active);
 }
-.browser-start-tools button span:last-child {
-  color: var(--text-secondary);
+.browser-start-tools button:hover {
+  background: var(--bg-hover);
 }
-.browser-start-hint {
-  margin-top: 22px;
-  font-size: 12px;
-  line-height: 1.7;
+.browser-start-tools button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.browser-start-tools button svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
   color: var(--text-secondary);
 }
 .browser-empty {
@@ -232,9 +255,6 @@
   }
   .browser-navigation {
     gap: 0;
-  }
-  .browser-start-tools {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -313,14 +333,6 @@
   overflow-wrap: anywhere;
 }
 
-.browser-navigation {
-  padding: 1px 3px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 20px;
-}
-.browser-address input:placeholder-shown:not(:focus) {
-  text-align: center;
-}
 .browser-import-banner {
   display: flex;
   align-items: center;
@@ -365,6 +377,9 @@
   height: 34px;
   flex-shrink: 0;
   overflow: hidden;
+}
+.browser-status-slot[data-compact='true'] {
+  height: 2px;
 }
 .browser-status-slot .browser-notice {
   height: 34px;
@@ -415,15 +430,8 @@
   display: none;
 }
 
-@container (max-width: 420px) {
-  .browser-toolbar {
-    flex-wrap: wrap;
-  }
-  .browser-toolbar .browser-address {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .browser-start-tools {
-    grid-template-columns: 1fr;
+@container (max-width: 270px) {
+  .browser-primary-toolbar .browser-navigation .browser-icon-button {
+    width: 25px;
   }
 }

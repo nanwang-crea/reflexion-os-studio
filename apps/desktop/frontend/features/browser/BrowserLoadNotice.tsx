@@ -20,7 +20,7 @@ export function BrowserLoadNotice({
   const failed = state?.status === 'failed'
   const url = state?.url
   return (
-    <div className="browser-status-slot">
+    <div className="browser-status-slot" data-compact={!url && !notice}>
       <div className="browser-load-progress" aria-hidden="true">
         <span
           style={{
