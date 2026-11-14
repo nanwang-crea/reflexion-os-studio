@@ -4,6 +4,7 @@ import { FileIcon, PlusIcon } from '../../ui/icons'
 export function ComposerActionsMenu(props: {
   disabled: boolean
   onChooseFiles: () => void
+  onGenerateImage: () => void
 }): React.JSX.Element {
   return (
     <DropdownMenu.Root>
@@ -37,6 +38,15 @@ export function ComposerActionsMenu(props: {
             <span>添加文件</span>
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="composer-plus-divider" />
+          <DropdownMenu.Item
+            className="composer-plus-item actionable"
+            onSelect={props.onGenerateImage}
+          >
+            <span className="composer-plus-symbol" aria-hidden>
+              <PlusIcon size={16} />
+            </span>
+            <span>生成图片</span>
+          </DropdownMenu.Item>
           <DropdownMenu.Label className="composer-shortcuts">
             <strong>快捷输入</strong>
             <span>

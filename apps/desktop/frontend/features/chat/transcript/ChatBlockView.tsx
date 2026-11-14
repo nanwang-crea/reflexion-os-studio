@@ -119,6 +119,7 @@ function ChatBlockViewComponent({
     message.status === 'completed' &&
     message.content === '' &&
     message.reasoning === '' &&
+    !message.parts?.some((part) => part.type === 'image') &&
     toolCalls.length === 0
   ) {
     return null

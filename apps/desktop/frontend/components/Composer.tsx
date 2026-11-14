@@ -1,5 +1,6 @@
 import {
   ATTACHMENT_ACCEPT,
+  IMAGE_GENERATION_COMMAND,
   MAX_MESSAGE_ATTACHMENTS,
 } from '@reflexion-os-studio/runtime-client'
 import { useComposerAttachments } from './composer/useComposerAttachments'
@@ -320,6 +321,16 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
         sending={sending}
         showStop={showStop}
         onChooseFiles={() => fileInputRef.current?.click()}
+        onGenerateImage={() => {
+          const text = draft.trimStart()
+          if (
+            text !== IMAGE_GENERATION_COMMAND &&
+            text.split(/\s+/, 1)[0] !== IMAGE_GENERATION_COMMAND
+          )
+            setDraft(`${IMAGE_GENERATION_COMMAND} ${text}`)
+          setSlashDismissed(true)
+          textareaRef.current?.focus()
+        }}
         onSubmit={() => void submit()}
       />
     </div>

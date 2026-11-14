@@ -33,6 +33,7 @@ type Props = Pick<
   hasDraft: boolean
   showStop: boolean
   onChooseFiles: () => void
+  onGenerateImage: () => void
   onSubmit: () => void
 }
 
@@ -46,6 +47,7 @@ export function ComposerToolbar(props: Props): React.JSX.Element {
         <ComposerActionsMenu
           disabled={Boolean(props.disabled || props.sending)}
           onChooseFiles={props.onChooseFiles}
+          onGenerateImage={props.onGenerateImage}
         />
         {(props.advanced || props.enabledAgentTemplates.length > 0) && (
           <ComposerRunConfig

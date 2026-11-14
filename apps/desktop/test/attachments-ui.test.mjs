@@ -17,9 +17,10 @@ test('composer selects and pastes up to four files, removes files and previews e
     stdin: {
       contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
 import {Composer} from './frontend/components/Composer';
+import {AssistantMessage} from './frontend/features/chat/message/AssistantMessage';
 import {MessageFile} from './frontend/features/chat/message/MessageFile';
 import './frontend/styles/style.css';
-createRoot(document.getElementById('root')).render(<><Composer placeholder="输入消息" onSend={async(content,template,files)=>{window.sent={content,files:files.map(file=>file.name)}}}/><MessageFile part={{type:'file',assetId:'document',fileName:'历史代码.ts',mimeType:'text/plain',size:20,extraction:{format:'text',text:'1: const value = 42'}}}/></>);`,
+createRoot(document.getElementById('root')).render(<><Composer placeholder="输入消息" onSend={async(content,template,files)=>{window.sent={content,files:files.map(file=>file.name)}}}/><MessageFile part={{type:'file',assetId:'document',fileName:'历史代码.ts',mimeType:'text/plain',size:20,extraction:{format:'text',text:'1: const value = 42'}}}/><AssistantMessage message={{status:'completed',content:'',reasoning:'',parts:[{type:'image',assetId:'generated',mimeType:'image/png'}]}} toolCalls={[]} runActive={false} runDurationMs={null} runUsage={null} canRetry={false} onRetry={()=>{}}/></>);`,
       resolveDir: fileURLToPath(new URL('..', import.meta.url)),
       loader: 'tsx',
     },
@@ -28,6 +29,24 @@ createRoot(document.getElementById('root')).render(<><Composer placeholder="输�
     jsx: 'automatic',
     write: false,
     outdir: '/tmp/attachment-ui-bundle',
+    plugins: [
+      {
+        name: 'generated-asset-fixture',
+        setup(build) {
+          build.onLoad({ filter: /api[\\/]client\.ts$/ }, () => ({
+            contents: `export async function request(method, params) {
+            if (method !== 'asset.read' || params.assetId !== 'generated')
+              throw new Error('Unexpected request: ' + method)
+            return {
+              asset: { mimeType: 'image/png', fileName: 'generated-1.png', size: 68 },
+              base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
+            }
+          }
+          export const requestList = request`,
+          }))
+        },
+      },
+    ],
   })
   const browser = await chromium.launch({ headless: true })
   try {
@@ -103,6 +122,19 @@ createRoot(document.getElementById('root')).render(<><Composer placeholder="输�
       .locator('.message-file')
       .evaluate((element) => element.scrollWidth > element.clientWidth)
     assert.equal(overflow, false)
+    const generated = page.getByRole('button', { name: '放大 generated-1.png' })
+    await generated.click()
+    const preview = page.getByRole('dialog', { name: '预览 generated-1.png' })
+    await preview.waitFor()
+    await page.waitForFunction(
+      () => document.querySelector('dialog[open] img')?.naturalWidth === 1,
+    )
+    await page.keyboard.press('Escape')
+    await preview.waitFor({ state: 'hidden' })
+    assert.equal(
+      await generated.evaluate((node) => node === document.activeElement),
+      true,
+    )
     await page.close()
   } finally {
     await browser.close()

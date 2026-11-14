@@ -231,6 +231,14 @@ test('composer stays accessible while browser, terminal and window are resized',
       ).join('\n')
       if (mode !== '?no-provider')
         await page.locator('.composer textarea').fill(draft)
+      if (mode === '?chat') {
+        await page.getByRole('button', { name: '添加功能' }).click()
+        await page.getByRole('menuitem', { name: '生成图片' }).click()
+        assert.equal(
+          await page.locator('.composer textarea').inputValue(),
+          `/image ${draft}`,
+        )
+      }
       if (mode === '?files') {
         await page.locator('input[type=file]').setInputFiles(
           Array.from({ length: 4 }, (_, i) => ({
@@ -281,7 +289,7 @@ test('composer stays accessible while browser, terminal and window are resized',
         if (mode !== '?no-provider')
           assert.equal(
             await page.locator('.composer textarea').inputValue(),
-            draft,
+            mode === '?chat' ? `/image ${draft}` : draft,
           )
       }
       if (process.env.UI_REVIEW_OUTPUT)
