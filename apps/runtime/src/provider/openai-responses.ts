@@ -7,6 +7,12 @@ import { ResponsesToolCalls } from './openai-responses/tool-calls.js'
 import { responsesStopReason } from './stop-reasons.js'
 import { toResponsesInput } from './openai-responses/projection.js'
 import { ResponsesContinuation } from './openai-responses/continuation.js'
+import { responsesOutputText } from './openai-responses/output-text.js'
+import { responsesEndpoint } from './openai-responses/endpoint.js'
+import {
+  generatedResponsesImages,
+  MAX_IMAGE_RESPONSE_LINE,
+} from './openai-responses/generated-images.js'
 import {
   DEFAULT_MAX_RETRIES,
   StreamCallbackError,
@@ -33,7 +39,9 @@ export async function streamOpenAIResponses(
   onDelta: (delta: string) => void,
   onReasoningDelta?: (delta: string) => void,
 ): Promise<StreamChatResult> {
-  const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES
+  const maxRetries = options.generateImage
+    ? 0
+    : (options.maxRetries ?? DEFAULT_MAX_RETRIES)
 
   const backoffAfterRetry = async (input: {
     attempt: number
@@ -95,9 +103,10 @@ export async function streamOpenAIResponses(
               }))
             : undefined
         response = await (options.attemptTracker?.fetch ?? fetch)(
-          `${options.baseUrl.replace(/\/$/, '')}/v1/responses`,
+          responsesEndpoint(options.baseUrl, 'responses'),
           {
             method: 'POST',
+            ...(options.generateImage ? { redirect: 'error' } : {}),
             headers: {
               ...Object.fromEntries(
                 (options.headers ?? []).map(({ name, value }) => [name, value]),
@@ -109,7 +118,9 @@ export async function streamOpenAIResponses(
               model: options.model,
               input,
               stream: true,
-              include: ['reasoning.encrypted_content'],
+              ...(!options.generateImage
+                ? { include: ['reasoning.encrypted_content'] }
+                : {}),
               ...(options.reasoningEffort !== undefined
                 ? { reasoning: { effort: options.reasoningEffort } }
                 : {}),
@@ -120,7 +131,16 @@ export async function streamOpenAIResponses(
               ...(options.temperature !== undefined
                 ? { temperature: options.temperature }
                 : {}),
-              ...(tools !== undefined ? { tools } : {}),
+              ...(options.generateImage
+                ? {
+                    tools: [
+                      { type: 'image_generation', output_format: 'webp' },
+                    ],
+                    tool_choice: { type: 'image_generation' },
+                  }
+                : tools !== undefined
+                  ? { tools }
+                  : {}),
             }),
             signal: requestTimeout.signal,
           },
@@ -200,18 +220,31 @@ export async function streamOpenAIResponses(
     let reasoning = ''
     let finishReason: StreamChatResult['finishReason'] | null = null
     let rawStopReason: string | undefined
+    let generatedImages: string[] | undefined
     let inputTokens: number | undefined
     let outputTokens: number | undefined
     let cachedTokens: number | undefined
     const toolCalls: StreamedToolCall[] = []
     const streamedCalls = new ResponsesToolCalls()
     let receivedData = false
+    let receivedBytes = 0
     const reader = response.body.getReader()
     const cleanupReader = streamReaderCleanup(reader)
     const decoder = new TextDecoder()
     let buffer = ''
 
+    const appendText = (delta: string): void => {
+      content += delta
+      try {
+        onDelta(delta)
+      } catch (error) {
+        throw new StreamCallbackError(error)
+      }
+    }
+
     const handleLine = (line: string): void => {
+      if (options.generateImage && line.length > MAX_IMAGE_RESPONSE_LINE)
+        throw new ProviderError('provider_protocol', '图片生成响应超过大小上限')
       const trimmed = line.trim()
       if (!trimmed.startsWith('data:')) return
       const payload = trimmed.slice(5).trim()
@@ -226,14 +259,7 @@ export async function streamOpenAIResponses(
       continuation.handle(parsed)
 
       if (eventType === 'response.output_text.delta') {
-        const delta = String(parsed.delta ?? '')
-        content += delta
-        try {
-          onDelta(delta)
-        } catch (error) {
-          cleanupReader()
-          throw new StreamCallbackError(error)
-        }
+        appendText(String(parsed.delta ?? ''))
         return
       }
 
@@ -324,6 +350,15 @@ export async function streamOpenAIResponses(
         const { done, value } = await reader.read()
         if (done) break
         receivedData ||= value.byteLength > 0
+        receivedBytes += value.byteLength
+        if (
+          options.generateImage &&
+          receivedBytes > MAX_IMAGE_RESPONSE_LINE * 3
+        )
+          throw new ProviderError(
+            'provider_protocol',
+            '图片生成响应超过大小上限',
+          )
         options.attemptTracker?.received(value.byteLength)
         requestTimeout.refresh()
         buffer += decoder.decode(value, { stream: true })
@@ -334,6 +369,11 @@ export async function streamOpenAIResponses(
           newlineIndex = buffer.indexOf('\n')
         }
         if (finishReason !== null) break
+        if (options.generateImage && buffer.length > MAX_IMAGE_RESPONSE_LINE)
+          throw new ProviderError(
+            'provider_protocol',
+            '图片生成响应超过大小上限',
+          )
       }
       handleLine(buffer)
       if (finishReason === null) {
@@ -346,6 +386,14 @@ export async function streamOpenAIResponses(
           true,
         )
       }
+      const finalText = responsesOutputText(continuation.outputItems())
+      // Fill in omitted deltas without replaying any text already emitted.
+      if (finalText.length > content.length && finalText.startsWith(content))
+        appendText(finalText.slice(content.length))
+      if (options.generateImage && finishReason === 'stop')
+        generatedImages = generatedResponsesImages(continuation.outputItems())
+      if (options.generateImage && finishReason === 'length')
+        throw new ProviderError('provider', '图片生成未完成，请手动重试')
     } catch (error) {
       requestTimeout.dispose()
       cleanupReader()
@@ -381,7 +429,9 @@ export async function streamOpenAIResponses(
     }
 
     // 按原生 output 顺序回填调用，保证重启后仍可按位置配对原始 id。
-    const providerContinuation = continuation.result(options)
+    const providerContinuation = options.generateImage
+      ? undefined
+      : continuation.result(options)
     const calls =
       providerContinuation?.apiFormat === 'openai-responses'
         ? providerContinuation.items
@@ -392,6 +442,11 @@ export async function streamOpenAIResponses(
               arguments: item.arguments,
             }))
         : streamedCalls.values()
+    if (options.generateImage && calls.length)
+      throw new ProviderError(
+        'provider_protocol',
+        '图片生成响应中包含未请求的工具调用',
+      )
     for (const toolCall of calls) {
       toolCalls.push({
         ...toolCall,
@@ -419,6 +474,7 @@ export async function streamOpenAIResponses(
                 : {}),
             },
       toolCalls,
+      ...(generatedImages ? { generatedImages } : {}),
     }
   }
 }

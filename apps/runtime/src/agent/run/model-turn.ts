@@ -27,9 +27,11 @@ import type { ProviderRuntimeConfig } from '../context/context.js'
 import { ChildLimitError } from '../errors.js'
 import { normalizeContent } from '../context/resource-links.js'
 import type { RunExecutionState, TurnDraft } from './run-state.js'
+import { persistGeneratedImages } from './image-generation.js'
 
 export interface ModelTurnInput {
   streaming?: StreamingReadCoordinator
+  generateImage?: boolean
   store: Store
   state: RunExecutionState
   run: Run
@@ -67,9 +69,9 @@ export async function executeModelTurn(
 ): Promise<ModelTurnOutcome> {
   const { store, state, run, provider, registry, emitter } = input
   state.precreatedToolCallRows.clear()
-  const tools = registry.specs()
-  checkRequestBudget(messages, provider, tools)
   const reuseFirst = state.lastAssistantMessageId === null
+  const tools = input.generateImage ? [] : registry.specs()
+  checkRequestBudget(messages, provider, tools)
   const assistantMessage = reuseFirst
     ? input.firstAssistantMessage
     : store.messages.create({
@@ -129,7 +131,9 @@ export async function executeModelTurn(
           signal,
         ),
         tools,
+        ...(input.generateImage ? { generateImage: true } : {}),
         onToolCallReady: (call) => {
+          if (input.generateImage) return
           // Chat only closes calls at finish, so keep its whole-batch budget admission.
           if (
             provider.apiFormat === 'anthropic' ||
@@ -138,6 +142,7 @@ export async function executeModelTurn(
             input.streaming?.accept(call)
         },
         onToolCallProgress: (call) => {
+          if (input.generateImage) return
           markStreaming()
           activity.report(call)
           input.streaming?.observe(call)
@@ -145,10 +150,10 @@ export async function executeModelTurn(
         ...(provider.reasoningEffort !== undefined
           ? { reasoningEffort: provider.reasoningEffort }
           : {}),
-        ...(provider.temperature !== undefined
+        ...(!input.generateImage && provider.temperature !== undefined
           ? { temperature: provider.temperature }
           : {}),
-        ...(outputBudget.requestMaxTokens !== undefined
+        ...(!input.generateImage && outputBudget.requestMaxTokens !== undefined
           ? { maxTokens: outputBudget.requestMaxTokens }
           : {}),
         retryBackoffInitialMs: provider.retryBackoffInitialMs,
@@ -328,17 +333,30 @@ export async function executeModelTurn(
     }
   }
 
-  store.messages.finalize(
-    draft.id,
-    normalized.content,
-    disposition.kind === 'tool_truncated' ||
-      disposition.kind === 'context_limit'
-      ? 'failed'
-      : 'completed',
-    result.reasoning,
-    normalized.parts,
-    result.providerContinuation,
-  )
+  const persistMessage = () =>
+    store.messages.finalize(
+      draft.id,
+      normalized.content,
+      disposition.kind === 'tool_truncated' ||
+        disposition.kind === 'context_limit'
+        ? 'failed'
+        : 'completed',
+      result.reasoning,
+      normalized.parts,
+      result.providerContinuation,
+    )
+  if (result.generatedImages) {
+    await persistGeneratedImages(
+      store,
+      run,
+      result.generatedImages,
+      signal,
+      (parts) => {
+        normalized.parts.push(...parts)
+        persistMessage()
+      },
+    )
+  } else persistMessage()
   // length 是已完成模型轮而非 Run 完成：照常发 message.completed(length)。
   emitter.next({
     type: 'message.completed',

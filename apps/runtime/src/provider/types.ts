@@ -47,6 +47,7 @@ export interface StreamChatOptions {
   }) => void
   /** Agent 侧 canonical 工具声明；适配层投影为各 API 方言格式。 */
   tools?: ToolSpec[]
+  generateImage?: boolean
   /** Physical request lifecycle; diagnostics contain no request payload. */
   onAttempt?: (attempt: ProviderRequestAttempt) => void
   /** Internal transport instrumentation, created once by streamChat. */
@@ -66,4 +67,5 @@ export interface StreamChatResult {
   finishReason: ModelFinishReason
   usage?: Usage
   toolCalls: StreamedToolCall[]
+  generatedImages?: string[]
 }

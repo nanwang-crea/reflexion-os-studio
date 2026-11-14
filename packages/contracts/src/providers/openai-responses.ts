@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ResponsesReplayItemSchema } from './continuation.js'
+import { MAX_IMAGE_BYTES } from '../images.js'
 
 // ── Request ──
 
@@ -65,6 +66,10 @@ export const OpenAIResponsesToolSchema = z.union([
     environment: z.string(),
   }),
   z.object({ type: z.literal('code_interpreter') }),
+  z.object({
+    type: z.literal('image_generation'),
+    output_format: z.literal('webp'),
+  }),
 ])
 export type OpenAIResponsesTool = z.infer<typeof OpenAIResponsesToolSchema>
 
@@ -167,6 +172,15 @@ export const OpenAIResponsesFunctionCallSchema = z.object({
 export type OpenAIResponsesFunctionCall = z.infer<
   typeof OpenAIResponsesFunctionCallSchema
 >
+
+export const OpenAIResponsesGeneratedImageSchema = z.object({
+  type: z.literal('image_generation_call'),
+  status: z.literal('completed'),
+  result: z
+    .string()
+    .min(4)
+    .max(Math.ceil(MAX_IMAGE_BYTES / 3) * 4),
+})
 
 export const OpenAIResponsesOutputItemSchema = z.union([
   OpenAIResponsesOutputMessageSchema,

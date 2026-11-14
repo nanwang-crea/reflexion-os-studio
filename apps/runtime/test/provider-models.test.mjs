@@ -198,7 +198,9 @@ test('message commands strip per-message sampling and model contract validates r
 for (const apiFormat of ['openai-chat', 'openai-responses']) {
   test(`${apiFormat} projects reasoning effort only when configured`, async (t) => {
     const bodies = []
+    const paths = []
     const server = await startServer((request, response) => {
+      paths.push(request.url)
       let raw = ''
       request.on('data', (chunk) => {
         raw += chunk
@@ -227,7 +229,16 @@ for (const apiFormat of ['openai-chat', 'openai-responses']) {
       apiFormat,
       () => {},
     )
-    await streamChat(options, apiFormat, () => {})
+    await streamChat(
+      apiFormat === 'openai-responses'
+        ? { ...options, baseUrl: new URL(options.baseUrl).origin }
+        : options,
+      apiFormat,
+      () => {},
+    )
+    const expectedPath =
+      apiFormat === 'openai-chat' ? '/v1/chat/completions' : '/v1/responses'
+    assert.deepEqual(paths, [expectedPath, expectedPath])
     if (apiFormat === 'openai-chat') {
       assert.equal(bodies[0].reasoning_effort, 'xhigh')
       assert.equal(Object.hasOwn(bodies[1], 'reasoning_effort'), false)

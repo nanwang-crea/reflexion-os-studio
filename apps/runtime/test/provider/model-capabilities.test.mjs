@@ -97,6 +97,8 @@ test('catalog is exact and origin-scoped; unknown is not unsupported', (t) => {
     ['none', 'low', 'medium', 'high', 'xhigh'],
   )
   assert.equal(knownCapabilities(profile, 'gpt-5.2-custom').thinking, null)
+  for (const id of ['constructor', '__proto__', 'toString'])
+    assert.equal(knownCapabilities(profile, id).thinking, null)
   assert.equal(
     knownCapabilities(
       { ...profile, baseUrl: 'https://gateway.invalid/v1' },
@@ -109,6 +111,25 @@ test('catalog is exact and origin-scoped; unknown is not unsupported', (t) => {
       .effort,
     null,
   )
+})
+
+test('Responses model discovery accepts the same root and versioned bases as chat', async (t) => {
+  const urls = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url))
+    return Response.json({ data: [metadata] })
+  })
+  for (const baseUrl of [
+    'https://provider.invalid',
+    'https://provider.invalid/v1/',
+  ]) {
+    const { store, profile } = fixture(t, {
+      baseUrl,
+      apiFormat: 'openai-responses',
+    })
+    assert.equal(await refreshModelCapabilities(store, profile), undefined)
+  }
+  assert.deepEqual(urls, Array(2).fill('https://provider.invalid/v1/models'))
 })
 
 test('refresh reads metadata only, caches persist, manual overrides win and auto restores detection', async (t) => {

@@ -63,7 +63,9 @@ Browser B2–B3 macOS 收尾与验收记录保留；B4 静态导航/只读快照
 
 图片 Chat 子集（2026-10-09 用户明确请求）：图片选择/粘贴、Asset 会话存储、消息预览、OpenAI Chat/Responses 与 Anthropic 原生视觉输入、历史/队列/重试/编辑重发；边界与验收见 [多模态 Chat](MULTIMODAL-CHAT.md)。
 
-仍未开始：Prompt → Text-to-Image → Review → Image-to-Video → Export，媒体生成、音频/视频输入、异步任务、版本和 ComfyUI Backend。
+图片生成与参考图编辑（2026-11-14 用户明确请求）：通过 OpenAI Responses 聊天模型和 `image_generation` 接入，生成结果以会话资产持久化。见 [多模态 Chat](MULTIMODAL-CHAT.md)。
+
+仍未开始：图片转视频及导出流程、音频/视频输入、视频生成、异步媒体任务、版本和 ComfyUI Backend。
 
 ## Phase 6：Desktop Hardening（未开始）
 

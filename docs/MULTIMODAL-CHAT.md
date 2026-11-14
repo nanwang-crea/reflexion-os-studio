@@ -1,6 +1,6 @@
-# 多模态 Chat：图片输入
+# 多模态 Chat：图片理解与生成
 
-2026-10-09：按本次用户明确要求接入图片对话；这是 Phase 5 的 Chat 子集，媒体生成、视频、音频和 Workflow 仍未实现。
+2026-10-09 接入图片理解。2026-11-14 接入 OpenAI Responses 图片生成与基于参考图的编辑。
 
 ## 使用与范围
 
@@ -25,6 +25,21 @@
 - Anthropic Messages：`image` + `source: { type: base64, media_type, data }`。
 
 纯文本消息维持字符串格式，工具调用格式不变。不引入模型 SDK 或额外媒体服务依赖。格式依据 [OpenAI Images and vision](https://developers.openai.com/api/docs/guides/images-vision) 与 [Claude Vision](https://platform.claude.com/docs/zh-CN/build-with-claude/vision)。
+
+## 媒体能力边界
+
+| 能力           | 当前接入情况                                                                                                                                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 图片理解       | 会话图片可由 OpenAI Chat、OpenAI Responses 或 Anthropic 适配器传给支持视觉输入的模型。模型发现目前只识别思考能力，图片输入由选用的模型和供应商实际支持情况决定。 |
+| 图片生成／编辑 | 在 Composer 的「＋」菜单选择「生成图片」，或输入 `/image 描述`。选择支持图片生成工具的 OpenAI Responses 对话模型。可附参考图并描述修改要求。                     |
+| 视频理解       | 当前没有视频附件输入、供应商视频块投影或原生 Gemini 适配器。少量截图可通过现有图片输入单独提交，音轨与时间戳不会随截图发送。                                     |
+| 视频生成       | 当前没有提交任务、查询进度和保存视频结果的链路。只在现有 Chat Provider 中添加模型名无法接入视频生成。                                                            |
+
+生图请求读取触发该 Run 的用户消息，发送提示词和本条消息的参考图。重试沿 Run 链定位同一条用户消息；普通对话不注册生图工具。Responses 强制选择 `image_generation`，请求 WebP 输出。Runtime 处理完成状态的 `image_generation_call`，校验编码、文件签名及大小，每次最多 4 张，每张最多 4 MB。图片内容存入会话 Asset Store，消息与事件只保存 image part 引用，可以在桌面及手机会话中预览和放大。手动重试会再次调用供应商，传输失败不会自动重发生成请求。后续修改需要重新附上参考图。
+
+视频理解需要按供应商协议上传或发送视频。以 Veo 为例，生成还需要跟踪长任务状态，并在完成后保存和播放视频结果。
+
+相关协议见 [OpenAI 图片生成工具](https://developers.openai.com/api/docs/guides/tools-image-generation)、[Gemini 视频理解](https://ai.google.dev/gemini-api/docs/video-understanding) 和 [Gemini 视频生成](https://ai.google.dev/gemini-api/docs/video)。
 
 ## 跨平台与验证
 

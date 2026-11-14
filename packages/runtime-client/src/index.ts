@@ -11,6 +11,7 @@ export type { DocumentUpload, FilePart } from '@reflexion-os-studio/contracts'
 export { DEFAULT_REASONING_OPTIONS } from '@reflexion-os-studio/contracts'
 export {
   MAX_IMAGE_BYTES,
+  IMAGE_GENERATION_COMMAND,
   MAX_MESSAGE_IMAGES,
   ImageUploadSchema,
 } from '@reflexion-os-studio/contracts'

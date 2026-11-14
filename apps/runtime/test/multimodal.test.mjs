@@ -23,11 +23,19 @@ import {
 } from '../dist/agent/context/context-frames.js'
 import { QueueService } from '../dist/agent/session/queue.js'
 import { streamChat } from '../dist/provider.js'
+import { RunRunner } from '../dist/agent/run/runner.js'
+import { RunEventEmitter } from '../dist/events.js'
+import {
+  ApprovalGateway,
+  PermissionGate,
+} from '../dist/agent/permissions/index.js'
+import { withMock, options } from './fixtures/native-thinking.mjs'
 import { startServer } from './fixtures/provider-server.mjs'
 import {
   framesToMessages,
   messagesToFrames,
   estimateMessageTokens,
+  ToolRegistry,
 } from '@reflexion-os-studio/agent-core'
 import {
   CommandSchemaRegistry,
@@ -53,6 +61,156 @@ const upload = (sessionId, overrides = {}) => ({
   mimeType: 'image/png',
   base64: png,
   ...overrides,
+})
+
+test('image generation persists an image-only reply and edits attached images through Responses', async (t) => {
+  const f = fixture(t)
+  const reference = await f.assets.uploadImage(upload(f.session.id))
+  const run = f.store.runs.create({
+    sessionId: f.session.id,
+    providerId: null,
+    model: options.model,
+  })
+  const prompt = '/image 给参考图加一颗星星'
+  f.store.messages.create({
+    sessionId: f.session.id,
+    runId: run.id,
+    role: 'user',
+    content: prompt,
+    parts: userContentParts(f.store, f.session.id, prompt, [reference.assetId]),
+    status: 'completed',
+  })
+  const output = [
+    { type: 'reasoning', id: 'rs_1', summary: [] },
+    {
+      type: 'image_generation_call',
+      id: 'ig_1',
+      status: 'completed',
+      result: png,
+    },
+  ]
+  const events = [
+    { type: 'response.completed', response: { status: 'completed', output } },
+  ]
+  const execute = async (current) => {
+    const assistant = f.store.messages.create({
+      sessionId: f.session.id,
+      runId: current.id,
+      role: 'assistant',
+      content: '',
+      status: 'pending',
+    })
+    const notifications = []
+    await new RunRunner(f.store).execute({
+      run: current,
+      provider: { ...options, apiFormat: 'openai-responses' },
+      buildHistory: async () =>
+        assert.fail('image request should only use its triggering message'),
+      registry: new ToolRegistry(),
+      workspaceRoot: null,
+      gate: new PermissionGate({
+        preset: 'workspace-read',
+        hasWorkspace: false,
+        approvalOverride: 'default',
+        dangerActive: () => false,
+      }),
+      approvals: new ApprovalGateway(),
+      settings: { maxTurns: 2 },
+      controller: new AbortController(),
+      emitter: new RunEventEmitter(current.id, (notification) =>
+        notifications.push(notification),
+      ),
+      firstAssistantMessage: assistant,
+      rootRunId: current.id,
+      permissionDomainId: current.id,
+    })
+    return { assistant: f.store.messages.get(assistant.id), notifications }
+  }
+  await withMock(events, async (bodies) => {
+    const { assistant, notifications } = await execute(run)
+    assert.equal(f.store.runs.get(run.id).status, 'completed')
+    assert.equal(assistant.content, '')
+    assert.equal(assistant.providerContinuation, undefined)
+    const [part] = assistant.parts
+    assert.equal(part.type, 'image')
+    const generated = await f.assets.read(part.assetId)
+    assert.equal(generated.base64, png)
+    assert.equal(generated.asset.metadata.type, 'generated-image')
+    assert.equal(generated.asset.runId, run.id)
+    assert.doesNotMatch(
+      JSON.stringify({ assistant, notifications }),
+      new RegExp(png.slice(0, 32)),
+    )
+    assert.match(JSON.stringify(notifications), new RegExp(part.assetId))
+    const request = bodies[0]
+    assert.deepEqual(request.tool_choice, { type: 'image_generation' })
+    assert.deepEqual(request.tools, [
+      { type: 'image_generation', output_format: 'webp' },
+    ])
+    assert.equal(request.input.length, 1)
+    assert.equal(
+      request.input[0].content[0].image_url,
+      `data:image/png;base64,${png}`,
+    )
+    assert.equal(request.input[0].content[1].text, '给参考图加一颗星星')
+    const reopened = new Store(f.dir)
+    try {
+      assert.deepEqual(reopened.messages.get(assistant.id).parts, [part])
+      assert.equal(
+        (await new AssetService(reopened, f.dir).read(part.assetId)).base64,
+        png,
+      )
+    } finally {
+      reopened.close()
+    }
+
+    const retry = f.store.runs.replaceWithRetry(
+      run.id,
+      {
+        sessionId: run.sessionId,
+        providerId: run.providerId,
+        model: run.model,
+        skillId: null,
+        agentTemplateId: null,
+        planId: null,
+        planStepId: null,
+      },
+      f.store.messages,
+    )
+    const retried = await execute(retry)
+    assert.equal(retried.assistant.status, 'completed')
+    assert.deepEqual(bodies[1], request)
+  })
+
+  const retry = f.store.runs.replaceWithRetry(
+    f.store.runs.get(run.id).supersededByRunId,
+    { sessionId: run.sessionId, providerId: null, model: options.model },
+    f.store.messages,
+  )
+  await withMock(
+    [
+      {
+        type: 'response.completed',
+        response: {
+          status: 'completed',
+          output: [
+            output[1],
+            { ...output[1], id: 'ig_2', result: 'aW52YWxpZA==' },
+          ],
+        },
+      },
+    ],
+    async () => {
+      const { assistant } = await execute(retry)
+      assert.equal(assistant.status, 'failed')
+      assert.equal(assistant.parts.length, 0)
+      assert.equal(
+        f.store.assetStore.all().filter((asset) => asset.runId === retry.id)
+          .length,
+        0,
+      )
+    },
+  )
 })
 
 test('standalone uploads persist references, hydrate only at model boundary, and survive restart', async (t) => {

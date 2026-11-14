@@ -45,7 +45,7 @@ export function knownCapabilities(
     'gpt-5.2': ['none', 'low', 'medium', 'high', 'xhigh'],
     'gpt-5.2-2025-12-11': ['none', 'low', 'medium', 'high', 'xhigh'],
   }
-  if (efforts[model])
+  if (Object.hasOwn(efforts, model))
     return {
       ...unknown,
       thinking: true,

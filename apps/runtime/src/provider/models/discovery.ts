@@ -3,6 +3,7 @@ import type { Store } from '../../store/index.js'
 import { loadSecret } from '../../secrets.js'
 import { effectiveProviderModel, knownCapabilities } from './capabilities.js'
 import { ModelMetadataPageSchema, parseModelMetadata } from './metadata.js'
+import { responsesEndpoint } from '../openai-responses/endpoint.js'
 
 const MAX_BYTES = 4 * 1024 * 1024
 
@@ -32,7 +33,9 @@ export async function refreshModelCapabilities(
   const timer = setTimeout(() => controller.abort(), 10000)
   try {
     const url = new URL(
-      `${profile.baseUrl.replace(/\/$/, '')}${profile.apiFormat === 'anthropic' ? '/v1/models' : '/models'}`,
+      profile.apiFormat === 'openai-responses'
+        ? responsesEndpoint(profile.baseUrl, 'models')
+        : `${profile.baseUrl.replace(/\/$/, '')}${profile.apiFormat === 'anthropic' ? '/v1/models' : '/models'}`,
     )
     const pending = new Map<
       string,

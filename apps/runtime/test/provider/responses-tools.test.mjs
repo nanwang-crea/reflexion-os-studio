@@ -27,7 +27,7 @@ const terminal = (status = 'completed') => ({
   },
 })
 
-async function stream(events) {
+async function stream(events, onDelta = () => {}) {
   const originalFetch = globalThis.fetch
   let body
   globalThis.fetch = async (_url, request) => {
@@ -48,7 +48,7 @@ async function stream(events) {
         maxRetries: 0,
       },
       'openai-responses',
-      () => {},
+      onDelta,
     )
     assert.equal(body.input[0].control, undefined)
     return result
@@ -56,6 +56,54 @@ async function stream(events) {
     globalThis.fetch = originalFetch
   }
 }
+
+function outputMessage(text) {
+  return {
+    type: 'message',
+    id: 'msg_1',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'output_text', text }],
+  }
+}
+
+test('Responses recovers missing text from completed output without repeating deltas', async () => {
+  for (const prefix of ['', '视觉', '视觉回答']) {
+    const event = terminal()
+    event.response.output = [outputMessage('视觉回答')]
+    const emitted = []
+    const result = await stream(
+      [
+        ...(prefix
+          ? [{ type: 'response.output_text.delta', delta: prefix }]
+          : []),
+        event,
+      ],
+      (delta) => emitted.push(delta),
+    )
+    assert.equal(result.content, '视觉回答')
+    assert.deepEqual(
+      emitted,
+      [prefix, '视觉回答'.slice(prefix.length)].filter(Boolean),
+    )
+  }
+})
+
+test('Responses recovers text from a completed output item when terminal output is omitted', async () => {
+  const result = await stream([
+    { type: 'response.output_item.done', item: outputMessage('完成') },
+    terminal(),
+  ])
+  assert.equal(result.content, '完成')
+})
+
+test('Responses reads completed output from the legacy terminal item field', async () => {
+  const { type, response } = terminal()
+  const result = await stream([
+    { type, item: { ...response, output: [outputMessage('兼容响应')] } },
+  ])
+  assert.equal(result.content, '兼容响应')
+})
 
 test('standard Responses tool events yield one complete executable call', async () => {
   const result = await stream([

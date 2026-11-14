@@ -48,6 +48,15 @@ export class MessageStore {
     return row ? this.toMessage(row as Row) : null
   }
 
+  findUserByRun(sessionId: string, runId: string): Message | null {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM messages WHERE session_id = ? AND run_id = ? AND role = 'user' AND status <> 'superseded' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      )
+      .get(sessionId, runId)
+    return row ? this.toMessage(row as Row) : null
+  }
+
   listWindow(sessionId: string, after?: string, through?: string): Message[] {
     const lower = after
       ? 'AND (created_at, rowid) > (SELECT created_at, rowid FROM messages WHERE id = ? AND session_id = ?)'

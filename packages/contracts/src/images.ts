@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 export const MAX_MESSAGE_IMAGES = 4
+export const IMAGE_GENERATION_COMMAND = '/image'
 export const ImageMimeTypeSchema = z.enum([
   'image/png',
   'image/jpeg',

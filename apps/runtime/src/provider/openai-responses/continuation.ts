@@ -23,15 +23,21 @@ export class ResponsesContinuation {
       event.type === 'response.completed' ||
       event.type === 'response.incomplete'
     ) {
-      const response = event.response as Record<string, unknown> | undefined
+      const response = (event.response ?? event.item) as
+        Record<string, unknown> | undefined
       if (Array.isArray(response?.output)) this.terminalOutput = response.output
     }
   }
 
-  result(options: StreamChatOptions): ProviderContinuation | undefined {
-    const items =
+  outputItems(): unknown[] {
+    return (
       this.terminalOutput ??
       [...this.items].sort(([a], [b]) => a - b).map(([, item]) => item)
+    )
+  }
+
+  result(options: StreamChatOptions): ProviderContinuation | undefined {
+    const items = this.outputItems()
     if (
       !items.some(
         (item) =>

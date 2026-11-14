@@ -22,7 +22,8 @@ import { RunEventEmitter } from '../../events.js'
 import { ProviderError } from '../../provider.js'
 import type { Store } from '../../store/index.js'
 import { compactInRun, type ProviderRuntimeConfig } from '../context/context.js'
-import { ChildLimitError } from '../errors.js'
+import { ChildLimitError, CommandError } from '../errors.js'
+import { imageGenerationInput } from './image-generation.js'
 import { executeModelTurn } from './model-turn.js'
 import type { ApprovalGateway, PermissionGate } from '../permissions/index.js'
 import { createRunExecutionState } from './run-state.js'
@@ -210,11 +211,14 @@ export class RunRunner {
           )
         : undefined
       try {
-        const history = await input.buildHistory(controller.signal)
+        const imageInput = imageGenerationInput(this.store, run, input.provider)
+        const history =
+          imageInput ?? (await input.buildHistory(controller.signal))
         const outcome = await runAgentLoop({
           history,
           signal: controller.signal,
           prepareMessages: (messages) => {
+            if (imageInput) return messages
             // 每轮上下文准备（任务上下文 + Frame 收敛）耗时落到 Run 指标，
             // 避免长会话的隐性 O(history) 开销不可见。
             const startedAt = performance.now()
@@ -290,6 +294,7 @@ export class RunRunner {
                     if (estimated) this.store.runs.addUsage(run.id, usage)
                   }),
                 streaming,
+                generateImage: imageInput !== undefined,
               },
               messages,
               signal,
@@ -429,7 +434,7 @@ export class RunRunner {
       }
 
       const code =
-        error instanceof ProviderError
+        error instanceof ProviderError || error instanceof CommandError
           ? error.code
           : error instanceof ModelProtocolError
             ? 'provider_protocol'
