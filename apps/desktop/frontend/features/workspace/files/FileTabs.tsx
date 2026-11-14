@@ -25,6 +25,7 @@ interface FileTabsProps {
   onCloseTab: (id: string) => void
   /** 拖拽排序完成后回调：ids 为新的 tabId 打开顺序。 */
   onReorderTabs: (ids: string[]) => void
+  actionsRef?: React.Ref<HTMLDivElement>
 }
 
 export function FileTabs(props: FileTabsProps): React.JSX.Element {
@@ -203,8 +204,13 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
   }
 
   return (
-    <div className="file-tabs" role="tablist" aria-label="已打开文件">
-      <div className="file-tabs-scroll" ref={tabsScrollRef}>
+    <div className="file-tabs">
+      <div
+        className="file-tabs-scroll"
+        ref={tabsScrollRef}
+        role="tablist"
+        aria-label="已打开文件"
+      >
         {dragId !== null && insertLineX !== null && (
           <div
             className="file-tabs-drop-line"
@@ -219,6 +225,7 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
           // 脏圆点按 path 键控且仅 content 标签会脏：diff 标签不得显示圆点。
           const dirty = tab.mode !== 'diff' && props.dirtyPaths.has(tab.path)
           const fileName = tab.path.split('/').pop() ?? tab.path
+          const parents = tab.path.split('/').slice(-3, -1).join(' › ')
           return (
             <div
               key={id}
@@ -236,7 +243,12 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
                 title={tab.path}
                 onClick={() => props.onSelectTab(id)}
               >
-                {fileName}
+                {active && parents && (
+                  <span className="file-tab-location" aria-hidden="true">
+                    {parents} <span>›</span>
+                  </span>
+                )}
+                <span className="file-tab-name">{fileName}</span>
               </button>
               {dirty && <span className="file-tab-dirty" aria-hidden="true" />}
               <button
@@ -252,6 +264,9 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
           )
         })}
       </div>
+      {props.actionsRef && (
+        <div className="file-tabs-actions" ref={props.actionsRef} />
+      )}
     </div>
   )
 }

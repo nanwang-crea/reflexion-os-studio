@@ -1,5 +1,5 @@
 import { EmptyState } from '../../../components/feedback/EmptyState'
-import { useCallback, useImperativeHandle, useRef } from 'react'
+import { useCallback, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import type { Project, ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
@@ -62,6 +62,7 @@ export function FileViewerPanel(
   props: FileViewerPanelProps,
 ): React.JSX.Element {
   const { project } = props
+  const [fileActions, setFileActions] = useState<HTMLDivElement | null>(null)
   const activeTab =
     props.openTabs.find((tab) => tabIdOf(tab) === props.activeTabId) ?? null
   // 仅当激活标签是 diff 时非空：narrow 到 const，规避闭包内 activeTab 收窄丢失。
@@ -127,6 +128,7 @@ export function FileViewerPanel(
           onSelectTab={props.onSelectTab}
           onCloseTab={props.onRequestCloseTab}
           onReorderTabs={props.onReorderTabs}
+          actionsRef={setFileActions}
         />
       ) : (
         <div className="workspace-panel-empty">
@@ -157,6 +159,7 @@ export function FileViewerPanel(
           >
             {kind === 'markdown' ? (
               <MarkdownFilePreview
+                actionTarget={active ? fileActions : null}
                 projectId={project.id}
                 path={tab.path}
                 initialLine={tab.line}

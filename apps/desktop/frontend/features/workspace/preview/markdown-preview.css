@@ -19,6 +19,40 @@
 }
 
 /* 文件预览 / 编辑切换：共用于普通文本和 Markdown。 */
+.md-file-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.md-file-actions .file-mode-switch button,
+.md-reload-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+}
+
+.md-reload-button {
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 6px;
+}
+
+.md-file-actions svg {
+  width: 15px;
+  height: 15px;
+}
+
+.md-file-actions
+  :is(.content-edit-status, .content-save-status, .content-conflict-status) {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .file-mode-switch {
   display: flex;
   gap: 2px;

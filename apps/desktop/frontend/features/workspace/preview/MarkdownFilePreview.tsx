@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { EyeIcon, PencilIcon, RefreshIcon } from '../../../ui/icons'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 import { MarkdownCore } from '../../../components/markdown/md-core'
@@ -31,6 +33,7 @@ const MemoMdBlock = memo(function MemoMdBlock(props: {
 })
 
 interface MarkdownFilePreviewProps {
+  actionTarget: HTMLDivElement | null
   projectId: string
   path: string
   initialLine?: number
@@ -256,68 +259,81 @@ export function MarkdownFilePreview(
 
   return (
     <div className="content-view">
-      <header className="content-head">
-        <div className="content-head-main">
-          {surfaceState?.externalChanged ? (
-            <span className="content-conflict-status">磁盘内容已变化</span>
-          ) : surfaceState?.dirty ? (
-            <span className="content-edit-status">未保存</span>
-          ) : savedRecently ? (
-            <span className="content-save-status">已保存</span>
-          ) : null}
-        </div>
-        <div className="file-mode-switch" role="tablist" aria-label="文件模式">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'preview'}
-            className={mode === 'preview' ? 'active' : ''}
-            onClick={() => handleViewModeChange('preview')}
-          >
-            预览
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'source'}
-            className={mode === 'source' ? 'active' : ''}
-            onClick={() => handleViewModeChange('source')}
-          >
-            编辑
-          </button>
-        </div>
-        {surfaceState?.externalChanged ? (
-          <button className="ghost file-action" onClick={handleReload}>
-            重新加载
-          </button>
-        ) : surfaceState?.dirty ? (
-          <>
-            <button className="ghost file-action" onClick={handleDiscard}>
-              还原
-            </button>
-            <button
-              className="file-save-action"
-              onClick={() => void handleSave()}
-              disabled={surfaceState.saving}
-              title={IS_MAC ? '保存（⌘S）' : '保存（Ctrl+S）'}
+      {props.actionTarget &&
+        createPortal(
+          <div className="md-file-actions" role="group" aria-label="文件操作">
+            {surfaceState?.externalChanged ? (
+              <span className="content-conflict-status">磁盘内容已变化</span>
+            ) : surfaceState?.dirty ? (
+              <span className="content-edit-status">未保存</span>
+            ) : savedRecently ? (
+              <span className="content-save-status">已保存</span>
+            ) : null}
+            <div
+              className="file-mode-switch"
+              role="group"
+              aria-label="文件模式"
             >
-              {surfaceState.saving ? '保存中…' : '保存'}
-            </button>
-          </>
-        ) : mode === 'preview' ? (
-          <button
-            className="ghost file-action"
-            onClick={() => setReloadTick((tick) => tick + 1)}
-            disabled={loading}
-            title="重新加载"
-          >
-            刷新
-          </button>
-        ) : null}
-        {mode === 'preview' && error !== null && (
-          <span className="content-error-inline">{error}</span>
+              <button
+                type="button"
+                aria-label="预览"
+                title="预览"
+                aria-pressed={mode === 'preview'}
+                className={mode === 'preview' ? 'active' : ''}
+                onClick={() => handleViewModeChange('preview')}
+              >
+                <EyeIcon />
+              </button>
+              <button
+                type="button"
+                aria-label="编辑"
+                title="编辑"
+                aria-pressed={mode === 'source'}
+                className={mode === 'source' ? 'active' : ''}
+                onClick={() => handleViewModeChange('source')}
+              >
+                <PencilIcon />
+              </button>
+            </div>
+            {surfaceState?.externalChanged ? (
+              <button
+                type="button"
+                className="md-reload-button"
+                onClick={handleReload}
+                aria-label="重新加载"
+                title="磁盘内容已变化，重新加载"
+              >
+                <RefreshIcon />
+              </button>
+            ) : surfaceState?.dirty ? (
+              <>
+                <button className="ghost file-action" onClick={handleDiscard}>
+                  还原
+                </button>
+                <button
+                  className="file-save-action"
+                  onClick={() => void handleSave()}
+                  disabled={surfaceState.saving}
+                  title={IS_MAC ? '保存（⌘S）' : '保存（Ctrl+S）'}
+                >
+                  {surfaceState.saving ? '保存中…' : '保存'}
+                </button>
+              </>
+            ) : mode === 'preview' ? (
+              <button
+                type="button"
+                className="md-reload-button"
+                onClick={() => setReloadTick((tick) => tick + 1)}
+                disabled={loading}
+                title="刷新预览"
+                aria-label="刷新预览"
+              >
+                <RefreshIcon />
+              </button>
+            ) : null}
+          </div>,
+          props.actionTarget,
         )}
-      </header>
       {editorOpened && (
         <div
           className="content-body md-source-body"
@@ -335,7 +351,14 @@ export function MarkdownFilePreview(
         </div>
       )}
       {mode === 'preview' && (
-        <div className="content-body md-preview-body">{previewBody}</div>
+        <div className="content-body md-preview-body">
+          {error !== null && feed !== null && feed.blocks.length > 0 && (
+            <div className="content-hint" role="status">
+              {friendlyReadError(error)}
+            </div>
+          )}
+          {previewBody}
+        </div>
       )}
     </div>
   )
