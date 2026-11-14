@@ -171,6 +171,7 @@ export function FileViewerPanel(
               />
             ) : (
               <ContentView
+                actionTarget={active ? fileActions : null}
                 projectId={project.id}
                 path={tab.path}
                 initialLine={tab.line}

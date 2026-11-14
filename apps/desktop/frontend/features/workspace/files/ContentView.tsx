@@ -3,6 +3,7 @@ import type { MonacoSurfaceHandle } from '../editor/MonacoSurface'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 
 interface ContentViewProps {
+  actionTarget: HTMLDivElement | null
   projectId: string
   path: string
   initialLine?: number
@@ -23,6 +24,7 @@ interface ContentViewProps {
 export function ContentView(props: ContentViewProps): React.JSX.Element {
   return (
     <MonacoEditor
+      actionTarget={props.actionTarget}
       projectId={props.projectId}
       path={props.path}
       initialLine={props.initialLine}

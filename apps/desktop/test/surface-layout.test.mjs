@@ -34,10 +34,11 @@ test('shared surface expands files, retains drafts across browser switches and r
             const [open, setOpen] = useState(true);
             const [width, setWidth] = useState(460);
             const [session, setSession] = useState('s1');
+            const [activeFile, setActiveFile] = useState('a.md');
             window.changeSession = () => setSession('s2');
             return <AppMain view="chat" activeSessionId={session} topBar={{}}
               notice={null} onDismissNotice={() => {}} chat={{}} landing={{}} settings={{}} instructions={{}} onUseSkill={() => {}}
-              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: [{ path: 'a.md' }], activeTabId: 'a.md', dirtyPaths: new Set(), width: 580 }}}
+              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: [{ path: 'a.md' }, { path: 'game/.gitignore' }], activeTabId: activeFile, onSelectTab: setActiveFile, dirtyPaths: new Set(), width: 580 }}}
               terminal={{open: false, onToggle() {}, activeProjectId: null, confirm: async () => true}} />;
           }
           createRoot(document.getElementById('root')).render(<Fixture />);
@@ -54,6 +55,23 @@ test('shared surface expands files, retains drafts across browser switches and r
         {
           name: 'surface-fixtures',
           setup(build) {
+            build.onLoad({ filter: /[/\\]MonacoSurface\.tsx$/ }, () => ({
+              contents: `
+                import {useEffect, useImperativeHandle, useState} from 'react'
+                export function MonacoSurface({ref, onStateChange}) {
+                  const [editMode, setEditMode] = useState(true)
+                  useImperativeHandle(ref, () => ({
+                    setEditMode,
+                    copyText: () => { window.copied = true },
+                  }), [])
+                  useEffect(() => {
+                    onStateChange({editMode, canEdit: true, dirty: false, error: null, loading: false, saveVersion: 0})
+                  }, [editMode, onStateChange])
+                  return <div className="monaco-body">普通文本</div>
+                }
+              `,
+              loader: 'tsx',
+            }))
             build.onLoad({ filter: /useBrowserSurface\.ts$/ }, () => ({
               contents: `
                 import { useState } from 'react'
@@ -138,6 +156,29 @@ test('shared surface expands files, retains drafts across browser switches and r
     const nav = page.getByRole('navigation', { name: '右侧面板', exact: true })
     const draft = page.getByRole('textbox', { name: '文件草稿' })
     await draft.fill('未保存草稿')
+    await page.getByRole('button', { name: '.gitignore', exact: true }).click()
+    const fileActions = page
+      .locator('.file-tabs')
+      .getByRole('group', { name: '文件操作', exact: true })
+    await fileActions.getByRole('button', { name: '复制全文' }).click()
+    assert.equal(await page.evaluate(() => window.copied), true)
+    await fileActions.getByRole('button', { name: '预览' }).click()
+    await fileActions
+      .getByRole('button', { name: '预览', pressed: true })
+      .waitFor()
+    assert.equal(
+      await fileActions
+        .getByRole('button', { name: '预览' })
+        .getAttribute('aria-pressed'),
+      'true',
+    )
+    assert.equal(
+      await page.locator('.monaco-editor-container .content-head').count(),
+      0,
+    )
+    await page.getByRole('button', { name: 'a.md', exact: true }).click()
+    assert.equal(await fileActions.count(), 0)
+    assert.equal(await draft.inputValue(), '未保存草稿')
     await nav.getByRole('button', { name: '放大右侧面板', exact: true }).click()
     assert.equal(await page.locator('.main-chat-column').isVisible(), false)
     assert.equal(

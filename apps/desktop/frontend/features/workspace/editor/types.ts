@@ -3,6 +3,7 @@ import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 
 /** 编辑内核脏状态上抛（仅脏/净切换时触发）。 */
 export interface MonacoEditorProps {
+  actionTarget: HTMLDivElement | null
   projectId: string
   path: string
   initialLine?: number

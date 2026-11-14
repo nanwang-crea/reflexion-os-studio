@@ -59,7 +59,7 @@
 
 @container (max-width: 420px) {
   .file-tab-location,
-  .md-file-actions
+  .file-view-actions
     :is(.content-edit-status, .content-save-status, .content-conflict-status) {
     /* Keep state available to assistive technology when action buttons need room. */
     position: absolute;
@@ -186,4 +186,67 @@
 .file-tab.dirty:hover .file-tab-dirty,
 .file-tab.dirty:focus-within .file-tab-dirty {
   display: none;
+}
+
+/* 文件预览 / 编辑切换：共用于普通文本和 Markdown。 */
+.file-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.file-view-actions .file-mode-switch button,
+.file-view-icon-button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+}
+
+.file-view-icon-button {
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 6px;
+}
+
+.file-view-actions svg {
+  width: 15px;
+  height: 15px;
+}
+
+.file-view-actions
+  :is(.content-edit-status, .content-save-status, .content-conflict-status) {
+  max-width: 7em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-mode-switch {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 1px;
+  background: var(--bg-inset);
+}
+
+.file-mode-switch button {
+  padding: 2px 10px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.file-mode-switch button:hover {
+  color: var(--text);
+}
+
+.file-mode-switch button[aria-pressed='true'] {
+  background: var(--bg-active);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
 }

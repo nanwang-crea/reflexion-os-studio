@@ -1,6 +1,5 @@
+import { FileViewActions } from '../files/FileViewActions'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { EyeIcon, PencilIcon, RefreshIcon } from '../../../ui/icons'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 import { MarkdownCore } from '../../../components/markdown/md-core'
@@ -11,7 +10,6 @@ import {
 } from '../editor/MonacoSurface'
 import { relativeWorkspaceResource } from './links'
 import { friendlyReadError, MD_PREVIEW_MAX_LINES } from './preview'
-import { IS_MAC } from '../../../lib/platform'
 import { useMdIncrementalFeed } from './useMdIncrementalFeed'
 import { useSaveFeedback } from '../editor/useSaveFeedback'
 
@@ -257,83 +255,24 @@ export function MarkdownFilePreview(
       </div>
     )
 
+  const refreshPreview =
+    mode === 'preview' ? () => setReloadTick((tick) => tick + 1) : undefined
+
   return (
     <div className="content-view">
-      {props.actionTarget &&
-        createPortal(
-          <div className="md-file-actions" role="group" aria-label="文件操作">
-            {surfaceState?.externalChanged ? (
-              <span className="content-conflict-status">磁盘内容已变化</span>
-            ) : surfaceState?.dirty ? (
-              <span className="content-edit-status">未保存</span>
-            ) : savedRecently ? (
-              <span className="content-save-status">已保存</span>
-            ) : null}
-            <div
-              className="file-mode-switch"
-              role="group"
-              aria-label="文件模式"
-            >
-              <button
-                type="button"
-                aria-label="预览"
-                title="预览"
-                aria-pressed={mode === 'preview'}
-                className={mode === 'preview' ? 'active' : ''}
-                onClick={() => handleViewModeChange('preview')}
-              >
-                <EyeIcon />
-              </button>
-              <button
-                type="button"
-                aria-label="编辑"
-                title="编辑"
-                aria-pressed={mode === 'source'}
-                className={mode === 'source' ? 'active' : ''}
-                onClick={() => handleViewModeChange('source')}
-              >
-                <PencilIcon />
-              </button>
-            </div>
-            {surfaceState?.externalChanged ? (
-              <button
-                type="button"
-                className="md-reload-button"
-                onClick={handleReload}
-                aria-label="重新加载"
-                title="磁盘内容已变化，重新加载"
-              >
-                <RefreshIcon />
-              </button>
-            ) : surfaceState?.dirty ? (
-              <>
-                <button className="ghost file-action" onClick={handleDiscard}>
-                  还原
-                </button>
-                <button
-                  className="file-save-action"
-                  onClick={() => void handleSave()}
-                  disabled={surfaceState.saving}
-                  title={IS_MAC ? '保存（⌘S）' : '保存（Ctrl+S）'}
-                >
-                  {surfaceState.saving ? '保存中…' : '保存'}
-                </button>
-              </>
-            ) : mode === 'preview' ? (
-              <button
-                type="button"
-                className="md-reload-button"
-                onClick={() => setReloadTick((tick) => tick + 1)}
-                disabled={loading}
-                title="刷新预览"
-                aria-label="刷新预览"
-              >
-                <RefreshIcon />
-              </button>
-            ) : null}
-          </div>,
-          props.actionTarget,
-        )}
+      <FileViewActions
+        target={props.actionTarget}
+        state={surfaceState}
+        saved={savedRecently}
+        editing={mode === 'source'}
+        onModeChange={(edit) =>
+          handleViewModeChange(edit ? 'source' : 'preview')
+        }
+        onReload={surfaceState?.externalChanged ? handleReload : refreshPreview}
+        refreshDisabled={!surfaceState?.externalChanged && loading}
+        onDiscard={handleDiscard}
+        onSave={() => void handleSave()}
+      />
       {editorOpened && (
         <div
           className="content-body md-source-body"

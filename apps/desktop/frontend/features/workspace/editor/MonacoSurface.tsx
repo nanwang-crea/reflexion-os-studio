@@ -357,6 +357,11 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
 
   return (
     <div className="monaco-body">
+      {!loading && error !== null && content !== null && (
+        <div className="content-hint" role="status">
+          {error}
+        </div>
+      )}
       {loading ? (
         <div className="content-hint">加载中…</div>
       ) : error !== null && content === null ? (

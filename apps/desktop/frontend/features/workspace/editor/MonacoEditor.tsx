@@ -1,3 +1,4 @@
+import { FileViewActions } from '../files/FileViewActions'
 /**
  * Monaco 单文件编辑器完整视图：轻量状态/操作栏 + 无头内核
  * MonacoSurface。文件身份与关闭入口由上层标签栏统一承载；加载、编辑、
@@ -11,10 +12,10 @@ import {
 } from './MonacoSurface'
 import { getFileName } from './language'
 import type { MonacoEditorProps } from './types'
-import { IS_MAC } from '../../../lib/platform'
 import { useSaveFeedback } from './useSaveFeedback'
 
 export function MonacoEditor({
+  actionTarget,
   confirm,
   onDirtyChange,
   registerSurface,
@@ -83,70 +84,21 @@ export function MonacoEditor({
 
   return (
     <div className="content-view monaco-editor-container">
-      <header className="content-head">
-        <div className="content-head-main">
-          {surface.externalChanged ? (
-            <span className="content-conflict-status">磁盘内容已变化</span>
-          ) : surface.dirty ? (
-            <span className="content-edit-status">未保存</span>
-          ) : savedRecently ? (
-            <span className="content-save-status">已保存</span>
-          ) : null}
-        </div>
-        <div className="content-head-actions">
-          <button
-            className="ghost"
-            onClick={() => void surfaceRef.current?.copyText()}
-            title="复制全文"
-          >
-            复制
-          </button>
-          {editable && surface.canEdit && (
-            <div
-              className="file-mode-switch"
-              role="group"
-              aria-label="文件模式"
-            >
-              <button
-                type="button"
-                className={!surface.editMode ? 'active' : ''}
-                onClick={() => surfaceRef.current?.setEditMode(false)}
-              >
-                预览
-              </button>
-              <button
-                type="button"
-                className={surface.editMode ? 'active' : ''}
-                onClick={() => surfaceRef.current?.setEditMode(true)}
-              >
-                编辑
-              </button>
-            </div>
-          )}
-          {surface.externalChanged ? (
-            <button className="ghost file-action" onClick={handleReload}>
-              重新加载
-            </button>
-          ) : surface.dirty ? (
-            <>
-              <button className="ghost file-action" onClick={handleDiscard}>
-                还原
-              </button>
-              <button
-                className="file-save-action"
-                onClick={() => void surfaceRef.current?.save()}
-                disabled={surface.saving}
-                title={IS_MAC ? '保存（⌘S）' : '保存（Ctrl+S）'}
-              >
-                {surface.saving ? '保存中…' : '保存'}
-              </button>
-            </>
-          ) : null}
-        </div>
-        {surface.error !== null && (
-          <span className="content-error-inline">{surface.error}</span>
-        )}
-      </header>
+      <FileViewActions
+        target={actionTarget}
+        state={surface}
+        saved={savedRecently}
+        editing={surface.editMode}
+        onModeChange={
+          editable && surface.canEdit
+            ? (edit) => surfaceRef.current?.setEditMode(edit)
+            : undefined
+        }
+        onCopy={() => void surfaceRef.current?.copyText()}
+        onReload={surface.externalChanged ? handleReload : undefined}
+        onDiscard={handleDiscard}
+        onSave={() => void surfaceRef.current?.save()}
+      />
       <MonacoSurface
         projectId={props.projectId}
         path={props.path}
