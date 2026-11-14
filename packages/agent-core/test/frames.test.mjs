@@ -312,3 +312,27 @@ test('ordinary tool history trimming preserves task context and latest user cons
   )
   assert.ok(bounded.some((f) => f.content === user.content))
 })
+
+test('folded tool rounds preserve real commentary without synthetic assistant prose', () => {
+  const oldRound = (id, content) => [
+    {
+      role: 'assistant',
+      content,
+      toolCalls: [{ id, name: 'read', arguments: '{}' }],
+    },
+    { role: 'tool', toolCallId: id, content: 'x'.repeat(8000), isError: false },
+  ]
+  const frames = messagesToFrames([
+    userMessage('原任务'),
+    ...oldRound('silent', ''),
+    ...oldRound('commentary', '我会核对结果。'),
+    userMessage('继续'),
+  ])
+  const projected = framesToMessages(boundFramesForModel(frames, 100, 1))
+  assert.deepEqual(projected, [
+    userMessage('原任务'),
+    { role: 'assistant', content: '我会核对结果。', toolCalls: [] },
+    userMessage('继续'),
+  ])
+  assert.deepEqual(validateModelMessages(projected), [])
+})

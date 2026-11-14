@@ -41,7 +41,7 @@ export async function compactFrames(options: {
 }
 
 /**
- * 轮内 Frame 兜底裁剪：按 Frame 从最旧开始折叠（工具轮整体折叠为说明文本），
+ * 轮内 Frame 兜底裁剪：按 Frame 从最旧开始折叠（工具轮仅保留助手正文），
  * 全部折叠完仍超预算则截断到最近窗口。不产生悬空 tool result。
  */
 export function boundFramesForModel(
@@ -49,29 +49,27 @@ export function boundFramesForModel(
   budgetTokens: number,
   keepRecentFrames = 8,
 ): ContextFrame[] {
-  // 就地折叠自有副本，并增量维护 token 总数：逐帧重扫全量历史会退化为
-  // O(n²)（大会话实测 10s+），这里每折一帧只重算被替换的那一帧。
-  const current = [...frames]
-  let total = estimateFrameTokens(current)
-  if (total <= budgetTokens) return current
-  for (;;) {
-    const delta = foldOldestToolRoundFrameInPlace(current, keepRecentFrames)
-    if (delta === null) break
-    total += delta
-    if (total <= budgetTokens) return current
-  }
+  const total = estimateFrameTokens(frames)
+  if (total <= budgetTokens) return [...frames]
+  const current = foldOldToolRounds(
+    frames,
+    total,
+    budgetTokens,
+    keepRecentFrames,
+  )
+  if (current.total <= budgetTokens) return current.frames
   // 截断兜底：保留 system + 最近 Frame 窗口。
-  const head = current[0]?.kind === 'system' ? 1 : 0
-  const system = head === 1 ? current[0] : null
-  const body = current.slice(head)
+  const head = current.frames[0]?.kind === 'system' ? 1 : 0
+  const system = head === 1 ? current.frames[0] : null
+  const body = current.frames.slice(head)
   const keep = Math.min(keepRecentFrames, body.length)
-  const continuation = continuationFrames(current)
+  const continuation = continuationFrames(current.frames)
   const recent = body.slice(body.length - keep)
-  const taskFrames = current.filter(
+  const taskFrames = current.frames.filter(
     (frame) =>
       frame.kind === 'runtime_control' && frame.control === 'task_context',
   )
-  const latestUser = [...current]
+  const latestUser = [...current.frames]
     .reverse()
     .find((frame) => frame.kind === 'user')
   const bounded: ContextFrame[] = [
@@ -111,26 +109,33 @@ export function boundFramesForModel(
   return bounded
 }
 
-/** 折叠最老的工具轮 Frame 为说明性 assistant 文本；无可折叠返回 null。 */
-function foldOldestToolRoundFrameInPlace(
+/** 单次遍历折叠旧工具轮，直到满足预算或进入受保护的最近窗口。 */
+function foldOldToolRounds(
   frames: ContextFrame[],
+  total: number,
+  budgetTokens: number,
   keepRecentFrames: number,
-): number | null {
-  const head = frames[0]?.kind === 'system' ? 1 : 0
-  const protectedStart = Math.max(head, frames.length - keepRecentFrames)
-  for (let i = head; i < protectedStart; i += 1) {
-    const frame = frames[i]
-    if (frame.kind !== 'tool_round') continue
-    const prefix =
-      frame.assistant.content === '' ? '' : `${frame.assistant.content}\n`
-    const folded: ContextFrame = {
-      kind: 'assistant_text',
-      content: `${prefix}[此前的 ${frame.assistant.toolCalls.length} 个工具调用及其结果已因上下文过长省略]`,
+): { frames: ContextFrame[]; total: number } {
+  const protectedStart = frames.length - keepRecentFrames
+  const folded: ContextFrame[] = []
+  for (const [index, frame] of frames.entries()) {
+    if (
+      total <= budgetTokens ||
+      index >= protectedStart ||
+      frame.kind !== 'tool_round'
+    ) {
+      folded.push(frame)
+      continue
     }
-    const before = estimateFrameTokens([frame])
-    frames[i] = folded
-    // 返回本次折叠的 token 增量（负数=净减少），供调用方增量维护总数。
-    return estimateFrameTokens([folded]) - before
+    total -= estimateFrameTokens([frame])
+    // 纯工具轮没有可回放的助手正文。
+    if (frame.assistant.content.trim() === '') continue
+    const commentary: ContextFrame = {
+      kind: 'assistant_text',
+      content: frame.assistant.content,
+    }
+    folded.push(commentary)
+    total += estimateFrameTokens([commentary])
   }
-  return null
+  return { frames: folded, total }
 }

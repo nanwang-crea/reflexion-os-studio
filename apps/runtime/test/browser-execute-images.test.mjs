@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { browserAutomationFixture } from './fixtures/browser-automation.mjs'
+import { BrowserAgentService } from '../dist/browser/agent/service.js'
+import { browserExecuteTool } from '../dist/agent/tools/browser-execute.js'
 import { Store } from '../dist/store/index.js'
 import { uploadImageAsset } from '../dist/assets/images/upload.js'
 import { toolImageParts } from '../dist/agent/context/tool-images.js'
@@ -130,4 +133,69 @@ test('browser screenshot references preserve tool groups and hydrate only at mod
     resolveModelImages(store, session.id, messages, aborted.signal),
     { name: 'AbortError' },
   )
+})
+
+test('a real Playwright screenshot passes Runtime validation and is saved as a JPEG asset', async (t) => {
+  const fixture = await browserAutomationFixture(t)
+  const dir = mkdtempSync(join(tmpdir(), 'browser-capture-'))
+  const store = new Store(dir)
+  const browser = new BrowserAgentService(store, () => ({
+    connect: async () => {},
+    disposeAndWait: async () => {},
+    callTool: async (name, args) =>
+      JSON.stringify(
+        name === 'navigate'
+          ? await fixture.backend.navigate(args.url)
+          : await fixture.backend.execute(args),
+      ),
+  }))
+  t.after(async () => {
+    await browser.closeAll()
+    store.close()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  store.browserSettings.upsert({
+    ...store.browserSettings.get(),
+    agentBrowserEnabled: true,
+  })
+  const session = store.sessions.create(null)
+  const run = store.runs.create({
+    sessionId: session.id,
+    providerId: null,
+    model: null,
+  })
+  const signal = new AbortController().signal
+  const page = await browser.call(
+    session.id,
+    run.id,
+    'navigate',
+    { url: fixture.origin },
+    signal,
+  )
+  const result = await browserExecuteTool({
+    browser,
+    store,
+    sessionId: session.id,
+    runId: run.id,
+  }).execute({
+    args: {
+      mode: 'actions',
+      page: page.page,
+      steps: [{ action: 'screenshot' }],
+    },
+    signal,
+  })
+  assert.equal(result.isError, false, result.content)
+  const [screenshot] = result.data.screenshots
+  assert.equal(screenshot.mimeType, 'image/jpeg')
+  assert.equal(result.resourceLinks[0].assetId, screenshot.assetId)
+  const asset = store.assetStore.get(screenshot.assetId)
+  assert.equal(asset.runId, run.id)
+  const bytes = readFileSync(
+    join(dir, 'assets', 'sessions', session.id, asset.assetId),
+  )
+  assert.equal(bytes.length, asset.size)
+  assert.deepEqual([...bytes.subarray(0, 3)], [255, 216, 255])
+  assert.equal(Object.hasOwn(screenshot, 'image'), false)
+  assert.ok(!result.content.includes(bytes.toString('base64')))
 })
