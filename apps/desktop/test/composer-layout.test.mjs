@@ -34,9 +34,6 @@ async function assertComposerAccessible(page) {
       textarea: rect('.composer textarea'),
       send: rect('.composer-send, .composer-stop'),
       controls: rect('.composer-controls'),
-      terminal: document.querySelector('.terminal-panel')
-        ? rect('.terminal-panel')
-        : { top: innerHeight },
       column: rect('.main-chat-column'),
       scenario: `${location.search} / ${innerWidth}×${innerHeight}`,
       hitTarget: document.elementFromPoint(
@@ -54,7 +51,7 @@ async function assertComposerAccessible(page) {
       path: join(process.env.UI_REVIEW_OUTPUT, 'composer-obstructed.png'),
     })
   assert.ok(boxes.composer.top >= boxes.column.top, JSON.stringify(boxes))
-  assert.ok(boxes.composer.bottom <= boxes.terminal.top, JSON.stringify(boxes))
+  assert.ok(boxes.composer.bottom <= boxes.column.bottom, JSON.stringify(boxes))
   assert.ok(boxes.composer.right <= boxes.column.right, JSON.stringify(boxes))
   assert.ok(boxes.textarea.bottom > boxes.textarea.top, JSON.stringify(boxes))
   assert.equal(boxes.hit, true, JSON.stringify(boxes))
@@ -122,25 +119,29 @@ test('composer stays accessible while browser, terminal and window are resized',
               },
               ({ path }) => {
                 const name = path.split(/[\\/]/).at(-1).replace('.tsx', '')
+                if (name === 'BrowserSurfacePanel')
+                  return {
+                    contents:
+                      'export function BrowserSurfacePanel({onTerminal}) { return <button type="button" onClick={onTerminal}>打开侧栏终端</button> }',
+                    loader: 'tsx',
+                  }
                 return {
                   contents: `export function ${name}(){return <div>面板内容</div>}`,
                   loader: 'tsx',
                 }
               },
             )
-            // Keep real terminal rendering and drag handling; isolate OS shell creation.
+            // Keep real terminal rendering while isolating OS shell creation.
             build.onLoad(
               { filter: /features[\\/]terminal[\\/]manager\.ts$/ },
               () => ({
                 contents: `
-              let snapshot = {heightPx: 280, tabs: [], activeId: null};
+              const snapshot = {tabs: [], activeId: null};
               const listeners = new Set();
-              export const PANEL_MIN_HEIGHT = 120, PANEL_MAX_VH = 0.6;
               export const terminalManager = {
                 subscribe: (fn) => {listeners.add(fn); return () => listeners.delete(fn)},
                 getSnapshot: () => snapshot,
                 attachSlot() {}, detachSlot() {},
-                setPanelHeight(heightPx) {snapshot = {...snapshot, heightPx}; for (const fn of listeners) fn()},
               };
             `,
                 loader: 'ts',
@@ -224,6 +225,22 @@ test('composer stays accessible while browser, terminal and window are resized',
       await page
         .getByRole('menuitemcheckbox', { name: '网页浏览', exact: true })
         .click()
+      if (mode === '?chat') {
+        await page.getByRole('button', { name: '打开侧栏终端' }).click()
+        await page.locator('.right-surface .terminal-panel').waitFor()
+        assert.equal(
+          await page.locator('.main-chat-column .terminal-panel').count(),
+          0,
+        )
+        await page.getByRole('tab', { name: '新标签页', exact: true }).click()
+        await page.getByRole('tab', { name: '终端', exact: true }).waitFor()
+        await page.getByRole('tab', { name: '终端', exact: true }).click()
+        await page.locator('.right-surface .terminal-panel').waitFor()
+        await page
+          .getByRole('button', { name: '关闭标签 终端', exact: true })
+          .click()
+        assert.equal(await page.locator('.terminal-panel').count(), 0)
+      }
       await assertComposerAccessible(page)
       const draft = Array.from(
         { length: 12 },
@@ -262,29 +279,6 @@ test('composer stays accessible while browser, terminal and window are resized',
         })
         await handle.focus()
         for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowLeft')
-        await assertComposerAccessible(page)
-        // The separator has a tooltip rather than an accessible label.
-        const bounds = await page
-          .locator('.terminal-resize-handle')
-          .boundingBox()
-        await page.mouse.move(bounds.x + 20, bounds.y + 2)
-        await page.mouse.down()
-        await page.mouse.move(bounds.x + 20, 80, { steps: 8 })
-        await page.mouse.up()
-        await assertComposerAccessible(page)
-        const capped = await page.locator('.terminal-panel').boundingBox()
-        const start = await page
-          .locator('.terminal-resize-handle')
-          .boundingBox()
-        await page.mouse.move(start.x + 20, start.y + 2)
-        await page.mouse.down()
-        await page.mouse.move(start.x + 20, start.y + 62, { steps: 4 })
-        await page.mouse.up()
-        const shrunk = await page.locator('.terminal-panel').boundingBox()
-        assert.ok(
-          Math.abs(capped.height - shrunk.height - 60) <= 1,
-          'terminal drag starts from its displayed height after automatic clamping',
-        )
         await assertComposerAccessible(page)
         if (mode !== '?no-provider')
           assert.equal(

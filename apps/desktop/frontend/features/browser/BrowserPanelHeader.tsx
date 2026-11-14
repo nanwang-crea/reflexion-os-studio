@@ -3,22 +3,22 @@ import { BrowserTabs } from './BrowserTabs'
 import { BrowserIcon } from './BrowserIcon'
 
 export function BrowserPanelHeader({
-  state,
-  control,
   expanded,
   onToggleExpanded,
   onCollapse,
+  ...tabs
 }: ComponentProps<typeof BrowserTabs> & {
   expanded: boolean
   onToggleExpanded: () => void
   onCollapse: () => void
 }): React.JSX.Element {
   return (
-    <header
+    <nav
+      aria-label="右侧面板"
       className="browser-tabstrip right-surface-browser-header"
       data-tauri-drag-region
     >
-      <BrowserTabs state={state} control={control} />
+      <BrowserTabs {...tabs} />
       <div className="browser-tabstrip-spacer" />
       <button
         type="button"
@@ -38,6 +38,6 @@ export function BrowserPanelHeader({
       >
         <BrowserIcon name="panel" />
       </button>
-    </header>
+    </nav>
   )
 }

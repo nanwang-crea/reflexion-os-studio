@@ -19,7 +19,7 @@
 .app-shell[data-window-overlay='main'] .topbar,
 .app-shell[data-window-overlay='main']
   .surface-expanded
-  :is(.right-surface-tabs, .right-surface-browser-header) {
+  .right-surface-browser-header {
   padding-left: var(--window-controls-width);
 }
 

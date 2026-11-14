@@ -5,21 +5,67 @@ import type {
 } from '@reflexion-os-studio/runtime-client'
 import { BrowserIcon } from './BrowserIcon'
 
+export interface SurfaceTab {
+  id: string
+  title: string
+  icon: 'terminal' | 'folder' | 'chat'
+  select: () => void
+  close: () => void
+}
+
 export function BrowserTabs({
   state,
   control,
+  browserActive = true,
+  toolTabs = [],
+  activeTool,
+  onSelectBrowser,
 }: {
   state: BrowserSnapshot | null
   control: (action: BrowserAction) => Promise<void>
+  browserActive?: boolean
+  toolTabs?: SurfaceTab[]
+  activeTool?: string | null
+  onSelectBrowser?: () => void
 }) {
-  const buttons = useRef(new Map<number, HTMLButtonElement>())
-  const tabs = state?.tabs ?? []
+  const buttons = useRef(new Map<string, HTMLButtonElement>())
+  const browserTabs = state?.tabs ?? []
+  const tabs: (Omit<SurfaceTab, 'icon' | 'close'> & {
+    icon: SurfaceTab['icon'] | 'globe'
+    active: boolean
+    close?: () => void
+  })[] = [
+    ...toolTabs.map((tab) => ({
+      ...tab,
+      active: !browserActive && activeTool === tab.id,
+    })),
+    ...browserTabs.map((tab) => ({
+      id: `browser-${tab.id}`,
+      title: tab.title === 'about:blank' ? '新标签页' : tab.title,
+      icon: 'globe' as const,
+      active: browserActive && tab.id === state?.activeTabId,
+      select: () => {
+        onSelectBrowser?.()
+        void control({ kind: 'selecttab', tabId: tab.id })
+      },
+      close: () => void control({ kind: 'closetab', tabId: tab.id }),
+    })),
+  ]
+  if (!browserTabs.length && onSelectBrowser)
+    tabs.push({
+      id: 'browser-start',
+      title: '新标签页',
+      icon: 'globe',
+      active: browserActive,
+      select: onSelectBrowser,
+    })
+  const focusedId = tabs.find((tab) => tab.active)?.id ?? tabs[0]?.id
   return (
     <>
-      <div className="browser-tabs" role="tablist" aria-label="浏览器标签">
-        {state?.tabs.map((tab) => (
+      <div className="browser-tabs" role="tablist" aria-label="右侧标签页">
+        {tabs.map((tab, index) => (
           <div
-            className={`browser-current-tab${tab.id === state.activeTabId ? ' active' : ''}`}
+            className={`browser-current-tab${tab.active ? ' active' : ''}`}
             key={tab.id}
           >
             <button
@@ -28,7 +74,7 @@ export function BrowserTabs({
                 if (button) buttons.current.set(tab.id, button)
                 else buttons.current.delete(tab.id)
               }}
-              tabIndex={tab.id === state.activeTabId ? 0 : -1}
+              tabIndex={tab.id === focusedId ? 0 : -1}
               onKeyDown={(event) => {
                 if (
                   !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
@@ -37,43 +83,43 @@ export function BrowserTabs({
                 )
                   return
                 event.preventDefault()
-                const current = tabs.findIndex((item) => item.id === tab.id)
-                const nextIndex =
-                  event.key === 'Home'
-                    ? 0
-                    : event.key === 'End'
-                      ? tabs.length - 1
-                      : (current +
-                          (event.key === 'ArrowRight' ? 1 : -1) +
-                          tabs.length) %
-                        tabs.length
-                const next = tabs[nextIndex]
-                if (next) {
-                  void control({ kind: 'selecttab', tabId: next.id })
-                  buttons.current.get(next.id)?.focus()
-                }
+                const next =
+                  tabs[
+                    event.key === 'Home'
+                      ? 0
+                      : event.key === 'End'
+                        ? tabs.length - 1
+                        : (index +
+                            (event.key === 'ArrowRight' ? 1 : -1) +
+                            tabs.length) %
+                          tabs.length
+                  ]
+                next?.select()
+                if (next) buttons.current.get(next.id)?.focus()
               }}
               role="tab"
-              aria-selected={tab.id === state.activeTabId}
+              aria-selected={tab.active}
               className="browser-tab-select"
-              title={tab.url ?? '新标签页'}
+              title={tab.title}
               onClick={(event) => {
                 event.currentTarget.focus()
-                void control({ kind: 'selecttab', tabId: tab.id })
+                tab.select()
               }}
             >
-              <BrowserIcon name="globe" />
+              <BrowserIcon name={tab.icon} />
               <span>{tab.title}</span>
             </button>
-            <button
-              type="button"
-              className="browser-icon-button"
-              title={`关闭 ${tab.title}`}
-              aria-label={`关闭标签 ${tab.title}`}
-              onClick={() => void control({ kind: 'closetab', tabId: tab.id })}
-            >
-              <BrowserIcon name="close" />
-            </button>
+            {tab.close && (
+              <button
+                type="button"
+                className="browser-icon-button"
+                title={`关闭 ${tab.title}`}
+                aria-label={`关闭标签 ${tab.title}`}
+                onClick={tab.close}
+              >
+                <BrowserIcon name="close" />
+              </button>
+            )}
           </div>
         ))}
       </div>
@@ -82,8 +128,13 @@ export function BrowserTabs({
         className="browser-icon-button"
         title="新标签页"
         aria-label="新标签页"
-        disabled={!state?.available || state.tabs.length >= 24}
-        onClick={() => void control({ kind: 'newtab' })}
+        disabled={
+          browserTabs.length >= 24 || (!state?.available && !onSelectBrowser)
+        }
+        onClick={() => {
+          onSelectBrowser?.()
+          if (state?.available) void control({ kind: 'newtab' })
+        }}
       >
         +
       </button>

@@ -1,31 +1,10 @@
-/* 底部集成终端面板（W3）：多标签 + 可拖高容器。
-   与右侧工作区面板同族样式（深色主题、VS Code 式标签）。 */
-
 .terminal-panel {
-  flex: none;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
-  /* 窗口缩小时同步收敛已保存的高度，为消息输入保留空间。 */
-  max-height: 50%;
   display: flex;
   flex-direction: column;
   background: var(--bg-editor);
-  border-top: 1px solid var(--border-subtle);
-}
-
-/* 顶部拖高条：4px 命中区，光标纵向缩放。 */
-.terminal-resize-handle {
-  flex: none;
-  position: relative;
-  height: 4px;
-  margin-top: -4px;
-  z-index: 3;
-  cursor: ns-resize;
-  background: transparent;
-}
-
-.terminal-resize-handle:hover,
-.terminal-resize-handle.dragging {
-  background: var(--info);
 }
 
 .terminal-tabstrip {
@@ -198,30 +177,6 @@
 .terminal-new-tab:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-
-/* 标签区与右端工具之间撑开，把收起按钮推到面板右上角。 */
-.terminal-strip-spacer {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* 收起面板（不终止 shell）。尺寸/配色与 .terminal-new-tab 同族。 */
-.terminal-collapse {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: 7px;
-}
-
-.terminal-collapse:hover {
-  background: var(--bg-hover);
-  color: var(--text);
 }
 
 .terminal-body {

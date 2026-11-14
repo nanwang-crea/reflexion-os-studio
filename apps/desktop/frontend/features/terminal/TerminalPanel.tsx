@@ -1,14 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react'
-import { PANEL_MAX_VH, PANEL_MIN_HEIGHT, terminalManager } from './manager'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { terminalManager } from './manager'
 import type { TerminalTabView } from './manager'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
-import { ChevronIcon, PlusIcon, RefreshIcon } from '../../ui/icons'
+import { PlusIcon, RefreshIcon } from '../../ui/icons'
 
 interface TerminalPanelProps {
   activeProjectId: string | null
@@ -17,7 +11,7 @@ interface TerminalPanelProps {
 }
 
 /**
- * 底部终端面板：只做薄渲染。实例、事件、输入/ack/resize 全在
+ * 右侧终端面板：只做薄渲染。实例、事件、输入/ack/resize 全在
  * terminalManager（模块级单例，跨页面/跨开合保活）；本组件经
  * useSyncExternalStore 订阅快照，键击不触发 React（AGENTS §11）。
  */
@@ -57,53 +51,8 @@ export function TerminalPanel(props: TerminalPanelProps): React.JSX.Element {
     [activeProjectId, confirm],
   )
 
-  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const maxDragHeight = () =>
-    Math.max(PANEL_MIN_HEIGHT, Math.floor(window.innerHeight * PANEL_MAX_VH))
-
   return (
-    <div className="terminal-panel" style={{ height: snapshot.heightPx }}>
-      <div
-        className={`terminal-resize-handle${dragging ? ' dragging' : ''}`}
-        role="separator"
-        aria-orientation="horizontal"
-        title="拖动调整终端面板高度"
-        onPointerDown={(event) => {
-          event.preventDefault()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          dragRef.current = {
-            startY: event.clientY,
-            startHeight:
-              event.currentTarget.parentElement?.getBoundingClientRect()
-                .height ?? snapshot.heightPx,
-          }
-          setDragging(true)
-        }}
-        onPointerMove={(event) => {
-          const drag = dragRef.current
-          if (drag === null) return
-          terminalManager.setPanelHeight(
-            Math.min(
-              maxDragHeight(),
-              Math.max(
-                PANEL_MIN_HEIGHT,
-                drag.startHeight - (event.clientY - drag.startY),
-              ),
-            ),
-          )
-        }}
-        onPointerUp={(event) => {
-          dragRef.current = null
-          setDragging(false)
-          event.currentTarget.releasePointerCapture(event.pointerId)
-        }}
-        onPointerCancel={(event) => {
-          dragRef.current = null
-          setDragging(false)
-          event.currentTarget.releasePointerCapture(event.pointerId)
-        }}
-      />
+    <div className="terminal-panel">
       <div className="terminal-tabstrip">
         <div className="terminal-tabs">
           {snapshot.tabs.map((tab) => {
@@ -183,18 +132,6 @@ export function TerminalPanel(props: TerminalPanelProps): React.JSX.Element {
         >
           <PlusIcon size={15} />
         </button>
-        <span className="terminal-strip-spacer" />
-        {/* 收起面板：只隐藏容器，shell 与 xterm 实例在 manager 里保活。
-            与标签上的 ×（终止 shell，需确认）语义不同，故用向下箭头而非 ×。 */}
-        <button
-          type="button"
-          className="terminal-collapse"
-          title="收起终端面板"
-          aria-label="收起终端面板"
-          onClick={() => terminalManager.setPanelOpen(false)}
-        >
-          <ChevronIcon />
-        </button>
       </div>
       <div className="terminal-body">
         <div className="terminal-slot" ref={slotRef} />
@@ -202,7 +139,7 @@ export function TerminalPanel(props: TerminalPanelProps): React.JSX.Element {
           <div className="terminal-empty">
             {activeProjectId === null
               ? '打开项目后可在这里使用集成终端。'
-              : '暂无终端，点击左上角 ＋ 新建。'}
+              : '暂无终端，点击标签栏的 ＋ 新建。'}
           </div>
         )}
       </div>

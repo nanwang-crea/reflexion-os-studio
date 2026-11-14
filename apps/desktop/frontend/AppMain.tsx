@@ -24,7 +24,9 @@ import { FileViewerPanel } from './features/workspace/files/FileViewerPanel'
 import { TerminalPanel } from './features/terminal/TerminalPanel'
 import { isTerminalEntryDisabled } from './features/terminal/entry-switch'
 import { ResizeHandle } from './components/ResizeHandle'
-import { SurfacePanelHeader } from './components/surfaces/SurfacePanelHeader'
+import { BrowserPanelHeader } from './features/browser/BrowserPanelHeader'
+import { useBrowserSurface } from './features/browser/useBrowserSurface'
+import type { SurfaceTab } from './features/browser/BrowserTabs'
 import { tabIdOf } from './features/workspace/types'
 
 export interface AppMainProps {
@@ -75,31 +77,88 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const { view, activeSessionId, notice, workspace, terminal } = props
   const navigation = useBrowserNavigationFailure(activeSessionId)
   const surfaceRef = useRef<HTMLDivElement>(null)
+  const [activeTool, setActiveTool] = useState<
+    'files' | 'terminal' | 'collaboration' | null
+  >(null)
   const [collaborationOpen, setCollaborationOpen] = useState(false)
   const { open: browserOpen } = useBrowserPanelState()
+  const browser = useBrowserSurface(browserOpen && !navigation.failure)
   const [surfaceExpanded, setSurfaceExpanded] = useState(false)
   const fileNavigationNonce = workspace.panel.openTabs.find(
     (tab) => tabIdOf(tab) === workspace.panel.activeTabId,
   )?.nonce
+  const fileTabId = workspace.panel.activeTabId
   useEffect(() => {
-    setBrowserPanelOpen(false)
-    setCollaborationOpen(false)
-  }, [workspace.panel.activeTabId, fileNavigationNonce, view])
+    if (view !== 'chat') return
+    if (fileTabId && workspace.open) {
+      setActiveTool('files')
+      setBrowserPanelOpen(false)
+    }
+  }, [fileTabId, fileNavigationNonce, view, workspace.open])
   useEffect(() => {
     setSurfaceExpanded(false)
   }, [activeSessionId])
+  const tools: SurfaceTab[] = []
+  const showTerminal = !isTerminalEntryDisabled() || terminal.open
+  const selectTool = (tool: 'files' | 'terminal' | 'collaboration') => {
+    setActiveTool(tool)
+    setBrowserPanelOpen(false)
+    if (tool === 'files') workspace.setOpen(true)
+    if (tool === 'terminal' && !terminal.open) terminal.onToggle()
+    if (tool === 'collaboration') setCollaborationOpen(true)
+  }
+  const showBrowser = () => setBrowserPanelOpen(true)
+  const closeTool = (id: string) => {
+    if (id === 'files') workspace.setOpen(false)
+    if (id === 'terminal' && terminal.open) terminal.onToggle()
+    if (id === 'collaboration') setCollaborationOpen(false)
+    if (visibleTool === id) {
+      const next = tools.find((tab) => tab.id !== id)
+      if (next) next.select()
+      else showBrowser()
+    }
+  }
+  if (view === 'chat') {
+    if (terminal.open)
+      tools.push({
+        id: 'terminal',
+        title: '终端',
+        icon: 'terminal',
+        select: () => selectTool('terminal'),
+        close: () => closeTool('terminal'),
+      })
+    if (collaborationOpen)
+      tools.push({
+        id: 'collaboration',
+        title: '协作',
+        icon: 'chat',
+        select: () => selectTool('collaboration'),
+        close: () => closeTool('collaboration'),
+      })
+    if (workspace.open)
+      tools.push({
+        id: 'files',
+        title: '文件',
+        icon: 'folder',
+        select: () => selectTool('files'),
+        close: () => closeTool('files'),
+      })
+  }
+  const visibleTool = browserOpen
+    ? null
+    : (tools.find((tab) => tab.id === activeTool)?.id ?? tools[0]?.id)
   const surfaceOpen =
-    browserOpen || (view === 'chat' && (workspace.open || collaborationOpen))
+    browserOpen || (visibleTool !== undefined && visibleTool !== null)
   useEffect(() => {
     if (!surfaceOpen) setSurfaceExpanded(false)
   }, [surfaceOpen])
-  const toggleSurfaceExpanded = () =>
-    setSurfaceExpanded((expanded) => !expanded)
   const closeSurface = () => {
     setSurfaceExpanded(false)
     setBrowserPanelOpen(false)
+    setActiveTool(null)
     workspace.setOpen(false)
     setCollaborationOpen(false)
+    if (terminal.open) terminal.onToggle()
   }
   const contextTitle =
     view === 'settings'
@@ -128,35 +187,19 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         <TopBar
           {...props.topBar}
           sessionId={activeSessionId}
-          collaborationOpen={collaborationOpen}
+          collaborationOpen={visibleTool === 'collaboration'}
           onToggleCollaboration={
-            view === 'chat'
-              ? () => {
-                  setCollaborationOpen((open) => !open)
-                  workspace.setOpen(false)
-                  setBrowserPanelOpen(false)
-                }
-              : undefined
+            view === 'chat' ? () => selectTool('collaboration') : undefined
           }
           contextTitle={contextTitle}
           browserOpen={browserOpen}
-          onToggleBrowser={() => {
-            setCollaborationOpen(false)
-            workspace.setOpen(false)
-            setBrowserPanelOpen(!browserOpen)
-          }}
+          onToggleBrowser={browserOpen ? closeSurface : showBrowser}
           showWorkspaceToggle={view === 'chat'}
-          workspaceOpen={workspace.open && !browserOpen && !collaborationOpen}
-          onToggleWorkspace={() => {
-            setCollaborationOpen(false)
-            if (browserOpen) {
-              setBrowserPanelOpen(false)
-              workspace.setOpen(true)
-            } else workspace.setOpen((open) => !open)
-          }}
-          showTerminalToggle={view === 'chat' && !isTerminalEntryDisabled()}
-          terminalOpen={terminal.open}
-          onToggleTerminal={terminal.onToggle}
+          workspaceOpen={visibleTool === 'files'}
+          onToggleWorkspace={() => selectTool('files')}
+          showTerminalToggle={view === 'chat' && showTerminal}
+          terminalOpen={visibleTool === 'terminal'}
+          onToggleTerminal={() => selectTool('terminal')}
         />
         {notice && (
           <div className="notice" role="alert" aria-live="assertive">
@@ -191,15 +234,6 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
             ) : (
               <LandingView {...props.landing} />
             )}
-            {/* 底部终端面板：右侧文件查看器的下方对应物。实例保活在
-              terminalManager（模块级单例），页面切换/收起只是容器回
-              离屏宿主，不是销毁。 */}
-            {view === 'chat' && terminal.open && (
-              <TerminalPanel
-                activeProjectId={terminal.activeProjectId}
-                confirm={terminal.confirm}
-              />
-            )}
           </div>
         </div>
       </div>
@@ -226,52 +260,53 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           }}
         />
         <div className="right-surface-content">
-          {!browserOpen && (
-            <SurfacePanelHeader
-              title={collaborationOpen ? '协作' : '文件'}
-              expanded={surfaceExpanded}
-              onBack={() => {
-                setCollaborationOpen(false)
-                setBrowserPanelOpen(true)
-              }}
-              onToggleExpanded={toggleSurfaceExpanded}
-              onCollapse={closeSurface}
-            />
-          )}
+          <BrowserPanelHeader
+            state={browser.state}
+            control={browser.control}
+            browserActive={browserOpen}
+            toolTabs={tools}
+            activeTool={visibleTool}
+            onSelectBrowser={showBrowser}
+            expanded={surfaceExpanded}
+            onToggleExpanded={() => setSurfaceExpanded((expanded) => !expanded)}
+            onCollapse={closeSurface}
+          />
           <div
             className="workspace-surface"
-            style={{
-              display:
-                view === 'chat' && !browserOpen && !collaborationOpen
-                  ? 'contents'
-                  : 'none',
-            }}
+            style={{ display: visibleTool === 'files' ? 'contents' : 'none' }}
           >
             <FileViewerPanel {...workspace.panel} />
           </div>
+          {visibleTool === 'terminal' && (
+            <TerminalPanel
+              activeProjectId={terminal.activeProjectId}
+              confirm={terminal.confirm}
+            />
+          )}
           {view === 'chat' && collaborationOpen && (
-            <Suspense fallback={<p>正在加载协作…</p>}>
-              <CollaborationPanel
-                key={activeSessionId ?? 'new'}
-                chat={{
-                  ...props.chat,
-                  onResourceClick: (link) => {
-                    props.chat.onResourceClick?.(link)
-                    setCollaborationOpen(false)
-                    workspace.setOpen(true)
-                  },
-                  onOpenDiff: (path, options) => {
-                    props.chat.onOpenDiff?.(path, options)
-                    setCollaborationOpen(false)
-                    workspace.setOpen(true)
-                  },
-                }}
-                onCollapse={() => {
-                  setCollaborationOpen(false)
-                  workspace.setOpen(false)
-                }}
-              />
-            </Suspense>
+            <div
+              style={{
+                display: visibleTool === 'collaboration' ? 'contents' : 'none',
+              }}
+            >
+              <Suspense fallback={<p>正在加载协作…</p>}>
+                <CollaborationPanel
+                  key={activeSessionId ?? 'new'}
+                  chat={{
+                    ...props.chat,
+                    onResourceClick: (link) => {
+                      props.chat.onResourceClick?.(link)
+                      selectTool('files')
+                    },
+                    onOpenDiff: (path, options) => {
+                      props.chat.onOpenDiff?.(path, options)
+                      selectTool('files')
+                    },
+                  }}
+                  onCollapse={() => closeTool('collaboration')}
+                />
+              </Suspense>
+            </div>
           )}
           <div
             className="browser-panel-host"
@@ -281,36 +316,18 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
               navigationFailure={navigation.failure}
               onDismissNavigationFailure={navigation.dismiss}
               visible={browserOpen}
+              browser={browser}
               onWorkspace={
-                view === 'chat'
-                  ? () => {
-                      setCollaborationOpen(false)
-                      setBrowserPanelOpen(false)
-                      workspace.setOpen(true)
-                    }
-                  : undefined
+                view === 'chat' ? () => selectTool('files') : undefined
               }
-              terminalOpen={terminal.open && !surfaceExpanded}
               onTerminal={
-                isTerminalEntryDisabled() && !terminal.open
-                  ? undefined
-                  : () => {
-                      setSurfaceExpanded(false)
-                      if (!terminal.open || !surfaceExpanded)
-                        terminal.onToggle()
-                    }
+                view === 'chat' && showTerminal
+                  ? () => selectTool('terminal')
+                  : undefined
               }
               onCollaboration={
-                view === 'chat'
-                  ? () => {
-                      setBrowserPanelOpen(false)
-                      setCollaborationOpen(true)
-                    }
-                  : undefined
+                view === 'chat' ? () => selectTool('collaboration') : undefined
               }
-              expanded={surfaceExpanded}
-              onToggleExpanded={toggleSurfaceExpanded}
-              onCollapse={closeSurface}
             />
           </div>
         </div>

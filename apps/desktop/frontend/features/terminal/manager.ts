@@ -36,14 +36,9 @@ export interface TerminalSnapshot {
   tabs: TerminalTabView[]
   activeId: string | null
   panelOpen: boolean
-  heightPx: number
 }
 
-const PREF_OPEN = 'terminal.panel.open'
-const PREF_HEIGHT = 'terminal.panel.height'
-export const PANEL_MIN_HEIGHT = 120
-export const PANEL_MAX_VH = 0.6
-const DEFAULT_HEIGHT = 300
+const PREF_OPEN = 'terminal.sidebar.open'
 
 class TerminalManager {
   private readonly runtime: TerminalRuntime
@@ -57,11 +52,7 @@ class TerminalManager {
   // 入口被禁用（发布开关/逃生舱）时面板不得以"开"态启动：顶栏按钮已
   // 隐藏，开着的无标签空面板将无法收起。
   private panelOpen: boolean =
-    !isTerminalEntryDisabled() && localStorage.getItem(PREF_OPEN) !== '0'
-  private heightPx: number = clampHeight(
-    Number(localStorage.getItem(PREF_HEIGHT)) || DEFAULT_HEIGHT,
-  )
-
+    !isTerminalEntryDisabled() && localStorage.getItem(PREF_OPEN) === '1'
   constructor() {
     this.runtime = new TerminalRuntime({
       notify: () => this.notify(),
@@ -99,7 +90,6 @@ class TerminalManager {
       tabs: tabs.map((tab, index) => ({ ...tab, label: labels[index] })),
       activeId: this.activeByProject.get(key) ?? null,
       panelOpen: this.panelOpen,
-      heightPx: this.heightPx,
     }
     this.snapshotCache.set(key, snapshot)
     return snapshot
@@ -318,14 +308,6 @@ class TerminalManager {
     this.setPanelOpen(!this.panelOpen)
   }
 
-  setPanelHeight(px: number): void {
-    const next = clampHeight(px)
-    if (this.heightPx === next) return
-    this.heightPx = next
-    localStorage.setItem(PREF_HEIGHT, String(next))
-    this.notify()
-  }
-
   // ---------------- 内部 ----------------
 
   private removeTab(projectId: string, terminalId: string): void {
@@ -396,14 +378,6 @@ class TerminalManager {
     this.snapshotCache.clear()
     for (const listener of this.listeners) listener()
   }
-}
-
-function clampHeight(px: number): number {
-  const max = Math.max(
-    PANEL_MIN_HEIGHT,
-    Math.floor(window.innerHeight * PANEL_MAX_VH),
-  )
-  return Math.max(PANEL_MIN_HEIGHT, Math.min(max, Math.round(px)))
 }
 
 /**

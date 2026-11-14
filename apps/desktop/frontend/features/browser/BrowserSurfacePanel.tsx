@@ -7,7 +7,6 @@ import './browser.css'
 import './browser-control.css'
 import { useBrowserViewport } from './useBrowserViewport'
 import { BrowserIcon } from './BrowserIcon'
-import { BrowserPanelHeader } from './BrowserPanelHeader'
 import { BrowserImportDialog } from './BrowserImportDialog'
 import { BrowserSettingsDialog } from './BrowserSettingsDialog'
 import { browserHomeUrl } from '@reflexion-os-studio/contracts'
@@ -23,28 +22,21 @@ export function BrowserSurfacePanel({
   onDismissNavigationFailure,
   onWorkspace,
   onTerminal,
-  terminalOpen,
   onCollaboration,
-  expanded,
-  onToggleExpanded,
-  onCollapse,
+  browser,
 }: {
   visible: boolean
   navigationFailure?: BrowserNavigationCompletion | null
   onDismissNavigationFailure?: () => void
   onWorkspace?: () => void
   onTerminal?: () => void
-  terminalOpen?: boolean
   onCollaboration?: () => void
-  expanded: boolean
-  onToggleExpanded: () => void
-  onCollapse: () => void
+  browser: ReturnType<typeof useBrowserSurface>
 }): React.JSX.Element {
   const settings = useBrowserSettings()
   const [addressFocused, setAddressFocused] = useState(false)
   const addressFocus = useRef(false)
-  const { state, error, control, navigate, external, externalNotice } =
-    useBrowserSurface(visible && !navigationFailure)
+  const { state, error, control, navigate, external, externalNotice } = browser
   const activeTab = state?.tabs.find((tab) => tab.id === state.activeTabId)
   const agentTab =
     activeTab?.control === 'agent' || activeTab?.control === 'paused'
@@ -97,13 +89,6 @@ export function BrowserSurfacePanel({
   if (navigationFailure)
     return (
       <section className="browser-surface-panel" aria-label="浏览器面板">
-        <BrowserPanelHeader
-          state={state}
-          control={control}
-          expanded={expanded}
-          onToggleExpanded={onToggleExpanded}
-          onCollapse={onCollapse}
-        />
         <BrowserNavigationFailure
           failure={navigationFailure}
           onDismiss={() => onDismissNavigationFailure?.()}
@@ -112,13 +97,6 @@ export function BrowserSurfacePanel({
     )
   return (
     <section className="browser-surface-panel" aria-label="浏览器面板">
-      <BrowserPanelHeader
-        state={state}
-        control={control}
-        expanded={expanded}
-        onToggleExpanded={onToggleExpanded}
-        onCollapse={onCollapse}
-      />
       {agentTab && (
         <div className="browser-agent-control" role="status">
           <span>
@@ -240,6 +218,7 @@ export function BrowserSurfacePanel({
             else void control({ kind: 'newtab' })
           }}
           onExternal={target ? () => void external(target) : undefined}
+          onTerminal={onTerminal}
           onWorkspace={onWorkspace}
           onCollaboration={onCollaboration}
           onClear={() =>
@@ -317,11 +296,7 @@ export function BrowserSurfacePanel({
             <h2>工具</h2>
             <div className="browser-start-tools">
               {onTerminal && (
-                <button
-                  type="button"
-                  aria-expanded={terminalOpen}
-                  onClick={onTerminal}
-                >
+                <button type="button" onClick={onTerminal}>
                   <BrowserIcon name="terminal" />
                   <span>终端</span>
                 </button>

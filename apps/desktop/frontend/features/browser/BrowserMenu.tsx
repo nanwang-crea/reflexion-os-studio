@@ -12,6 +12,7 @@ export function BrowserMenu({
   onNewTab,
   onHome,
   onExternal,
+  onTerminal,
   onWorkspace,
   onCollaboration,
   onClear,
@@ -28,6 +29,7 @@ export function BrowserMenu({
   onNewTab: () => void
   onHome: () => void
   onExternal?: () => void
+  onTerminal?: () => void
   onWorkspace?: () => void
   onCollaboration?: () => void
   onClear: () => void
@@ -55,6 +57,14 @@ export function BrowserMenu({
           sideOffset={6}
           collisionPadding={8}
         >
+          {onTerminal && (
+            <DropdownMenu.Item
+              className="browser-menu-item"
+              onSelect={onTerminal}
+            >
+              终端
+            </DropdownMenu.Item>
+          )}
           {onWorkspace && (
             <DropdownMenu.Item
               className="browser-menu-item"
@@ -71,7 +81,7 @@ export function BrowserMenu({
               协作
             </DropdownMenu.Item>
           )}
-          {(onWorkspace || onCollaboration) && (
+          {(onTerminal || onWorkspace || onCollaboration) && (
             <DropdownMenu.Separator className="browser-menu-separator" />
           )}
           <DropdownMenu.Item
