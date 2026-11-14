@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from '../dist/store/index.js'
-import { CHECKPOINT_SCHEMA_VERSION } from '../dist/agent/context/context-checkpoint.js'
+import {
+  CHECKPOINT_SCHEMA_VERSION,
+  computeSourceHash,
+} from '../dist/agent/context/context-checkpoint.js'
+import {
+  SUMMARY,
+  provider,
+  summaryResponse,
+} from './context/checkpoint-fixtures.mjs'
 import { ContextBuilder } from '../dist/agent/context/context.js'
 import { estimateMessageTokens } from '@reflexion-os-studio/agent-core'
 
@@ -248,3 +256,87 @@ test('buildIsolated bounds child history when a provider budget is supplied', ()
   assert.ok(estimateMessageTokens(messages) <= 1200)
   store.close()
 })
+
+for (const change of ['none', 'edit-base', 'newer-checkpoint']) {
+  test(`budget pressure refreshes a single stable frame and honors ${change}`, async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'reflexion-checkpoint-pressure-'))
+    const store = new Store(root)
+    t.after(() => {
+      store.close()
+      rmSync(root, { recursive: true, force: true })
+    })
+    const session = store.sessions.create(null)
+    const append = (content) =>
+      store.messages.create({
+        sessionId: session.id,
+        runId: null,
+        role: 'user',
+        content,
+        status: 'completed',
+      })
+    const base = append('原任务')
+    const correction = append(
+      '用户纠正：保留当前导出格式。' + '附录'.repeat(1200),
+    )
+    for (let index = 0; index < 8; index++) append(`后续消息 ${index}`)
+    const save = (throughMessageId, goal) =>
+      store.contextCheckpoints.upsert({
+        sessionId: session.id,
+        throughMessageId,
+        sourceHash: computeSourceHash([{ kind: 'user', content: goal }]),
+        summary: { ...SUMMARY, goal },
+        tokenEstimate: 10,
+        model: 'm',
+        schemaVersion: CHECKPOINT_SCHEMA_VERSION,
+      })
+    save(base.id, '原任务')
+
+    const response = Promise.withResolvers()
+    const started = Promise.withResolvers()
+    const finished = Promise.withResolvers()
+    const fetch = t.mock.method(globalThis, 'fetch', (_url, init) => {
+      started.resolve(JSON.stringify(JSON.parse(init.body).messages))
+      return response.promise
+    })
+    const messages = await new ContextBuilder(store).build(
+      session.id,
+      'system',
+      { ...provider, contextBudget: 400 },
+      new AbortController().signal,
+      [],
+      (stage) => {
+        if (stage === 'done') finished.resolve()
+      },
+    )
+    assert.equal(fetch.mock.callCount(), 1)
+    assert.doesNotMatch(
+      messages.map((message) => message.content).join('\n'),
+      /保留当前导出格式/,
+    )
+    assert.match(await started.promise, /保留当前导出格式/)
+    if (change === 'edit-base') {
+      store.messages.finalize(base.id, '用户修改了原任务', 'completed', '')
+      assert.equal(store.contextCheckpoints.get(session.id), null)
+    }
+    if (change === 'newer-checkpoint') save(correction.id, '较新的摘要')
+    response.resolve(
+      summaryResponse(
+        JSON.stringify({
+          ...SUMMARY,
+          goal: '保留当前导出格式',
+        }),
+      ),
+    )
+    await finished.promise
+
+    const saved = store.contextCheckpoints.get(session.id)
+    if (change === 'edit-base') assert.equal(saved, null)
+    else {
+      assert.equal(saved.throughMessageId, correction.id)
+      assert.equal(
+        saved.summary.goal,
+        change === 'none' ? '保留当前导出格式' : '较新的摘要',
+      )
+    }
+  })
+}

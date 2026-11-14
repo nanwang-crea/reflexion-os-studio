@@ -148,7 +148,7 @@ export class ContextBuilder {
       KEEP_RECENT_FRAMES,
     )
     if (cached) {
-      // 水位之后新增了至少一个最近窗口的稳定帧：后台把水位继续前移，
+      // 达到刷新阈值或预算已裁剪稳定前缀时，后台继续推进水位。
       // 当前请求先用“旧摘要 + 水位后缀”完成，不等待摘要模型。
       if (cached.refreshDue) {
         refreshCheckpoint({
@@ -159,13 +159,13 @@ export class ContextBuilder {
           stableFrames: cached.stableFrames,
           stableIds: cached.stableIds,
           throughMessageId: cached.throughMessageId,
-          previousSummaryOverride: cached.previousSummary,
+          baseCheckpoint: cached.baseCheckpoint,
           ...(onCompaction !== undefined ? { onStage: onCompaction } : {}),
           validateSource: () =>
             cached.throughMessageId !== null &&
             computeSourceHash(
               reconstructSessionFramesWithIds(this.store, sessionId, '', {
-                after: cached.baseThroughMessageId,
+                after: cached.baseCheckpoint.throughMessageId,
                 through: cached.throughMessageId,
               }).frames.slice(1),
             ) === computeSourceHash(cached.stableFrames),

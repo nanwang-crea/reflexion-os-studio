@@ -1,10 +1,14 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   estimateTokens,
   type ContextFrame,
 } from '@reflexion-os-studio/agent-core'
 import type { ContextCheckpointSummary } from '@reflexion-os-studio/contracts'
 import type { Store } from '../../store/index.js'
-import { emptySummary } from '../../store/agents/contextCheckpoints.js'
+import {
+  emptySummary,
+  type ContextCheckpointRow,
+} from '../../store/agents/contextCheckpoints.js'
 import type { ProviderRuntimeConfig } from './budget.js'
 import {
   CHECKPOINT_SCHEMA_VERSION,
@@ -50,11 +54,8 @@ export interface CheckpointOptions {
   throughMessageId: string | null
   signal: AbortSignal
   validateSource?: () => boolean
-  /**
-   * 调用方已确认既有摘要仍覆盖前缀（有效 checkpoint + 触发器保证），
-   * 直接把它作为增量基座；此时 stableFrames 只包含水位之后的新帧。
-   */
-  previousSummaryOverride?: ContextCheckpointSummary | null
+  /** 快路径只传水位后的新增帧。提交必须确认这个增量基座仍有效。 */
+  baseCheckpoint?: ContextCheckpointRow
   /** 刷新失败的可观测回调；reason 只含稳定分类码，不含正文或凭据。 */
   onFailure?: (failure: CheckpointFailure) => void
 }
@@ -114,7 +115,13 @@ export async function ensureCheckpoint(
       failure: null,
     }
   }
-  const flightKey = `${sessionId}:${sourceHash}`
+  const flightKey = `${sessionId}:${JSON.stringify([
+    options.baseCheckpoint?.throughMessageId ?? null,
+    options.baseCheckpoint?.sourceHash ?? null,
+    options.baseCheckpoint?.updatedAt ?? null,
+    options.throughMessageId,
+    sourceHash,
+  ])}`
   const inFlight = inflight.get(flightKey)
   if (inFlight) return inFlight
   const task = runEnsure(options, sourceHash, flightKey)
@@ -135,7 +142,9 @@ async function runEnsure(
   // source hash 变化（retry/supersede/删除/重放差异）→ 旧 Checkpoint 失效。
   const existingRow = store.contextCheckpoints.get(sessionId)
   if (
+    options.baseCheckpoint === undefined &&
     existingRow !== null &&
+    existingRow.throughMessageId === throughMessageId &&
     existingRow.sourceHash === sourceHash &&
     existingRow.schemaVersion === CHECKPOINT_SCHEMA_VERSION &&
     usableSummary(existingRow.summary)
@@ -177,56 +186,58 @@ async function runEnsure(
   }
   let stage: CheckpointFailure['stage'] = 'summarize'
   try {
-    // 增量起点：有显式基座（水位后缀刷新）时直接用；否则在稳定窗口内
-    // 定位旧 watermark（历史被清理/supersede 则全量重摘要）。
-    const forcedPrevious = options.previousSummaryOverride
-    const watermarkIndex =
-      forcedPrevious !== undefined ||
-      existingRow === null ||
-      options.stableIds === undefined
-        ? -1
-        : options.stableIds.lastIndexOf(existingRow.throughMessageId)
-    const canExtendExisting =
-      forcedPrevious !== undefined
-        ? forcedPrevious !== null
-        : existingRow !== null &&
-          existingRow.schemaVersion === CHECKPOINT_SCHEMA_VERSION &&
-          usableSummary(existingRow.summary) &&
+    const base = options.baseCheckpoint ?? existingRow
+    if (options.baseCheckpoint && !isDeepStrictEqual(existingRow, base)) {
+      stage = 'validate'
+      throw new Error('checkpoint source changed before summarization')
+    }
+    // 完整窗口可根据旧水位选出增量。快路径只传新增区间。
+    const watermarkIndex = base?.throughMessageId
+      ? (options.stableIds?.lastIndexOf(base.throughMessageId) ?? -1)
+      : -1
+    const previousSummary = options.baseCheckpoint
+      ? sanitizeSummary(options.baseCheckpoint.summary)
+      : base !== null &&
+          base.schemaVersion === CHECKPOINT_SCHEMA_VERSION &&
           watermarkIndex >= 0 &&
+          usableSummary(base.summary) &&
           computeSourceHash(stableFrames.slice(0, watermarkIndex + 1)) ===
-            existingRow.sourceHash
-    const previousSummary =
-      forcedPrevious !== undefined
-        ? forcedPrevious
-        : canExtendExisting
-          ? existingRow!.summary
-          : null
+            base.sourceHash
+        ? base.summary
+        : null
     const newFrames =
-      forcedPrevious !== undefined
-        ? stableFrames
-        : canExtendExisting
-          ? stableFrames.slice(watermarkIndex + 1)
-          : stableFrames
+      !options.baseCheckpoint && previousSummary !== null
+        ? stableFrames.slice(watermarkIndex + 1)
+        : stableFrames
     const raw = await options.summarize({
       previousSummary,
       newFrames,
       signal: options.signal,
     })
     options.signal.throwIfAborted()
-    stage = 'validate'
-    if (options.validateSource && !options.validateSource())
-      throw new Error('checkpoint source changed during summarization')
-    stage = 'schema'
-    const summary = sanitizeSummary(raw)
-    stage = 'store'
-    store.contextCheckpoints.upsert({
-      sessionId,
-      throughMessageId,
-      sourceHash,
-      summary,
-      tokenEstimate: estimateSummaryTokens(summary),
-      model: provider.model,
-      schemaVersion: CHECKPOINT_SCHEMA_VERSION,
+    const summary = store.transaction(() => {
+      stage = 'validate'
+      if (
+        !isDeepStrictEqual(
+          store.contextCheckpoints.get(sessionId),
+          existingRow,
+        ) ||
+        (options.validateSource && !options.validateSource())
+      )
+        throw new Error('checkpoint source changed during summarization')
+      stage = 'schema'
+      const summary = sanitizeSummary(raw)
+      stage = 'store'
+      store.contextCheckpoints.upsert({
+        sessionId,
+        throughMessageId,
+        sourceHash,
+        summary,
+        tokenEstimate: estimateSummaryTokens(summary),
+        model: provider.model,
+        schemaVersion: CHECKPOINT_SCHEMA_VERSION,
+      })
+      return summary
     })
     clearSessionFailure(sessionId)
     failedHashes.delete(flightKey)
@@ -245,11 +256,13 @@ async function runEnsure(
       stage,
       reason: classifyCheckpointError(error),
     }
-    recordSessionFailure(sessionId)
-    failedHashes.delete(flightKey)
-    failedHashes.set(flightKey, Date.now() + CHECKPOINT_FAILURE_COOLDOWN_MS)
-    if (failedHashes.size > MAX_FAILED_HASHES)
-      failedHashes.delete(failedHashes.keys().next().value!)
+    if (failure.reason !== 'source_changed') {
+      recordSessionFailure(sessionId)
+      failedHashes.delete(flightKey)
+      failedHashes.set(flightKey, Date.now() + CHECKPOINT_FAILURE_COOLDOWN_MS)
+      if (failedHashes.size > MAX_FAILED_HASHES)
+        failedHashes.delete(failedHashes.keys().next().value!)
+    }
     try {
       options.onFailure?.(failure)
     } catch {

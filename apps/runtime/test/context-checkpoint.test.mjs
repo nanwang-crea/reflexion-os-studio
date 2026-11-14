@@ -292,6 +292,8 @@ test('validateSource failure is reported as source_changed and never commits', a
     reason: 'source_changed',
   })
   assert.equal(fixture.store.contextCheckpoints.get(fixture.session.id), null)
+  const retry = await ensureCheckpoint(options(fixture))
+  assert.equal(retry.summarized, true)
 })
 
 test('classifyCheckpointError maps provider codes and summary failures', () => {

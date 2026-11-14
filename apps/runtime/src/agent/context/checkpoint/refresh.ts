@@ -1,4 +1,4 @@
-import type { ContextCheckpointSummary } from '@reflexion-os-studio/contracts'
+import type { ContextCheckpointRow } from '../../../store/agents/contextCheckpoints.js'
 import type { ContextFrame } from '@reflexion-os-studio/agent-core'
 import type { Store } from '../../../store/index.js'
 import type { ProviderRuntimeConfig } from '../budget.js'
@@ -17,7 +17,7 @@ export interface CheckpointRefreshInput {
   stableIds: (string | null)[]
   throughMessageId: string | null
   /** 有效 checkpoint 的既有摘要：作为增量基座（stableFrames 只含水位后新帧）。 */
-  previousSummaryOverride?: ContextCheckpointSummary | null
+  baseCheckpoint?: ContextCheckpointRow
   validateSource: () => boolean
   onStage?: (stage: 'start' | 'done') => void
 }
@@ -45,8 +45,8 @@ export function refreshCheckpoint(input: CheckpointRefreshInput): void {
     stableIds: input.stableIds,
     throughMessageId: input.throughMessageId,
     signal: input.signal,
-    ...(input.previousSummaryOverride !== undefined
-      ? { previousSummaryOverride: input.previousSummaryOverride }
+    ...(input.baseCheckpoint !== undefined
+      ? { baseCheckpoint: input.baseCheckpoint }
       : {}),
     // 只记录稳定失败阶段/分类码，不携带摘要正文或 Provider 细节。
     onFailure: (failure: CheckpointFailure) => {

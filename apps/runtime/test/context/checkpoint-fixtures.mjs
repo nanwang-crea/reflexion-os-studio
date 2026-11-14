@@ -85,6 +85,7 @@ export function memoryCheckpoint(sessionId = 'synthetic') {
   let commits = 0
   return {
     store: {
+      transaction: (fn) => fn(),
       contextCheckpoints: {
         get: () => row,
         upsert: (next) => {
