@@ -17,25 +17,35 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const output = mkdtempSync(join(tmpdir(), 'reasoning-summary-'))
 process.on('exit', () => rmSync(output, { recursive: true, force: true }))
-const outfile = join(output, 'summary.mjs')
+const outfile = join(output, 'summary.cjs')
 
 await build({
   absWorkingDir: root,
   stdin: {
     contents: `
+      import { createElement } from 'react'
+      import { renderToStaticMarkup } from 'react-dom/server'
+      import { ProcessGroup } from './frontend/features/chat/run/ProcessGroup'
+      import { policyFor } from './frontend/hooks/ui/runDisplayMode'
+      export const renderGroup = (props, mode) =>
+        renderToStaticMarkup(createElement(ProcessGroup, { ...props, policy: policyFor(mode) }))
       export { reasoningSummary } from './frontend/features/chat/message/ReasoningBlock'
       export { latestReasoningDetail, liveActivityDetail } from './frontend/features/chat/run/run-live-detail'
     `,
     resolveDir: root,
   },
   bundle: true,
-  format: 'esm',
+  format: 'cjs',
   platform: 'node',
   outfile,
 })
 
-const { reasoningSummary, latestReasoningDetail, liveActivityDetail } =
-  await import(pathToFileURL(outfile).href)
+const {
+  reasoningSummary,
+  latestReasoningDetail,
+  liveActivityDetail,
+  renderGroup,
+} = (await import(pathToFileURL(outfile).href)).default
 
 const item = (reasoning) => ({
   message: { id: 'm1', reasoning },
@@ -133,4 +143,33 @@ test('activity summaries omit provider signatures, including partial tags', () =
 test('流式思考首行尚未换行时立即显示已有文本', () => {
   assert.equal(reasoningSummary('\n  正在读取文件', true), '正在读取文件')
   assert.equal(reasoningSummary('第一段\n\n下一段还在生成', true), '第一段')
+})
+
+test('标准模式收起工具组时，工具状态和思考入口同时可见', () => {
+  const props = {
+    segment: [
+      {
+        message: { id: 'm1', reasoning: '' },
+        toolCalls: [
+          {
+            toolName: 'shell.execute',
+            status: 'running',
+            args: { command: 'pnpm lint' },
+          },
+        ],
+      },
+    ],
+    groupIndex: 0,
+    hasReasoning: true,
+    runActive: true,
+    live: true,
+    activity: { phase: 'tool' },
+    streamingReasoning: { m1: '这里是正在生成的思考' },
+  }
+  const standard = renderGroup(props, 'standard')
+  assert.match(standard, /pnpm lint/)
+  assert.match(standard, /aria-label="展开思考过程"/)
+  assert.match(standard, /这里是正在生成的思考/)
+  assert.doesNotMatch(standard, /class="run-process-body"/)
+  assert.doesNotMatch(renderGroup(props, 'compact'), /展开思考过程/)
 })
