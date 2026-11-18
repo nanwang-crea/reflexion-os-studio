@@ -95,7 +95,9 @@ function ToolTraceItem(props: {
   const row = (
     <>
       <span className={`trace-dot ${inFlight ? 'pulse' : ''}`} aria-hidden />
-      <span className="trace-name">{label}</span>
+      <span className="trace-name" title={label}>
+        {label}
+      </span>
       <span className="trace-summary">{summarizeToolArgs(call)}</span>
       {showStatus && <span className="trace-status">{statusText}</span>}
     </>

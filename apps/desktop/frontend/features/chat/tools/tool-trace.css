@@ -66,7 +66,10 @@
 
 .trace-name {
   font-weight: 600;
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .trace-summary {

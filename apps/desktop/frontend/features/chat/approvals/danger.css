@@ -56,7 +56,9 @@
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.4;
-  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  text-align: center;
+  overflow-wrap: anywhere;
   box-shadow: var(--shadow-sm);
   backdrop-filter: blur(6px);
   animation:
@@ -138,6 +140,7 @@
 .danger-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 4px;
 }

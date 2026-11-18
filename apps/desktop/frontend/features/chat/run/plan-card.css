@@ -107,7 +107,7 @@
 }
 
 .plan-float-body {
-  max-height: 240px;
+  max-height: min(240px, 40cqh);
   overflow-y: auto;
 }
 
@@ -187,9 +187,11 @@
   line-height: 1.6;
 }
 
-@media (max-width: 560px) {
+@container chat (max-width: 560px) {
   .plan-float-head {
-    gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 6px 8px;
     padding: 12px;
   }
 
@@ -197,8 +199,14 @@
     gap: 5px;
   }
 
-  .plan-float-status {
-    display: none;
+  .plan-float-preview {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .plan-card-steps {

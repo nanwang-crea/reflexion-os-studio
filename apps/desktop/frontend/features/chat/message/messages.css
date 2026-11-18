@@ -182,7 +182,7 @@
 
 /* ---------- 就地编辑（与 Composer 同一套视觉语言） ---------- */
 .user-bubble-editing {
-  width: min(720px, 100%);
+  width: 100%;
   max-width: 100%;
   padding: 12px;
   /* 编辑态用和输入框一致的圆角/边框/阴影，而不是聊天气泡样式，
@@ -212,8 +212,8 @@
 
 .edit-image-item {
   position: relative;
-  width: 76px;
-  height: 76px;
+  width: min(76px, 100%);
+  aspect-ratio: 1;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 8px;

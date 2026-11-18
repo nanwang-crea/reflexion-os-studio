@@ -382,3 +382,32 @@
   grid-column: 1 / -1;
   color: var(--text-muted);
 }
+
+@container chat (max-width: 480px) {
+  .delegation-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .delegation-open {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .delegation-open .trace-name {
+    flex: 1 1 5em;
+  }
+
+  .delegation-open .trace-summary {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .delegation-cancel {
+    justify-self: end;
+  }
+
+  .delegation-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

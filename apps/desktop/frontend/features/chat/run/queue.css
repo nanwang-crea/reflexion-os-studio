@@ -175,3 +175,17 @@
     width: 44px;
   }
 }
+
+@container chat (max-width: 400px) {
+  .queue-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .queue-actions {
+    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+}

@@ -30,6 +30,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
@@ -101,12 +102,17 @@
   justify-content: center;
   width: 14px;
   height: 14px;
-  margin-left: 8px;
+  margin-left: 19px;
   color: var(--text-muted);
   flex: none;
 }
 
+.tree-row > svg {
+  flex: none;
+}
+
 .tree-name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }

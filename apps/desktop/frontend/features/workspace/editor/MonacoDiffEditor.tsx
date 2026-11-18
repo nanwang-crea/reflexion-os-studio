@@ -1,19 +1,14 @@
 import { CloseButton } from '../../../components/dialogs/CloseButton'
-import { useTheme } from '../../../lib/theme/useTheme'
-import { getResolvedTheme } from '../../../lib/theme'
-import { useCallback, useEffect, useState } from 'react'
-import { DiffEditor } from '@monaco-editor/react'
-import type { DiffOnMount } from '@monaco-editor/react'
+import { useEffect, useState } from 'react'
 import { gitDiff } from '../../../api/workspace'
 import { getLanguageForFile, getFileName } from './language'
-import { registerThemes } from './monaco'
+import { MonacoDiffSurface } from './MonacoDiffSurface'
 import type { MonacoDiffEditorProps } from './types'
 
 /** 只读 Monaco DiffEditor：展示 Git diff 或 before/after 内容对比。 */
 export function MonacoDiffEditor(
   props: MonacoDiffEditorProps,
 ): React.JSX.Element {
-  const { resolved } = useTheme()
   const {
     projectId,
     path,
@@ -27,6 +22,7 @@ export function MonacoDiffEditor(
     label,
     onClose,
   } = props
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [original, setOriginal] = useState('')
   const [modified, setModified] = useState('')
   const [loading, setLoading] = useState(true)
@@ -38,12 +34,9 @@ export function MonacoDiffEditor(
   const language = getLanguageForFile(path)
   const fileName = getFileName(path)
 
-  const loadDiff = useCallback(async () => {
-    setLoading(true)
+  useEffect(() => {
     setError(null)
 
-    // 直接传入 before/after（Chat/历史快照 diff）：binary/truncated 由打开方
-    // 决定，props 缺省时重置为 false；不发起 git 请求。
     if (before !== undefined || after !== undefined) {
       setBinary(binaryProp === true)
       setTruncated(truncatedProp === true)
@@ -53,35 +46,43 @@ export function MonacoDiffEditor(
       return
     }
 
-    // git 通道：binary/truncated 以 fetch 结果为准，先无条件重置。
+    let current = true
+    setLoading(true)
     setBinary(false)
     setTruncated(false)
-    try {
-      const result = await gitDiff(projectId, path, staged)
-      if (!result.repo) {
-        setError('当前目录不是 Git 仓库')
-        setLoading(false)
-        return
-      }
-      setBinary(result.binary)
-      setTruncated(result.truncated)
-      setOriginal(result.original)
-      setModified(result.modified)
-      setLoading(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setLoading(false)
+
+    void gitDiff(projectId, path, staged)
+      .then((result) => {
+        if (!current) return
+        if (!result.repo) {
+          setError('当前目录不是 Git 仓库')
+          return
+        }
+        setBinary(result.binary)
+        setTruncated(result.truncated)
+        setOriginal(result.original)
+        setModified(result.modified)
+      })
+      .catch((err: unknown) => {
+        if (current) setError(err instanceof Error ? err.message : String(err))
+      })
+      .finally(() => {
+        if (current) setLoading(false)
+      })
+
+    return () => {
+      current = false
     }
-  }, [projectId, path, staged, before, after, binaryProp, truncatedProp])
-
-  useEffect(() => {
-    void loadDiff()
-  }, [loadDiff])
-
-  const handleMount: DiffOnMount = useCallback((_editor, monaco) => {
-    registerThemes(monaco)
-    monaco.editor.setTheme(`reflexion-${getResolvedTheme()}`)
-  }, [])
+  }, [
+    projectId,
+    path,
+    staged,
+    before,
+    after,
+    binaryProp,
+    truncatedProp,
+    refreshVersion,
+  ])
 
   const headerTitle =
     label ?? (source === 'chat' ? '本次编辑' : staged ? '暂存区' : '工作区')
@@ -96,7 +97,7 @@ export function MonacoDiffEditor(
         {truncated && <span className="diff-mode">内容过长已截断</span>}
         <button
           className="ghost"
-          onClick={() => void loadDiff()}
+          onClick={() => setRefreshVersion((version) => version + 1)}
           title="刷新 Diff"
         >
           刷新
@@ -113,22 +114,10 @@ export function MonacoDiffEditor(
         ) : original === modified ? (
           <div className="content-hint">没有可显示的变更。</div>
         ) : (
-          <DiffEditor
+          <MonacoDiffSurface
             original={original}
             modified={modified}
             language={language}
-            theme={`reflexion-${resolved}`}
-            beforeMount={registerThemes}
-            options={{
-              readOnly: true,
-              renderSideBySide: true,
-              automaticLayout: true,
-              scrollBeyondLastLine: false,
-              fontSize: 13,
-              minimap: { enabled: false },
-            }}
-            onMount={handleMount}
-            className="monaco-editor-instance"
           />
         )}
       </div>

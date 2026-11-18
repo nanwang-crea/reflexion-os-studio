@@ -212,7 +212,8 @@ export function ProjectFiles(props: ProjectFilesProps): React.JSX.Element {
               />
             ) : (
               <FileTree
-                key={`${project.id}-${treeEpoch}`}
+                key={project.id}
+                refreshEpoch={treeEpoch}
                 projectId={project.id}
                 systemReady={props.systemReady}
                 activePath={props.activePath}

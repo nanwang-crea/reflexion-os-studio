@@ -2,7 +2,8 @@
 
 .composer-wrap {
   position: relative;
-  padding: 10px 20px 18px;
+  padding: 10px var(--chat-gutter, 20px) 18px;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
   min-height: 0;
@@ -127,12 +128,12 @@
 .slash-id {
   font-family: var(--mono);
   color: var(--info);
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .slash-name {
   color: var(--text);
-  flex-shrink: 0;
+  overflow-wrap: anywhere;
 }
 
 .slash-desc {
@@ -435,6 +436,6 @@
 
 @container (max-height: 360px) {
   .composer-wrap {
-    padding: 6px 12px 12px;
+    padding-block: 6px 12px;
   }
 }

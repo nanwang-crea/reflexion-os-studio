@@ -37,7 +37,7 @@
 .run-process {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -59,8 +59,9 @@
 
 .run-process-toggle {
   display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   max-width: 100%;
   min-height: 26px;
   background: transparent;
@@ -73,7 +74,14 @@
   line-height: 1.45;
 }
 
-.run-process-toggle > svg {
+.run-process-heading {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.run-process-heading > svg {
   flex: none;
 }
 
@@ -104,8 +112,13 @@ button.run-process-toggle:hover:not(:disabled) {
 .run-process-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
+}
+
+.run-group-reasoning {
+  min-width: 0;
+  padding-inline-start: min(18px, 4cqw);
 }
 
 .run-reply {
@@ -248,11 +261,6 @@ button.reasoning-toggle:focus-visible {
   white-space: nowrap;
 }
 
-/* DSH：流式预览在右端做 48px 淡出，暗示内容仍在增长。 */
-.reasoning-preview[data-streaming] {
-  mask-image: linear-gradient(to right, black calc(100% - 48px), transparent);
-}
-
 /* 思考正文（对应 DSH `.thinkBody`）：缩进对齐标题 + 次级字号 + 更淡的
    文字层级，不加导线，靠排版而不是装饰与回答正文区分。 */
 .reasoning-full {
@@ -262,7 +270,12 @@ button.reasoning-toggle:focus-visible {
   font-size: 13px;
   line-height: 1.72;
   word-break: break-word;
-  max-height: 260px;
+  max-height: min(260px, 40vh);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
@@ -284,7 +297,7 @@ button.reasoning-toggle:focus-visible {
   font-size: 12px;
 }
 
-@media (max-width: 760px) {
+@container chat (max-width: 760px) {
   .reasoning-full {
     margin-left: 0;
   }
@@ -349,6 +362,7 @@ button.reasoning-toggle:focus-visible {
 }
 
 .run-status-row:hover .run-mode-toggle,
+.run-activity-status.active .run-mode-toggle,
 .run-overview:hover .run-mode-toggle,
 .run-mode-toggle:focus-visible {
   opacity: 1;
@@ -360,8 +374,7 @@ button.reasoning-toggle:focus-visible {
 }
 
 .run-process-detail {
-  min-width: 0;
-  max-width: 100%;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -388,7 +401,23 @@ button.reasoning-toggle:focus-visible {
   }
 }
 
-@container (max-width: 400px) {
+/* 侧栏打开后按聊天列宽度换行，给摘要保留两行可读空间。 */
+@container chat (max-width: 480px) {
+  .run-process-detail,
+  .reasoning-preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .reasoning-toggle {
+    align-items: flex-start;
+  }
+}
+
+@container chat (max-width: 400px) {
   .run-process-count {
     flex: 0 1 auto;
   }

@@ -23,6 +23,7 @@ await build({
   absWorkingDir: root,
   stdin: {
     contents: `
+      export { reasoningSummary } from './frontend/features/chat/message/ReasoningBlock'
       export { latestReasoningDetail, liveActivityDetail } from './frontend/features/chat/run/run-live-detail'
     `,
     resolveDir: root,
@@ -33,9 +34,8 @@ await build({
   outfile,
 })
 
-const { latestReasoningDetail, liveActivityDetail } = await import(
-  pathToFileURL(outfile).href
-)
+const { reasoningSummary, latestReasoningDetail, liveActivityDetail } =
+  await import(pathToFileURL(outfile).href)
 
 const item = (reasoning) => ({
   message: { id: 'm1', reasoning },
@@ -128,4 +128,9 @@ test('activity summaries omit provider signatures, including partial tags', () =
     ),
     '先分析再确认',
   )
+})
+
+test('流式思考首行尚未换行时立即显示已有文本', () => {
+  assert.equal(reasoningSummary('\n  正在读取文件', true), '正在读取文件')
+  assert.equal(reasoningSummary('第一段\n\n下一段还在生成', true), '第一段')
 })

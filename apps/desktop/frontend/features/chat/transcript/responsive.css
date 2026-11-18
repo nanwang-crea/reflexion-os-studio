@@ -1,4 +1,4 @@
-@media (max-width: 760px) {
+@container chat (max-width: 760px) {
   .inline-banner {
     flex-wrap: wrap;
   }
@@ -8,13 +8,11 @@
   }
 
   .transcript {
-    width: calc(100% - 24px);
     padding: 16px 0 8px;
-    gap: 22px;
   }
 
   .composer-wrap {
-    padding: 6px 12px 12px;
+    padding-block: 6px 12px;
   }
 
   .work-thinking-text {

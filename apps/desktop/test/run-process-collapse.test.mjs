@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
+import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { browserWorkerPaths } from '../../runtime/dist/browser/agent/paths.js'
@@ -151,6 +152,89 @@ createRoot(document.getElementById('root')).render(<Fixture/>);`,
     await page.evaluate(() => window.fixture.setPhase('answering'))
     await page.waitForTimeout(200)
     assert.equal(await expanded(), false)
+  } finally {
+    await browser.close()
+  }
+})
+
+test('collapsed run detail does not widen the chat scroll area', async () => {
+  const css = await Promise.all(
+    [
+      '../frontend/features/chat/run/reasoning.css',
+      '../frontend/features/chat/run/plan-card.css',
+      '../frontend/features/chat/approvals/approvals.css',
+      '../frontend/features/chat/transcript/layout.css',
+    ].map((path) => readFile(new URL(path, import.meta.url), 'utf8')),
+  )
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    await page.setViewportSize({ width: 1200, height: 800 })
+    await page.setContent(`
+      <style>* { box-sizing: border-box; } ${css.join('\n')}</style>
+      <div class="chat-view" style="width: 480px; height: 160px">
+        <div class="chat-scroll">
+          <div class="transcript">
+            <div class="run-activity-status active">
+              <div class="run-status-row">
+                <button class="run-process-toggle" aria-expanded="false">
+                  <span class="run-process-heading">
+                    <span class="run-process-label">正在执行工具…</span>
+                    <span class="run-process-count">已完成 4 项工具调用</span>
+                  </span>
+                  <span class="run-process-detail">${'Long reasoning and file paths '.repeat(20)}</span>
+                </button>
+                <button class="run-mode-toggle">标准</button>
+              </div>
+            </div>
+            <section class="plan-float">
+              <button class="plan-float-head" type="button">
+                <span class="plan-float-eyebrow">执行计划</span>
+                <span class="plan-float-preview">当前步骤摘要</span>
+                <span class="plan-float-meta">执行中 1/5</span>
+                <svg width="14" height="14"></svg>
+              </button>
+            </section>
+            <div class="approval-card">
+              <div class="approval-actions">
+                <button type="button">拒绝</button>
+                <button type="button">允许本次操作</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `)
+    const chat = page.locator('.chat-scroll')
+    const detail = page.locator('.run-process-detail')
+    for (const width of [600, 320]) {
+      await page.locator('.chat-view').evaluate((view, width) => {
+        view.style.width = width + 'px'
+      }, width)
+      assert.equal(
+        await chat.evaluate((node) => node.scrollWidth <= node.clientWidth),
+        true,
+      )
+      assert.equal(
+        await page
+          .locator('.plan-float-head')
+          .evaluate((node) => getComputedStyle(node).display),
+        width === 320 ? 'grid' : 'flex',
+      )
+      assert.equal(
+        await page
+          .locator('.approval-actions')
+          .evaluate((node) => getComputedStyle(node).flexDirection),
+        width === 320 ? 'column-reverse' : 'row',
+      )
+      assert.equal(
+        await detail.evaluate((node) => {
+          const style = getComputedStyle(node)
+          return Math.round(node.clientHeight / parseFloat(style.lineHeight))
+        }),
+        width === 320 ? 2 : 1,
+      )
+    }
   } finally {
     await browser.close()
   }

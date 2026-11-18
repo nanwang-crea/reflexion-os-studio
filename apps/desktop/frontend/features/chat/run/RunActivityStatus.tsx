@@ -76,34 +76,38 @@ export function RunActivityStatus(props: {
           : ThinkIcon
   const content = (
     <>
-      <Icon size={14} />
-      <span className="run-process-label" role="status">
-        <span
-          className={
-            props.activity?.phase === 'compacting'
-              ? 'run-process-label shimmer'
-              : props.active
-                ? 'run-process-label shimmer-text'
-                : undefined
-          }
-        >
-          {label}
-        </span>
-        {props.detail ? (
-          <span className="run-process-detail" title={props.detail}>
-            {props.detail}
+      <span className="run-process-heading">
+        <Icon size={14} />
+        <span className="run-process-label" role="status">
+          <span
+            className={
+              props.activity?.phase === 'compacting'
+                ? 'run-process-label shimmer'
+                : props.active
+                  ? 'run-process-label shimmer-text'
+                  : undefined
+            }
+          >
+            {label}
           </span>
-        ) : null}
+        </span>
+        {durationText !== null && (
+          <span className="run-process-duration">{durationText}</span>
+        )}
+        {showCompletedCount && (
+          <span className="run-process-count">
+            已完成 {completed} 项工具调用
+          </span>
+        )}
+        {props.collapsible && (
+          <span className={`run-process-chevron${props.open ? ' open' : ''}`}>
+            <ChevronIcon />
+          </span>
+        )}
       </span>
-      {durationText !== null && (
-        <span className="run-process-duration">{durationText}</span>
-      )}
-      {showCompletedCount && (
-        <span className="run-process-count">已完成 {completed} 项工具调用</span>
-      )}
-      {props.collapsible && (
-        <span className={`run-process-chevron${props.open ? ' open' : ''}`}>
-          <ChevronIcon />
+      {props.detail && (
+        <span className="run-process-detail" title={props.detail}>
+          {props.detail}
         </span>
       )}
     </>

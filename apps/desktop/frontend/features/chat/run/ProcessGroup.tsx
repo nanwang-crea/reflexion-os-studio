@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { Run } from '@reflexion-os-studio/runtime-client'
 import type { RunActivity } from '../../../hooks/session/useRunActivity'
-import { liveActivityDetail } from './run-live-detail'
+import { runningToolDetail, settledReasoningText } from './run-live-detail'
 import type { ProcessItem } from './RunProcess'
 import { ReasoningBlock } from '../message/ReasoningBlock'
 import { ToolTrace } from '../message/ToolTrace'
@@ -35,15 +35,20 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
     completedActivityTitle(calls, props.hasReasoning) ||
     (calls.length > 0 ? '工具调用' : '思考')
   const active = props.runActive && props.live === true
-  const detail = liveActivityDetail({
-    policy: props.policy,
-    runActive: active,
-    showProcessBody: open,
-    phase: props.activity?.phase,
-    calls,
-    items: props.segment,
-    streamingReasoning: props.streamingReasoning,
-  })
+  const detail =
+    props.policy.liveProcessDetail &&
+    active &&
+    !open &&
+    props.activity?.phase !== 'answering'
+      ? runningToolDetail(calls)
+      : ''
+  const reasoningPreview =
+    !open && props.hasReasoning && props.policy.settledReasoningPreview
+      ? settledReasoningText({
+          items: props.segment,
+          streamingReasoning: props.streamingReasoning,
+        })
+      : ''
   const toggle = useCallback(() => setOpen((value) => !value), [])
 
   return (
@@ -67,6 +72,11 @@ export function ProcessGroup(props: ProcessGroupProps): React.JSX.Element {
         mode={props.policy.mode}
         onToggleMode={props.onToggleMode}
       />
+      {reasoningPreview !== '' && (
+        <div className="run-group-reasoning">
+          <ReasoningBlock text={reasoningPreview} active={active} compact />
+        </div>
+      )}
       {open && (
         <div className="run-process-body">
           {props.segment.map((item) => {

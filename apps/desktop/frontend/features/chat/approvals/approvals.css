@@ -303,7 +303,7 @@
 }
 
 /* 窄窗口：按钮纵向堆叠，主体保持内部滚动 */
-@media (max-width: 520px) {
+@container chat (max-width: 520px) {
   .approval-actions {
     flex-direction: column-reverse;
     align-items: stretch;

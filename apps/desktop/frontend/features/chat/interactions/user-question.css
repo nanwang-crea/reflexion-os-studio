@@ -1,5 +1,6 @@
 .interaction-queue {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   max-width: var(--chat-col);
   margin: 0 auto 8px;
@@ -13,7 +14,7 @@
 .user-question-card {
   display: flex;
   flex-direction: column;
-  max-height: min(420px, 45vh);
+  max-height: min(420px, 45cqh);
   min-height: 0;
   box-sizing: border-box;
   gap: 12px;
@@ -25,6 +26,7 @@
 
 .user-question-card fieldset {
   display: grid;
+  min-inline-size: 0;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -33,6 +35,8 @@
 
 .user-question-card legend {
   display: grid;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   gap: 2px;
   margin-bottom: 8px;
 }
@@ -74,6 +78,7 @@
 
 .user-question-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   flex-shrink: 0;
@@ -81,6 +86,7 @@
 
 .user-question-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
