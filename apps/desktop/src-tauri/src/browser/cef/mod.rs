@@ -198,14 +198,6 @@ pub fn window_destroyed(app: tauri::AppHandle) {
         lifecycle::window_closed(app);
     }
 }
-pub fn intercept_close() -> bool {
-    if ready() && !lifecycle::parent_close_allowed() {
-        shutdown();
-        true
-    } else {
-        false
-    }
-}
 pub fn created(id: u32) {
     lifecycle::created(id);
 }

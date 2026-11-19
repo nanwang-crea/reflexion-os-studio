@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { FileViewerPanelHandle } from '../../features/workspace/files/FileViewerPanel'
 import type { OpenFileTab } from '../../features/workspace/types'
@@ -133,16 +134,17 @@ export function useWorkspaceTabGuard(
     void getCurrentWindow()
       .onCloseRequested(async (event) => {
         const { dirtyPaths, confirmAction } = latest.current
-        if (dirtyPaths.size === 0) return
         event.preventDefault()
-        const result = await confirmAction({
-          title: '有未保存的修改',
-          message: `有 ${dirtyPaths.size} 个文件未保存，退出后将丢失。`,
-          confirmLabel: '放弃修改并退出',
-          danger: true,
-        })
-        if (result === 'cancel') return
-        await getCurrentWindow().destroy()
+        if (dirtyPaths.size > 0) {
+          const result = await confirmAction({
+            title: '有未保存的修改',
+            message: `有 ${dirtyPaths.size} 个文件未保存，退出后将丢失。`,
+            confirmLabel: '放弃修改并退出',
+            danger: true,
+          })
+          if (result === 'cancel') return
+        }
+        await invoke('close_application')
       })
       .then((fn) => {
         if (disposed) fn()

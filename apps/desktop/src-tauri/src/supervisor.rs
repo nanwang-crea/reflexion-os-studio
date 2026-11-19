@@ -15,7 +15,6 @@ use tauri::{Emitter, Manager};
 
 use super::sidecar_paths::RuntimeLaunchConfig;
 
-#[cfg(unix)]
 pub(super) static TERMINATED_RUNTIME_PID: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
@@ -180,6 +179,7 @@ fn monitor_exit(app: tauri::AppHandle, state: Arc<SupervisorState>, cfg: Arc<Run
                 let stopping = state.stopping.load(Ordering::SeqCst);
                 // 进程已退出：清空槽位并置 runtime_ready=false，避免死进程残留在
                 // state.runtime / runtime_ready 导致 UI 误报“Chat 可用”。
+                TERMINATED_RUNTIME_PID.store(0, Ordering::SeqCst);
                 *guard = None;
                 drop(guard);
                 #[cfg(all(
@@ -301,6 +301,12 @@ pub(super) fn launch_runtime(
     state: Arc<SupervisorState>,
     cfg: Arc<RuntimeLaunchConfig>,
 ) {
+    let Ok(mut slot) = state.runtime.lock() else {
+        return;
+    };
+    if state.stopping.load(Ordering::SeqCst) || slot.is_some() {
+        return;
+    }
     let envs: Vec<(&str, &str)> = cfg
         .envs
         .iter()
@@ -308,14 +314,13 @@ pub(super) fn launch_runtime(
         .collect();
     match spawn_sidecar(app, state.clone(), &cfg.node, &cfg.args, &cfg.cwd, &envs) {
         Ok(process) => {
-            #[cfg(unix)]
             TERMINATED_RUNTIME_PID.store(process.child.id() as usize, Ordering::SeqCst);
-            if let Ok(mut guard) = state.runtime.lock() {
-                *guard = Some(process);
-            }
+            *slot = Some(process);
+            drop(slot);
             monitor_exit(app.clone(), state.clone(), cfg.clone());
         }
         Err(error) => {
+            drop(slot);
             let next = {
                 let Ok(mut snapshot) = state.snapshot.lock() else {
                     return;

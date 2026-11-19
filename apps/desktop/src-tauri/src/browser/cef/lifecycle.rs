@@ -78,7 +78,9 @@ fn finish(app: tauri::AppHandle) {
             #[cfg(target_os = "macos")]
             super::container::dispose();
             if let Some(window) = app.get_webview_window("main") {
-                let _ = window.close();
+                if let Err(error) = window.destroy() {
+                    crate::logging::write(&format!("[host] main window destroy failed: {error}"));
+                }
             } else {
                 window_closed(app);
             }

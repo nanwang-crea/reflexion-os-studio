@@ -13,7 +13,6 @@ mod supervisor;
 
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tauri::{Manager, State};
 
 use supervisor::{initial_snapshot, BootstrapSnapshot, RuntimeRestartState, SupervisorState};
@@ -84,6 +83,7 @@ pub fn run() {
         .manage(browser::BrowserState::default())
         .invoke_handler(tauri::generate_handler![
             bootstrap_get_state,
+            shutdown::close_application,
             runtime_request,
             host::external::open_external,
             browser::commands::browser_open,
@@ -129,60 +129,13 @@ pub fn run() {
         .expect("error while building ReflexionOS Studio")
         .run(|app_handle, event| {
             match event {
-                #[cfg(all(
-                    feature = "cef-browser",
-                    any(target_os = "macos", target_os = "windows")
-                ))]
-                tauri::RunEvent::WindowEvent {
-                    label,
-                    event: tauri::WindowEvent::CloseRequested { api, .. },
-                    ..
-                } if label == "main" => {
-                    if browser::cef::intercept_close() {
-                        api.prevent_close();
-                    }
-                }
                 tauri::RunEvent::ExitRequested { api, .. } => {
-                    // tauri-runtime-wry 在最后一个窗口销毁时立即触发 ExitRequested；
-                    // 编排必须在此而非 Destroyed，否则 RunEvent::Exit 会在毫秒级
-                    // SIGKILL sidecar 树，掐断基于协议的优雅关停（AGENTS §8）。
-                    api.prevent_exit();
-                    // CefShutdown 必须等所有浏览器 OnBeforeClose 排空（cef::shutdown
-                    // 内部经 pump 延迟），不能与窗口 teardown 同步竞争。
-                    #[cfg(all(
-                        feature = "cef-browser",
-                        any(target_os = "macos", target_os = "windows")
-                    ))]
-                    if browser::cef::ready() {
-                        browser::cef::shutdown();
-                        return;
-                    }
-                    if let Some(state) = app_handle.try_state::<Arc<SupervisorState>>() {
-                        if !state.stopping.load(std::sync::atomic::Ordering::SeqCst) {
-                            shutdown::begin_shutdown(state.inner());
-                            let handle = app_handle.clone();
-                            std::thread::spawn(move || {
-                                // 宽限须覆盖 TS 的协议关停宽限（2s），否则优雅关停被掐断。
-                                std::thread::sleep(Duration::from_millis(3000));
-                                if let Some(state) = handle.try_state::<Arc<SupervisorState>>() {
-                                    shutdown::kill_runtime_tree(state.inner());
-                                }
-                                std::process::exit(0);
-                            });
-                        }
+                    if !shutdown::exit_allowed() {
+                        api.prevent_exit();
+                        shutdown::request_exit(app_handle);
                     }
                 }
-                tauri::RunEvent::Exit { .. } => {
-                    if let Some(state) = app_handle.try_state::<Arc<SupervisorState>>() {
-                        if !state
-                            .stopping
-                            .swap(true, std::sync::atomic::Ordering::SeqCst)
-                        {
-                            shutdown::begin_shutdown(state.inner());
-                            shutdown::kill_runtime_tree(state.inner());
-                        }
-                    }
-                }
+                tauri::RunEvent::Exit => shutdown::kill_remaining_runtime(app_handle),
                 tauri::RunEvent::WindowEvent {
                     label,
                     event: tauri::WindowEvent::Destroyed,
