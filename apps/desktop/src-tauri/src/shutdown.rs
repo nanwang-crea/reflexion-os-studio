@@ -27,7 +27,10 @@ pub(super) fn close_application(
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     super::host::caller::trusted(&webview, &app, &["main"])?;
-    app.exit(0);
+    // 与 Cmd+Q / 菜单退出共用同一条优雅关停路径：先关 CEF 与 runtime 树，
+    // 再由关停流程结束进程。直接 app.exit(0) 会跳过 CEF shutdown 与窗口
+    // 销毁，CEF helper 与 WebKit XPC 因此成为孤儿残留。
+    request_exit(&app);
     Ok(())
 }
 
