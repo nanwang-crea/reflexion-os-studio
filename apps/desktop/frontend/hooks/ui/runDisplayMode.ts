@@ -73,12 +73,12 @@ export const RUN_DISPLAY_MODES: {
   {
     value: 'standard',
     label: '标准',
-    description: '折叠过程，标题显示当前动作与思考摘要。',
+    description: '运行时显示当前动作，完成后展开可查看步骤摘要。',
   },
   {
     value: 'detailed',
     label: '详细',
-    description: '最近一轮展开过程，历史轮次折叠。',
+    description: '运行中展开过程，完成后收起；展开可查看详细过程。',
   },
   {
     value: 'verbose',
@@ -97,7 +97,7 @@ const STORAGE_KEY = 'chat.runDisplayMode'
 let cached: RunDisplayMode | null = null
 const listeners = new Set<() => void>()
 
-/** 与 DSH 一致：默认 detailed（最近一轮展开过程，历史轮次折叠）。 */
+/** 默认 detailed：运行中展开，完成后统一收起过程。 */
 const DEFAULT_MODE: RunDisplayMode = 'detailed'
 
 function normalize(value: string | null): RunDisplayMode {

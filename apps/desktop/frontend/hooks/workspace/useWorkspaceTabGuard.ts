@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { isDesktopHost } from '../../lib/environment'
 import type { FileViewerPanelHandle } from '../../features/workspace/files/FileViewerPanel'
 import type { OpenFileTab } from '../../features/workspace/types'
 import { tabIdOf } from '../../features/workspace/types'
@@ -126,15 +127,28 @@ export function useWorkspaceTabGuard(
     return true
   }, [guardDirtyBuffersThen])
 
-  // 关窗口拦截：脏文件存在时阻止默认关闭，弹窗确认后 destroy。
-  // 挂载时接线一次，回调经 latest-ref 读当轮闭包（性能纪律）。
+  // 浏览器/手机没有 Tauri 窗口对象，使用浏览器原生离开提示保护脏缓冲。
+  // 两种宿主都只在挂载时接线，回调经 latest-ref 读取最新状态。
   useEffect(() => {
-    let disposed = false
-    let unlisten: (() => void) | null = null
-    void getCurrentWindow()
-      .onCloseRequested(async (event) => {
-        const { dirtyPaths, confirmAction } = latest.current
+    if (!isDesktopHost) {
+      const beforeUnload = (event: BeforeUnloadEvent): void => {
+        if (latest.current.dirtyPaths.size === 0) return
         event.preventDefault()
+        event.returnValue = ''
+      }
+      window.addEventListener('beforeunload', beforeUnload)
+      return () => window.removeEventListener('beforeunload', beforeUnload)
+    }
+
+    let disposed = false
+    let closing = false
+    let unlisten: (() => void) | null = null
+    const close = async (): Promise<void> => {
+      // 连续点击关闭只弹一次确认，防止替换未决弹窗或重复请求退出。
+      if (disposed || closing) return
+      closing = true
+      try {
+        const { dirtyPaths, confirmAction } = latest.current
         if (dirtyPaths.size > 0) {
           const result = await confirmAction({
             title: '有未保存的修改',
@@ -142,13 +156,34 @@ export function useWorkspaceTabGuard(
             confirmLabel: '放弃修改并退出',
             danger: true,
           })
-          if (result === 'cancel') return
+          if (result !== 'confirm') return
         }
-        await invoke('close_application')
+        if (!disposed) await invoke('close_application')
+      } catch {
+        if (!disposed) {
+          latest.current.setNotice('退出失败，窗口已保留，请重试。')
+        }
+      } finally {
+        closing = false
+      }
+    }
+    // 将窗口对象获取也置于 Promise 内，捕获同步异常和异步注册失败。
+    void Promise.resolve()
+      .then(() => {
+        if (disposed) return undefined
+        return getCurrentWindow().onCloseRequested((event) => {
+          event.preventDefault()
+          void close()
+        })
       })
       .then((fn) => {
-        if (disposed) fn()
-        else unlisten = fn
+        if (disposed) fn?.()
+        else unlisten = fn ?? null
+      })
+      .catch(() => {
+        if (!disposed) {
+          latest.current.setNotice('窗口关闭保护注册失败，请先保存修改再退出。')
+        }
       })
     return () => {
       disposed = true
