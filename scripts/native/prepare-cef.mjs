@@ -9,6 +9,7 @@ import {
 import { spawnSync } from 'node:child_process'
 import { dirname, resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { repairCefBuildCaches } from './cef-build-cache.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const manifest = join(root, 'scripts/native/cef-runtime/Cargo.toml')
@@ -32,6 +33,7 @@ function run(command, args) {
     throw new Error(`CEF preparation failed: ${command}`)
   return result.stdout.trim()
 }
+await repairCefBuildCaches(target)
 run('cargo', [
   'build',
   '--manifest-path',
