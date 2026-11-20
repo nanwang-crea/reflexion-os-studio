@@ -7,5 +7,7 @@
  */
 import { loader } from '@monaco-editor/react'
 import * as monaco from 'monaco-editor'
+import { registerFileLanguages } from './language'
 
+registerFileLanguages(monaco.languages.getLanguages())
 loader.config({ monaco })
