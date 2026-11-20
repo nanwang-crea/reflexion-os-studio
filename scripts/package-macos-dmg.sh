@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # macOS 专用 DMG 打包。Tauri 自带 create-dmg 会把临时镜像放进
 # bundle/macos（源目录），大资源包会触发 hdiutil 自递归；这里把 staging
-# 放在系统临时目录外部，直接用 hdiutil 生成拖拽安装布局。
+# 放在系统临时目录外部，调用系统镜像工具生成拖拽安装布局。
 set -euo pipefail
 
 [[ "$(uname -s)" == "Darwin" ]] || exit 0
@@ -33,12 +33,22 @@ cp -R "$APP_PATH" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG_PATH"
 echo "Creating $DMG_PATH"
-hdiutil create \
-  -volname "$PRODUCT_NAME" \
-  -srcfolder "$STAGE" \
-  -ov \
-  -format UDZO \
-  -imagekey zlib-level=9 \
-  "$DMG_PATH" >/dev/null
+# macOS 27 弃用 hdiutil create；新接口不接受 -ov / -imagekey。
+# 输出路径已在上面移除，UDZO 仍明确指定为 zlib 压缩的只读 DMG。
+MACOS_VERSION="$(sw_vers -productVersion)"
+if [[ "${MACOS_VERSION%%.*}" -ge 27 ]]; then
+  diskutil image create from \
+    --volumeName "$PRODUCT_NAME" \
+    --format UDZO \
+    "$STAGE" "$DMG_PATH" >/dev/null
+else
+  hdiutil create \
+    -volname "$PRODUCT_NAME" \
+    -srcfolder "$STAGE" \
+    -ov \
+    -format UDZO \
+    -imagekey zlib-level=9 \
+    "$DMG_PATH" >/dev/null
+fi
 
 echo "DMG created: $DMG_PATH"
