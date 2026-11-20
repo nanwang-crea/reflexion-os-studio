@@ -18,11 +18,13 @@ export function updateQueue(
   sessionId: string,
   queueId: string,
   content: string,
+  attachmentAssetIds?: string[],
 ): Promise<{ item: QueueEntry | null }> {
   return request<{ item: QueueEntry | null }>('queue.update', {
     sessionId,
     queueId,
     content,
+    attachmentAssetIds,
   })
 }
 

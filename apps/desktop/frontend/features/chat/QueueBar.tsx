@@ -1,4 +1,5 @@
-import { isComposing } from '../../lib/keyboard'
+import { QueueEditor } from './queue/QueueEditor'
+import { QueueAttachment } from './queue/QueueAttachment'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentTemplate,
@@ -11,7 +12,6 @@ import {
   removeQueue,
   resumeQueue,
   sendNow,
-  updateQueue,
 } from '../../api/queue'
 import { ListIcon, PencilIcon, SendIcon, TrashIcon } from '../../ui/icons'
 
@@ -28,21 +28,29 @@ interface QueueBarProps {
  * 用户停止回复后队列进入暂停态：需显式点"继续发送"才恢复出队。
  */
 export function QueueBar(props: QueueBarProps): React.JSX.Element {
+  return <SessionQueueBar key={props.sessionId} {...props} />
+}
+
+function SessionQueueBar(props: QueueBarProps): React.JSX.Element {
   const [items, setItems] = useState<QueueEntry[]>([])
   const [paused, setPaused] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingPending, setEditingPending] = useState(false)
-  const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const resumeAfterEdit = useRef(false)
+  const active = useRef(true)
+  const snapshotVersion = useRef(0)
 
   const refresh = useCallback(async (): Promise<void> => {
+    const version = snapshotVersion.current
     try {
       const result = await listQueue(props.sessionId)
+      if (!active.current || snapshotVersion.current !== version) return
       setItems(result.items)
       setPaused(result.paused ?? false)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      if (active.current)
+        setError(caught instanceof Error ? caught.message : String(caught))
     }
   }, [props.sessionId])
 
@@ -55,24 +63,21 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
 
   useEffect(() => {
     const sessionId = props.sessionId
+    active.current = true
     return () => {
+      active.current = false
       if (!resumeAfterEdit.current) return
       resumeAfterEdit.current = false
-      void resumeQueue(sessionId)
+      void resumeQueue(sessionId).catch(() => {})
     }
   }, [props.sessionId])
 
   useEffect(() => {
     return onQueueChanged((sessionId, next, nextPaused) => {
       if (sessionId !== props.sessionId) return
+      snapshotVersion.current += 1
       setItems(next)
       setPaused(nextPaused ?? false)
-      // 编辑中的项不在队列里(被发送走了)时退出编辑态。
-      setEditingId((current) =>
-        current !== null && !next.some((entry) => entry.id === current)
-          ? null
-          : current,
-      )
     })
   }, [props.sessionId])
 
@@ -80,18 +85,32 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
     setEditingPending(true)
     try {
       const result = await pauseQueue(props.sessionId)
+      if (!active.current) {
+        if (result.paused) await resumeQueue(props.sessionId)
+        return
+      }
       resumeAfterEdit.current = result.paused
+      // The item may have left the queue before the pause reached Runtime.
+      const snapshot = await listQueue(props.sessionId)
+      if (!active.current) return
+      if (!snapshot.items.some((item) => item.id === entry.id)) {
+        await finishEdit()
+        setError('该消息已不在发送队列中')
+        return
+      }
       setEditingId(entry.id)
-      setDraft(entry.content)
       setError(null)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
+      if (active.current) {
+        await finishEdit()
+        setError(caught instanceof Error ? caught.message : String(caught))
+      }
     } finally {
-      setEditingPending(false)
+      if (active.current) setEditingPending(false)
     }
   }
 
-  const finishEdit = async (): Promise<void> => {
+  const finishEdit = useCallback(async (): Promise<void> => {
     setEditingId(null)
     if (!resumeAfterEdit.current) return
     resumeAfterEdit.current = false
@@ -100,18 +119,12 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     }
-  }
+  }, [props.sessionId])
 
-  const saveEdit = async (): Promise<void> => {
-    if (editingId === null || draft.trim() === '') return
-    try {
-      const result = await updateQueue(props.sessionId, editingId, draft.trim())
-      if (result.item === null) setError('该消息已不在发送队列中')
-      await finishEdit()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught))
-    }
-  }
+  useEffect(() => {
+    if (editingId !== null && !items.some((item) => item.id === editingId))
+      void finishEdit()
+  }, [editingId, items, finishEdit])
 
   const remove = async (queueId: string): Promise<void> => {
     try {
@@ -169,21 +182,10 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
           >
             <div className="queue-message">
               {editingId === entry.id ? (
-                <textarea
-                  className="queue-edit"
-                  aria-label="编辑待发送消息"
-                  value={draft}
-                  rows={2}
-                  autoFocus
-                  onChange={(event) => setDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (isComposing(event.nativeEvent)) return
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault()
-                      void saveEdit()
-                    }
-                    if (event.key === 'Escape') void finishEdit()
-                  }}
+                <QueueEditor
+                  key={`${props.sessionId}:${entry.id}`}
+                  entry={entry}
+                  onFinish={finishEdit}
                 />
               ) : (
                 <span className="queue-content" title={entry.content}>
@@ -191,6 +193,16 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
                     ? `${entry.content.slice(0, PREVIEW_MAX)}…`
                     : entry.content}
                 </span>
+              )}
+              {editingId !== entry.id && (
+                <div className="composer-images">
+                  {[
+                    ...(entry.attachmentAssetIds ?? []),
+                    ...(entry.imageAssetIds ?? []),
+                  ].map((id) => (
+                    <QueueAttachment key={id} assetId={id} />
+                  ))}
+                </div>
               )}
               <div className="queue-meta">
                 {entry.permissionPreset === 'workspace-full' &&
@@ -223,20 +235,7 @@ export function QueueBar(props: QueueBarProps): React.JSX.Element {
               </div>
             </div>
             <span className="queue-actions">
-              {editingId === entry.id ? (
-                <>
-                  <button
-                    className="ghost"
-                    onClick={() => void saveEdit()}
-                    disabled={draft.trim() === ''}
-                  >
-                    保存
-                  </button>
-                  <button className="ghost" onClick={() => void finishEdit()}>
-                    取消
-                  </button>
-                </>
-              ) : (
+              {editingId !== entry.id && (
                 <>
                   <button
                     type="button"

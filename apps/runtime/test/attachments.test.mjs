@@ -393,3 +393,82 @@ test('standalone bundled document worker parses PDF and DOCX without node_module
     }
   }
 })
+
+test('queue edits validate and replace attachments, preserve legacy references and clear explicitly', async (t) => {
+  const { updateQueuedMessage } =
+    await import('../dist/agent/session/update-queue.js')
+  const { createSkillRegistry } = await import('../dist/skills/index.js')
+  const f = fixture(t)
+  const skills = createSkillRegistry()
+  const first = await f.upload('first.txt', 'first')
+  const second = await f.upload('second.txt', 'second')
+  const image = await f.assets.uploadImage({
+    sessionId: f.session.id,
+    fileName: 'image.png',
+    mimeType: 'image/png',
+    base64: png,
+  })
+  const queue = new QueueService(() => {})
+  const entry = queue.enqueue(f.session.id, {
+    content: 'original',
+    imageAssetIds: [image.assetId],
+    permissionPreset: 'workspace-write',
+  })
+  const update = (ids) =>
+    updateQueuedMessage(
+      f.store,
+      queue,
+      skills,
+      f.session.id,
+      entry.id,
+      'edited',
+      ids,
+    )
+  assert.deepEqual(update().item.attachmentAssetIds, [image.assetId])
+  assert.equal(update().item.imageAssetIds, undefined)
+  assert.deepEqual(
+    update([first.assetId, image.assetId, second.assetId]).item
+      .attachmentAssetIds,
+    [first.assetId, image.assetId, second.assetId],
+  )
+  assert.equal(
+    queue.peek(f.session.id).params.permissionPreset,
+    'workspace-write',
+  )
+  const before = structuredClone(queue.list(f.session.id))
+  for (const ids of [
+    [first.assetId, first.assetId],
+    ['missing'],
+    Array(5).fill(first.assetId),
+  ]) {
+    assert.throws(() => update(ids))
+    assert.deepEqual(queue.list(f.session.id), before)
+  }
+  const other = f.store.sessions.create(null)
+  const foreign = await f.assets.uploadDocument({
+    sessionId: other.id,
+    fileName: 'foreign.txt',
+    base64: Buffer.from('other').toString('base64'),
+  })
+  assert.throws(() => update([foreign.assetId]))
+  assert.deepEqual(queue.list(f.session.id), before)
+  assert.deepEqual(update([]).item.attachmentAssetIds, [])
+  assert.deepEqual(queue.dequeue(f.session.id).params.attachmentAssetIds, [])
+  assert.equal(update([]).item, null)
+  const schema = CommandSchemaRegistry['queue.update'].params
+  const params = {
+    requestId: 'edit',
+    sessionId: f.session.id,
+    queueId: entry.id,
+    content: 'edited',
+  }
+  assert.deepEqual(
+    schema.parse({ ...params, attachmentAssetIds: [] }).attachmentAssetIds,
+    [],
+  )
+  assert.equal(
+    schema.safeParse({ ...params, attachmentAssetIds: Array(5).fill('id') })
+      .success,
+    false,
+  )
+})

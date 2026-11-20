@@ -218,6 +218,7 @@ const chatCommandHandlers: Record<string, CommandHandler> = {
       requireString(p, 'sessionId'),
       requireString(p, 'queueId'),
       requireString(p, 'content'),
+      CommandSchemaRegistry['queue.update'].params.parse(p).attachmentAssetIds,
     ),
   'queue.remove': (p, { agent }) =>
     agent.removeQueue(

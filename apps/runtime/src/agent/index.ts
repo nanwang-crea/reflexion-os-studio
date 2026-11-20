@@ -1,3 +1,4 @@
+import { updateQueuedMessage } from './session/update-queue.js'
 import type { BrowserAgentService } from '../browser/agent/service.js'
 import {
   userContentParts,
@@ -188,30 +189,21 @@ export class ChatAgent {
     return { resumed }
   }
 
-  /** 修改排队内容：优先沿用显式 skillId,否则按新内容重新解析斜杠。 */
-  updateQueue(sessionId: string, queueId: string, content: string) {
-    const existing = this.queues.get(sessionId, queueId)
-    if (!existing) return { item: null }
-    const session = requireSession(this.store, sessionId)
-    const explicitSkillId = existing.params.skillId
-    // 重解析并记录"生效的技能"：展示与出队执行口径一致
-    // (显式 skillId 优先,否则按新内容识别斜杠)。
-    const resolvedSkillId =
-      resolveSkillInvocation(
-        content,
-        explicitSkillId,
-        this.skills,
-        session.projectId,
-      ).skill?.manifest.id ?? explicitSkillId
-    const updated = this.queues.update(sessionId, queueId, {
-      ...existing.params,
+  updateQueue(
+    sessionId: string,
+    queueId: string,
+    content: string,
+    attachmentAssetIds?: string[],
+  ) {
+    return updateQueuedMessage(
+      this.store,
+      this.queues,
+      this.skills,
+      sessionId,
+      queueId,
       content,
-      skillId: resolvedSkillId,
-    })
-    if (!updated) return { item: null }
-    const item =
-      this.queues.list(sessionId).find((entry) => entry.id === queueId) ?? null
-    return { item }
+      attachmentAssetIds,
+    )
   }
 
   removeQueue(sessionId: string, queueId: string) {

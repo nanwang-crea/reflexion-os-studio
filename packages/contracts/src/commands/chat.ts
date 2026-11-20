@@ -120,12 +120,13 @@ export const chatCommands = {
     }),
   },
   'queue.update': {
-    // 修改排队中消息的内容(斜杠技能随新内容重新解析)。
+    // 省略附件列表保留原引用，显式 [] 清空；与发送入口共用附件预算。
     params: z.object({
       requestId: RequestIdSchema,
       sessionId: z.string().min(1),
       queueId: z.string().min(1),
       content: z.string().min(1),
+      attachmentAssetIds: MessageSendParamsSchema.shape.attachmentAssetIds,
     }),
     result: z.object({ item: QueueEntrySchema.nullable() }),
   },

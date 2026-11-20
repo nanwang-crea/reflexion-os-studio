@@ -189,3 +189,19 @@
     min-width: 0;
   }
 }
+
+.queue-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.queue-editor-actions > :first-child {
+  margin-inline-end: auto;
+}
+
+.queue-list:has(.editing) {
+  max-height: min(60vh, 28rem);
+}

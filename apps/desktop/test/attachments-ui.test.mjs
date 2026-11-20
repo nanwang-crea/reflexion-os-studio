@@ -140,3 +140,198 @@ createRoot(document.getElementById('root')).render(<><Composer placeholder="输�
     await browser.close()
   }
 })
+
+test('queue editor pastes files, enforces total limit, retries uploads once and preserves cancellation', async () => {
+  const built = await build({
+    absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+    stdin: {
+      contents: `import React from 'react'; import {createRoot} from 'react-dom/client';
+import {QueueBar} from './frontend/features/chat/QueueBar';
+import './frontend/styles/style.css';
+const root=createRoot(document.getElementById('root'));
+window.renderQueue=(sessionId)=>root.render(<QueueBar sessionId={sessionId} agentTemplates={[]}/>);
+window.renderQueue('s');`,
+      resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+      loader: 'tsx',
+    },
+    bundle: true,
+    format: 'iife',
+    jsx: 'automatic',
+    write: false,
+    outdir: '/tmp/queue-ui-bundle',
+    plugins: [
+      {
+        name: 'queue-fixture',
+        setup(build) {
+          build.onLoad({ filter: /lib[\\/]transport\.ts$/ }, () => ({
+            contents: `export const transport={onEvent(handler){window.queueListener=handler;return ()=>{window.queueListener=null}}}`,
+          }))
+          build.onLoad({ filter: /api[\\/]client\.ts$/ }, () => ({
+            contents: `
+window.q={id:'q',sessionId:'s',content:'original',attachmentAssetIds:['old'],position:0};
+window.uploads=0;window.deletes=[];window.updates=0;window.resumes=0;window.resumeSessions=[];
+const assets={old:{fileName:'old.txt',mimeType:'text/plain'}};
+export async function request(method,p){
+ if(method==='queue.list')return {items:[{...window.q,sessionId:p.sessionId}],paused:false};
+ if(method==='queue.pause'){if(window.delayPause)await new Promise(resolve=>window.releasePause=resolve);return {paused:!window.alreadyPaused}};
+ if(method==='queue.resume'){window.resumes++;window.resumeSessions.push(p.sessionId);return {resumed:true}};
+ if(method==='asset.read')return {asset:assets[p.assetId],text:'text',base64:null};
+ if(method==='asset.upload_document'){const id='new-'+(++window.uploads);assets[id]={fileName:p.fileName,mimeType:'text/plain'};return {asset:{assetId:id}}};
+ if(method==='asset.delete'){window.deletes.push(p.assetId);return {removed:true}};
+ if(method==='queue.update'){
+ window.updates++;if(window.failUpdate){window.failUpdate=false;throw new Error('save failed')};
+ window.q={...window.q,content:p.content,attachmentAssetIds:p.attachmentAssetIds};
+ window.queueListener?.({type:'queue.changed',sessionId:'s',items:[window.q],paused:true});return {item:window.q};
+ }
+ throw new Error('unexpected '+method);
+}
+export const requestList=request;`,
+          }))
+        },
+      },
+    ],
+  })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 700, height: 800 },
+    })
+    await page.route('https://queue.test/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><meta charset="utf-8"><div id="root"></div>',
+      }),
+    )
+    await page.goto('https://queue.test/')
+    await page.addStyleTag({
+      content: built.outputFiles.find((file) => file.path.endsWith('.css'))
+        .text,
+    })
+    await page.addScriptTag({
+      content: built.outputFiles.find((file) => file.path.endsWith('.js')).text,
+    })
+    await page.getByText('old.txt', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    const editor = page.getByRole('textbox', { name: '编辑待发送消息' })
+    await editor.evaluate((element) => {
+      const data = new DataTransfer()
+      for (let i = 0; i < 3; i++)
+        data.items.add(
+          new File(['text'], 'pasted-' + i + '.txt', { type: 'text/plain' }),
+        )
+      element.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+    })
+    await page.waitForFunction(
+      () => document.querySelectorAll('.composer-image').length === 4,
+    )
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'extra.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('extra'),
+    })
+    assert.match(await page.getByRole('alert').textContent(), /最多 4/)
+    await page
+      .getByRole('button', { name: '移除 old.txt', exact: true })
+      .click()
+    await editor.fill('edited')
+    await page.evaluate(() => {
+      window.failUpdate = true
+    })
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.getByText('save failed', { exact: true }).waitFor()
+    assert.equal(await page.evaluate(() => window.uploads), 3)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await editor.waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => window.uploads), 3)
+    assert.deepEqual(await page.evaluate(() => window.q.attachmentAssetIds), [
+      'new-1',
+      'new-2',
+      'new-3',
+    ])
+    assert.deepEqual(await page.evaluate(() => window.deletes), [])
+    assert.equal(await page.evaluate(() => window.resumes), 1)
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await page
+      .getByRole('button', { name: '移除 pasted-0.txt', exact: true })
+      .click()
+    await editor.fill('discarded')
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    assert.equal(await page.evaluate(() => window.q.content), 'edited')
+    assert.deepEqual(await page.evaluate(() => window.q.attachmentAssetIds), [
+      'new-1',
+      'new-2',
+      'new-3',
+    ])
+    // Cancelling a failed edit only reclaims its own new uploads.
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'cancelled.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('draft'),
+    })
+    await page.evaluate(() => {
+      window.failUpdate = true
+    })
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.getByText('save failed', { exact: true }).waitFor()
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    await page.waitForFunction(() => window.deletes.includes('new-4'))
+    assert.deepEqual(await page.evaluate(() => window.deletes), ['new-4'])
+
+    // A pre-existing pause belongs to the user, not the editor.
+    const resumed = await page.evaluate(() => window.resumes)
+    await page.evaluate(() => {
+      window.alreadyPaused = true
+    })
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await editor.waitFor()
+    await page.getByRole('button', { name: '取消', exact: true }).click()
+    assert.equal(await page.evaluate(() => window.resumes), resumed)
+    await page.evaluate(() => {
+      window.alreadyPaused = false
+    })
+
+    // Removing the entry from another surface must release our edit pause.
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await editor.waitFor()
+    await page.evaluate(() =>
+      window.queueListener({
+        type: 'queue.changed',
+        sessionId: 's',
+        items: [],
+        paused: true,
+      }),
+    )
+    await page.waitForFunction((count) => window.resumes === count + 1, resumed)
+    await page.evaluate(() =>
+      window.queueListener({
+        type: 'queue.changed',
+        sessionId: 's',
+        items: [window.q],
+        paused: false,
+      }),
+    )
+
+    // A late pause response after session switching only resumes its old session.
+    await page.evaluate(() => {
+      window.delayPause = true
+    })
+    await page.getByRole('button', { name: '修改', exact: true }).click()
+    await page.waitForFunction(() => typeof window.releasePause === 'function')
+    await page.evaluate(() => window.renderQueue('other-session'))
+    await page.getByRole('button', { name: '修改', exact: true }).waitFor()
+    await page.evaluate(() => window.releasePause())
+    await page.waitForFunction((count) => window.resumes === count + 2, resumed)
+    assert.equal(await editor.count(), 0)
+    assert.equal(await page.evaluate(() => window.resumeSessions.at(-1)), 's')
+    await page.close()
+  } finally {
+    await browser.close()
+  }
+})
