@@ -11,6 +11,7 @@ export const CoreMutationMethodSchema = z.enum([
   'message.edit_resend',
   'run.retry',
   'workspace.write_file',
+  'workspace.file_mutate',
   'workspace.git_stage',
   'workspace.git_unstage',
   'workspace.git_commit',

@@ -8,9 +8,18 @@ import {
   GitChangeStatusSchema,
   ChangedFileSchema,
 } from '../entities.js'
+import { WorkspaceFileMutationSchema } from '../workspace-file-mutation.js'
 import { RequestIdSchema } from './params.js'
 
 export const workspaceCommands = {
+  'workspace.file_mutate': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      projectId: z.string().min(1),
+      mutation: WorkspaceFileMutationSchema,
+    }),
+    result: z.object({ ok: z.literal(true) }),
+  },
   'workspace.index.start': {
     params: z.object({
       requestId: RequestIdSchema,

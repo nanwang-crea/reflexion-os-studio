@@ -1,0 +1,191 @@
+import * as ContextMenu from '@radix-ui/react-context-menu'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { mutateWorkspaceFile } from '../../../../api/workspace-files'
+import { copyTextToClipboard } from '../../../../lib/clipboard'
+import { showToast } from '../../../../components/Toast'
+import type { WorkspaceFileMutation } from '@reflexion-os-studio/contracts'
+import { DeleteTreeDialog } from './DeleteTreeDialog'
+type TreeAction = WorkspaceFileMutation['action']
+import { InlineTreeEditor } from './InlineTreeEditor'
+import './tree-actions.css'
+
+const parent = (path: string) =>
+  path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '.'
+const child = (path: string, name: string) =>
+  path === '.' ? name : `${path}/${name}`
+
+export function FileTreeContextMenu({
+  projectId,
+  systemReady,
+  children,
+  guardDirtyBuffersThen,
+  onRefresh,
+  onOpenFile,
+  reloadAllTextTabs,
+}: {
+  projectId: string
+  systemReady: boolean
+  children: ReactNode
+  guardDirtyBuffersThen: () => Promise<boolean>
+  onRefresh: () => void
+  onOpenFile: (path: string) => void
+  reloadAllTextTabs?: () => void
+}) {
+  const [target, setTarget] = useState({ path: '.', directory: true })
+  const [action, setAction] = useState<TreeAction | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const container = target.directory ? target.path : parent(target.path)
+  function selectTarget(element: EventTarget | null) {
+    const row =
+      element instanceof Element
+        ? element.closest<HTMLElement>('[data-directory], [data-file]')
+        : null
+    setTarget(
+      row?.dataset.file
+        ? { path: row.dataset.file, directory: false }
+        : { path: row?.dataset.directory ?? '.', directory: true },
+    )
+  }
+  async function submit(name: string) {
+    if (action === null) return
+    if (action === 'move' && name === target.path.split('/').pop()) return
+    const destructive = action === 'move' || action === 'delete'
+    if (destructive && !(await guardDirtyBuffersThen())) return
+    if (!alive.current) return
+    const path =
+      action === 'create' || action === 'mkdir'
+        ? child(container, name)
+        : target.path
+    const mutation =
+      action === 'move'
+        ? ({ action, path, to: child(parent(path), name) } as const)
+        : { action, path }
+    await mutateWorkspaceFile(projectId, mutation)
+    if (!alive.current) return
+    if (destructive) reloadAllTextTabs?.()
+    onRefresh()
+    if (action === 'create') onOpenFile(path)
+    showToast('文件操作已完成', 'success')
+  }
+  return (
+    <>
+      <ContextMenu.Root>
+        <ContextMenu.Trigger asChild disabled={!systemReady}>
+          <div
+            ref={root}
+            className="file-tree-context"
+            onContextMenuCapture={(event) => selectTarget(event.target)}
+            onKeyDownCapture={(event) => {
+              if (
+                !systemReady ||
+                (event.key !== 'ContextMenu' &&
+                  !(event.shiftKey && event.key === 'F10'))
+              )
+                return
+              event.preventDefault()
+              if (!(event.target instanceof HTMLElement)) return
+              const rect = event.target.getBoundingClientRect()
+              event.target.dispatchEvent(
+                new MouseEvent('contextmenu', {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: rect.left + 12,
+                  clientY: rect.bottom,
+                }),
+              )
+            }}
+          >
+            {children}
+          </div>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content
+            className="tree-context-menu"
+            aria-label="文件操作菜单"
+            onCloseAutoFocus={(event) => {
+              if (action !== null) event.preventDefault()
+            }}
+          >
+            <ContextMenu.Label className="tree-context-label">
+              {target.path === '.' ? '工作区根目录' : target.path}
+            </ContextMenu.Label>
+            <ContextMenu.Item
+              className="tree-context-item"
+              onSelect={() => setAction('create')}
+            >
+              新建文件…
+            </ContextMenu.Item>
+            <ContextMenu.Item
+              className="tree-context-item"
+              onSelect={() => setAction('mkdir')}
+            >
+              新建目录…
+            </ContextMenu.Item>
+            <ContextMenu.Separator className="tree-context-separator" />
+            <ContextMenu.Item
+              className="tree-context-item"
+              onSelect={() => {
+                void copyTextToClipboard(target.path).then((ok) =>
+                  showToast(
+                    ok ? '已复制相对路径' : '复制失败',
+                    ok ? 'success' : 'error',
+                  ),
+                )
+              }}
+            >
+              复制相对路径
+            </ContextMenu.Item>
+            <ContextMenu.Item
+              className="tree-context-item"
+              onSelect={onRefresh}
+            >
+              刷新文件树
+            </ContextMenu.Item>
+            {target.path !== '.' && (
+              <>
+                <ContextMenu.Separator className="tree-context-separator" />
+                <ContextMenu.Item
+                  className="tree-context-item"
+                  onSelect={() => setAction('move')}
+                >
+                  重命名…
+                </ContextMenu.Item>
+                <ContextMenu.Item
+                  className="tree-context-item danger"
+                  onSelect={() => setAction('delete')}
+                >
+                  删除…
+                </ContextMenu.Item>
+              </>
+            )}
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+      {action === 'delete' && (
+        <DeleteTreeDialog
+          path={target.path}
+          onSubmit={() => submit('')}
+          onClose={() => setAction(null)}
+        />
+      )}
+      {action !== null && action !== 'delete' && (
+        <InlineTreeEditor
+          key={`${action}:${target.path}`}
+          root={root}
+          action={action}
+          path={action === 'move' ? target.path : container}
+          directory={target.directory}
+          onSubmit={submit}
+          onClose={() => setAction(null)}
+        />
+      )}
+    </>
+  )
+}

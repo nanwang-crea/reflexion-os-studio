@@ -12,3 +12,5 @@ pub(crate) mod upload;
 pub(crate) mod walk;
 
 pub mod chat_archives;
+
+pub(crate) mod ui_mutations;

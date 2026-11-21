@@ -1,0 +1,104 @@
+.file-tree-context {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.tree-context-menu {
+  z-index: 1200;
+  width: 220px;
+  max-width: calc(100vw - 16px);
+  max-height: var(--radix-context-menu-content-available-height);
+  overflow: auto;
+  padding: 5px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg);
+  font-size: 12px;
+}
+.tree-context-label {
+  padding: 6px 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.tree-context-item {
+  padding: 7px 9px;
+  border-radius: 4px;
+  outline: none;
+  cursor: default;
+}
+.tree-context-item[data-highlighted] {
+  background: var(--bg-hover);
+}
+.tree-context-item.danger {
+  color: var(--danger);
+}
+.tree-context-separator {
+  height: 1px;
+  margin: 4px;
+  background: var(--border-subtle);
+}
+.tree-action-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.tree-action-field input {
+  width: 100%;
+  min-width: 0;
+}
+.tree-action-error {
+  color: var(--danger);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tree-action-dialog .dialog-message {
+  overflow-wrap: anywhere;
+}
+
+.tree-inline-editor {
+  background: var(--bg-sidebar);
+  border-radius: 0;
+  gap: 6px;
+  min-height: 30px;
+  overflow: visible;
+  z-index: 3;
+}
+.tree-inline-editor.renaming {
+  position: absolute;
+  inset: 0 0 auto;
+}
+.tree-inline-editor input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 1px 5px;
+  border: 1px solid var(--accent-solid);
+  border-radius: 2px;
+  background: var(--bg-editor);
+  font-size: 12px;
+  line-height: 20px;
+}
+.tree-inline-editor input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.tree-inline-error {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  left: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--danger);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--danger);
+  font-size: 11px;
+  white-space: normal;
+  box-shadow: var(--shadow-sm);
+}

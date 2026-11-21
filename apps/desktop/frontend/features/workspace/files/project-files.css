@@ -8,7 +8,7 @@
 }
 
 .project-files-head {
-  padding: 10px 12px 6px;
+  padding: 14px 16px 10px;
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
@@ -25,15 +25,18 @@
 
 .project-files-tabs {
   display: flex;
-  gap: 2px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 4px;
+  margin: 0 10px 6px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
 }
 
 .project-files-tab {
-  padding: 5px 8px 6px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   font-size: 12px;
@@ -45,7 +48,9 @@
 
 .project-files-tab.active {
   color: var(--text);
-  border-bottom-color: var(--text);
+  background: var(--bg-editor);
+  box-shadow: var(--shadow-sm);
+  font-weight: 500;
 }
 
 .project-files-subtabs {
@@ -108,8 +113,8 @@
   align-items: center;
   gap: 5px;
   flex: none;
-  margin: 8px 8px 4px;
-  padding: 0 7px;
+  margin: 4px 10px 8px;
+  padding: 0 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 7px;
   background: var(--bg-inset);
@@ -122,7 +127,7 @@
 .file-search input {
   width: 100%;
   min-width: 0;
-  padding: 6px 2px;
+  padding: 8px 2px;
   border: 0;
   border-radius: 0;
   background: transparent;

@@ -5,6 +5,8 @@ import type {
   OpenFileTab,
   WorkspaceOpenRequest,
 } from '../../features/workspace/types'
+import { applyFileMutation } from './file-mutation-tabs'
+import { subscribeFileMutations } from '../../lib/workspace-file-events'
 import { transport } from '../../lib/transport'
 import { tabIdOf } from '../../features/workspace/types'
 
@@ -192,6 +194,33 @@ export function useWorkspacePanel(
         )
           return
         current.closeTab(event.path)
+      }),
+    [],
+  )
+
+  useEffect(
+    () =>
+      subscribeFileMutations(({ projectId: changedProject, mutation }) => {
+        if (
+          changedProject !== latest.current.projectId ||
+          (mutation.action !== 'move' && mutation.action !== 'delete')
+        )
+          return
+        const next = applyFileMutation(
+          openTabsRef.current,
+          activeTabIdRef.current,
+          latest.current.dirtyPaths,
+          mutation,
+        )
+        setOpenTabs(
+          (tabs) =>
+            applyFileMutation(tabs, activeTabIdRef.current, new Set(), mutation)
+              .tabs,
+        )
+        setActiveTabId(next.activeId)
+        setDirtyPaths(
+          (paths) => applyFileMutation([], null, paths, mutation).dirtyPaths,
+        )
       }),
     [],
   )

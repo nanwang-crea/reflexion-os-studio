@@ -51,6 +51,7 @@ function keyFor(
   params: Record<string, unknown>,
 ): string {
   if (method.startsWith('workspace.git_')) return `git:${params.projectId}`
+  if (method === 'workspace.file_mutate') return `file-tree:${params.projectId}`
   if (method === 'workspace.write_file')
     return `file:${params.projectId}:${params.path}`
   if (method === 'provider.configure')

@@ -28,6 +28,7 @@ const labels: Record<CoreMutationMethod, string> = {
   'message.send': '发送消息',
   'message.edit_resend': '编辑重发',
   'run.retry': '重新回复',
+  'workspace.file_mutate': '文件操作',
   'workspace.write_file': '保存文件',
   'workspace.git_stage': '暂存',
   'workspace.git_unstage': '取消暂存',

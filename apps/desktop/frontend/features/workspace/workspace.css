@@ -7,6 +7,7 @@
 @import './git/history.css';
 @import './assets/assets.css';
 @import './files/tabs.css';
+@import './files/file-actions.css';
 @import './files/project-files.css';
 @import './preview/splitter.css';
 @import './preview/diff-preview.css';

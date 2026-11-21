@@ -73,3 +73,5 @@ export * from './developer.js'
 export * from './tool-timing.js'
 
 export * from './remote-access.js'
+
+export * from './workspace-file-mutation.js'

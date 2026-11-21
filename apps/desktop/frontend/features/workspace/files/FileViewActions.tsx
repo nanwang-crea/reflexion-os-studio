@@ -30,19 +30,31 @@ export function FileViewActions({
 
   const conflict = state?.externalChanged === true
   const dirty = state?.dirty === true
+  const saving = state?.saving === true
   const status = [
     conflict && {
       label: '磁盘内容已变化',
       className: 'content-conflict-status',
     },
+    saving && { label: '正在保存…', className: 'content-edit-status' },
     dirty && { label: '未保存', className: 'content-edit-status' },
     saved && { label: '已保存', className: 'content-save-status' },
-  ].find(Boolean)
+  ].find(Boolean) || {
+    label: editing ? '编辑模式' : '只读预览',
+    className: 'content-mode-status',
+  }
   const reloadLabel = conflict ? '重新加载' : '刷新预览'
 
   return createPortal(
     <div className="file-view-actions" role="group" aria-label="文件操作">
-      {status && <span className={status.className}>{status.label}</span>}
+      <span
+        className={`file-view-status ${status.className}`}
+        role="status"
+        aria-live="polite"
+        title={status.label}
+      >
+        {status.label}
+      </span>
       {onCopy && (
         <button
           type="button"
@@ -78,7 +90,7 @@ export function FileViewActions({
           type="button"
           className="file-view-icon-button"
           onClick={onReload}
-          disabled={refreshDisabled}
+          disabled={refreshDisabled || saving}
           aria-label={reloadLabel}
           title={conflict ? '磁盘内容已变化，重新加载' : reloadLabel}
         >
@@ -89,7 +101,8 @@ export function FileViewActions({
         <>
           <button
             type="button"
-            className="ghost file-action"
+            className="file-discard-action"
+            disabled={saving}
             onClick={onDiscard}
           >
             还原
@@ -98,10 +111,10 @@ export function FileViewActions({
             type="button"
             className="file-save-action"
             onClick={onSave}
-            disabled={state?.saving}
+            disabled={saving}
             title={IS_MAC ? '保存（⌘S）' : '保存（Ctrl+S）'}
           >
-            {state?.saving ? '保存中…' : '保存'}
+            {saving ? '保存中…' : '保存'}
           </button>
         </>
       )}

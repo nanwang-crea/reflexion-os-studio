@@ -54,6 +54,7 @@ fn handle_request_sync(request: &Value) -> (Value, bool) {
         Some("file.write") => finish(id, handlers::handle_file_write(params)),
         Some("file.write_stream") => finish(id, handlers::handle_file_write_stream(params)),
         Some("file.edit") => finish(id, handlers::handle_file_edit(params)),
+        Some("workspace.file_mutate") => finish(id, filesystem::ui_mutations::handle(params)),
         Some("file.delete") => finish(id, handlers::handle_file_delete(params)),
         Some("file.move") => finish(id, handlers::handle_file_move(params)),
         Some("file.mkdir") => finish(id, handlers::handle_file_mkdir(params)),
@@ -246,7 +247,7 @@ fn main() {
         if request
             .get("method")
             .and_then(Value::as_str)
-            .is_some_and(|method| method.starts_with("file."))
+            .is_some_and(|method| method.starts_with("file.") || method == "workspace.file_mutate")
         {
             filesystem::dispatch::submit(request, handle_request_sync);
             continue;

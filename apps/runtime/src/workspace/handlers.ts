@@ -2,6 +2,7 @@ import type { FileRevision } from '@reflexion-os-studio/contracts'
 import { CommandError } from '../agent/errors.js'
 import { extractRevision } from '../agent/tools/read-state.js'
 import { requireString, type CommandHandler } from '../command-utils.js'
+import { workspaceFileMutationHandlers } from './handlers-files-mutate.js'
 import { workspaceFileState } from './file-state.js'
 import { workspaceGitCommandHandlers } from './handlers-git.js'
 import {
@@ -215,6 +216,7 @@ export const workspaceCommandHandlers: Record<string, CommandHandler> = {
   },
   // Git 域（只读查询 + 历史 + 写操作）在 handlers-git.ts，按域合并注册。
   ...workspaceGitCommandHandlers,
+  ...workspaceFileMutationHandlers,
 }
 
 function previewMimeType(path: string): string {

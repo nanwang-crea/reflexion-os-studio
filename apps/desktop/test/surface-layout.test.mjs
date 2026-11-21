@@ -47,6 +47,7 @@ test('shared surface expands files, retains drafts across browser switches and r
         loader: 'tsx',
       },
       bundle: true,
+      loader: { '.ttf': 'dataurl' },
       format: 'iife',
       define: { 'import.meta.env.VITE_TERMINAL_DISABLED': '"0"' },
       jsx: 'automatic',

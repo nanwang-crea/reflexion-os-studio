@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { OpenFileTab } from '../types'
 import { tabIdOf } from '../types'
+import { FileIcon } from '../../../ui/icons'
 
 /** 转义 CSS 选择器属性值中的特殊字符，tabId 可含 `.`、`/`、`#` 等。 */
 function cssEscape(value: string): string {
@@ -243,12 +244,15 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
                 title={tab.path}
                 onClick={() => props.onSelectTab(id)}
               >
+                <span className="file-tab-icon" aria-hidden="true">
+                  <FileIcon />
+                </span>
+                <span className="file-tab-name">{fileName}</span>
                 {active && parents && (
                   <span className="file-tab-location" aria-hidden="true">
-                    {parents} <span>›</span>
+                    {parents}
                   </span>
                 )}
-                <span className="file-tab-name">{fileName}</span>
               </button>
               {dirty && <span className="file-tab-dirty" aria-hidden="true" />}
               <button

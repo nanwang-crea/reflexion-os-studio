@@ -1,3 +1,4 @@
+import { FileTreeContextMenu } from './actions/FileTreeContextMenu'
 import { EmptyState } from '../../../components/feedback/EmptyState'
 import { isComposing } from '../../../lib/keyboard'
 import { useEffect, useRef, useState } from 'react'
@@ -211,16 +212,26 @@ export function ProjectFiles(props: ProjectFilesProps): React.JSX.Element {
                 onOpenFile={props.onOpenFile}
               />
             ) : (
-              <FileTree
+              <FileTreeContextMenu
                 key={project.id}
-                refreshEpoch={treeEpoch}
                 projectId={project.id}
                 systemReady={props.systemReady}
-                activePath={props.activePath}
-                gitStatus={gitStatusMap}
-                onOpenFile={props.onOpenFile}
+                guardDirtyBuffersThen={props.guardDirtyBuffersThen}
+                reloadAllTextTabs={props.reloadAllTextTabs}
                 onRefresh={() => setTreeEpoch((epoch) => epoch + 1)}
-              />
+                onOpenFile={props.onOpenFile}
+              >
+                <FileTree
+                  key={project.id}
+                  refreshEpoch={treeEpoch}
+                  projectId={project.id}
+                  systemReady={props.systemReady}
+                  activePath={props.activePath}
+                  gitStatus={gitStatusMap}
+                  onOpenFile={props.onOpenFile}
+                  onRefresh={() => setTreeEpoch((epoch) => epoch + 1)}
+                />
+              </FileTreeContextMenu>
             )}
           </>
         ) : view === 'git' ? (

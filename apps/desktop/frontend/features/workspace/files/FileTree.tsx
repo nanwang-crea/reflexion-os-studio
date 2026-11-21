@@ -322,6 +322,8 @@ export function FileTree(props: FileTreeProps): React.JSX.Element {
           className={`tree-row tree-dir${isExpanded ? ' open' : ''}`}
           style={{ paddingLeft: `${12 + depth * 16}px` }}
           data-directory={path}
+          aria-expanded={isExpanded}
+          title={path === '.' ? '工作区根目录' : path}
           onClick={(event) => {
             clickedDirectory.current = event.currentTarget
             toggle(path)
@@ -332,11 +334,14 @@ export function FileTree(props: FileTreeProps): React.JSX.Element {
           </span>
           <FolderIcon />
           <span className="tree-name">
-            {path === '.' ? '（工作区根目录）' : basename(path)}
+            {path === '.' ? '工作区根目录' : basename(path)}
           </span>
         </button>
         {isExpanded && (
-          <ul className="tree-children">
+          <ul
+            className="tree-children"
+            style={{ backgroundPositionX: `${19 + depth * 16}px` }}
+          >
             {state === 'loading' && !hasAnyEntries(dirEntries) && (
               <li className="tree-hint">加载中…</li>
             )}
@@ -371,6 +376,10 @@ export function FileTree(props: FileTreeProps): React.JSX.Element {
                       style={{ paddingLeft: `${12 + (depth + 1) * 16}px` }}
                       onClick={() => props.onOpenFile(entry.path)}
                       title={entry.path}
+                      data-file={entry.path}
+                      aria-current={
+                        props.activePath === entry.path ? 'page' : undefined
+                      }
                     >
                       <span className="tree-file-icon">
                         <FileIcon />
