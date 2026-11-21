@@ -1,3 +1,4 @@
+import { getPopoverBoundary } from './popover-boundary'
 import { useState } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronIcon } from '../../ui/icons'
@@ -45,6 +46,7 @@ export function GroupedSelect(props: {
           side="top"
           align="end"
           sideOffset={6}
+          collisionBoundary={getPopoverBoundary(trigger)}
           collisionPadding={8}
           onEscapeKeyDown={(event) => event.stopPropagation()}
         >
@@ -63,6 +65,7 @@ export function GroupedSelect(props: {
                 <Menu.SubContent
                   className="ui-grouped-menu"
                   sideOffset={4}
+                  collisionBoundary={getPopoverBoundary(trigger)}
                   collisionPadding={8}
                 >
                   <Menu.RadioGroup

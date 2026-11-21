@@ -45,8 +45,14 @@
 }
 .ui-select-menu {
   z-index: 1000;
-  min-width: var(--radix-select-trigger-width);
-  max-width: calc(100vw - 16px);
+  min-width: min(
+    var(--radix-select-trigger-width),
+    var(--radix-select-content-available-width)
+  );
+  max-width: min(
+    calc(100vw - 16px),
+    var(--radix-select-content-available-width)
+  );
   max-height: min(320px, var(--radix-select-content-available-height));
   overflow: hidden;
   padding: 6px;

@@ -1,3 +1,4 @@
+import { getPopoverBoundary } from './popover-boundary'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import * as Primitive from '@radix-ui/react-popover'
 import './popover.css'
@@ -24,6 +25,7 @@ export function Popover(props: {
           side={props.side ?? 'bottom'}
           align="start"
           sideOffset={4}
+          collisionBoundary={getPopoverBoundary(trigger)}
           collisionPadding={8}
           aria-label={props.label}
         >

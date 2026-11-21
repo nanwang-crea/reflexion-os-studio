@@ -1,3 +1,4 @@
+import { getPopoverBoundary } from './popover-boundary'
 import { Children, isValidElement, useState, type ReactNode } from 'react'
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { ChevronIcon } from '../../ui/icons'
@@ -81,6 +82,7 @@ export function Select(props: Props) {
           className="ui-select-menu"
           position="popper"
           sideOffset={4}
+          collisionBoundary={getPopoverBoundary(trigger)}
           collisionPadding={8}
           onMouseDown={(event) => event.stopPropagation()}
           onEscapeKeyDown={(event) => event.stopPropagation()}

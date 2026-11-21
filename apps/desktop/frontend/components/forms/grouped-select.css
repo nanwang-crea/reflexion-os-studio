@@ -1,7 +1,11 @@
 .ui-grouped-menu {
   z-index: 1000;
-  min-width: 180px;
-  max-width: min(320px, calc(100vw - 16px));
+  min-width: min(180px, var(--radix-dropdown-menu-content-available-width));
+  max-width: min(
+    320px,
+    calc(100vw - 16px),
+    var(--radix-dropdown-menu-content-available-width)
+  );
   max-height: min(360px, var(--radix-dropdown-menu-content-available-height));
   overflow-y: auto;
   padding: 6px;
