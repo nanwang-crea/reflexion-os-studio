@@ -178,6 +178,7 @@ test('independent Agent settings preserve user browser preferences, persist disp
         approval: 'follow-session',
         source: 'auto',
         lifetime: 'session',
+        searchResultWaitMs: 3500,
       },
     )
     agentHandlers['agent_browser_settings.update'](
@@ -270,4 +271,60 @@ test('reply retention defaults for old settings, persists and ordinary-browser w
   } finally {
     reopened.close()
   }
+})
+
+test('search wait defaults, persists, rejects invalid values and cannot be reset by ordinary browser settings', async () => {
+  const { AgentBrowserSettingsSchema } =
+    await import('@reflexion-os-studio/contracts')
+  const { agentBrowserSettingsCommandHandlers: handlers } =
+    await import('../dist/browser/agent/handlers.js')
+  const { browserSettingsCommandHandlers: userHandlers } =
+    await import('../dist/browser-settings/handlers.js')
+  const dir = mkdtempSync(join(tmpdir(), 'search-wait-setting-'))
+  const store = new Store(dir)
+  let revoked = 0
+  const context = { store, browser: { revoke: () => revoked++ } }
+  const oldUserSettings = store.browserSettings.get()
+  const current = handlers['agent_browser_settings.get']({}, context).settings
+  assert.equal(current.searchResultWaitMs, 3500)
+  handlers['agent_browser_settings.update'](
+    { settings: { ...current, searchResultWaitMs: 10000 } },
+    context,
+  )
+  assert.equal(revoked, 1) // disabled default revokes; use enabled configuration below to test a timing-only update
+  handlers['agent_browser_settings.update'](
+    { settings: { ...current, enabled: true, searchResultWaitMs: 10000 } },
+    context,
+  )
+  const before = revoked
+  handlers['agent_browser_settings.update'](
+    { settings: { ...current, enabled: true, searchResultWaitMs: 0 } },
+    context,
+  )
+  assert.equal(revoked, before)
+  userHandlers['browser_settings.update'](
+    { settings: oldUserSettings },
+    context,
+  )
+  assert.equal(
+    handlers['agent_browser_settings.get']({}, context).settings
+      .searchResultWaitMs,
+    0,
+  )
+  store.close()
+  const reopened = new Store(dir)
+  try {
+    assert.equal(
+      reopened.browserSettings.get().agentBrowserSearchResultWaitMs,
+      0,
+    )
+  } finally {
+    reopened.close()
+  }
+  for (const invalid of [-1, 15001, 3.5, NaN, Infinity])
+    assert.equal(
+      AgentBrowserSettingsSchema.safeParse({ searchResultWaitMs: invalid })
+        .success,
+      false,
+    )
 })

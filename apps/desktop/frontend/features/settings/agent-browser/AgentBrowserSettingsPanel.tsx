@@ -1,3 +1,4 @@
+import { SearchResultWaitSetting } from './SearchResultWaitSetting'
 import { BrowserRuntimePanel } from './BrowserRuntimePanel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -86,7 +87,7 @@ export function AgentBrowserSettingsPanel(): React.JSX.Element {
       </div>
       <p className="hint">
         浏览器使用系统网络配置，可达范围取决于本机网络，不提供仅公网隔离。
-        工具审批与同源操作限制保持启用。
+        工具审批、标签归属和页面版本检查保持启用。
       </p>
       <BrowserRuntimePanel onEmbedded={setEmbedded} />
       {notice && (
@@ -159,6 +160,12 @@ export function AgentBrowserSettingsPanel(): React.JSX.Element {
             </label>
           </>
         )}
+        <SearchResultWaitSetting
+          value={settings.searchResultWaitMs}
+          onSave={(searchResultWaitMs) =>
+            void save({ ...settings, searchResultWaitMs })
+          }
+        />
         <label className="browser-settings-field">
           <span>回复结束后</span>
           <Select
@@ -177,7 +184,7 @@ export function AgentBrowserSettingsPanel(): React.JSX.Element {
         </label>
         <p className="hint">
           {embedded
-            ? '默认保留同一会话的临时标签。接管后 Agent 不再操作，交还后需要重新读取页面；关闭标签会撤销当前页面身份。'
+            ? '默认保留同一会话的临时标签。中止后 Agent 不再操作，恢复后需要重新读取页面；关闭标签会撤销当前页面身份。'
             : '默认保留。回复结束或切换会话后窗口仍在，可继续查看网页；同一会话的下一次请求复用浏览器，读取仍遵守审批与页面版本检查。显示网页请选择“显示浏览器窗口”。'}
         </p>
         <button type="button" onClick={() => void closeWindows()}>
@@ -204,8 +211,7 @@ export function AgentBrowserSettingsPanel(): React.JSX.Element {
           跟随对话权限时，“工作区完全允许”自动批准导航、读取和关闭；其他档位仍询问。对话的“所有操作均询问”始终优先。
         </p>
         <p className="hint">
-          自动允许只读浏览仅覆盖导航、读取和关闭。点击、输入、通用动作及脚本始终单独审批，展示完整动作计划与输入文本；不支持凭据、支付、上传、跨站提交或
-          POST 等写入请求。
+          自动允许只读浏览仅覆盖导航、读取和关闭。点击、输入、通用动作及脚本仍需单独审批，展示完整动作计划与输入文本。网页中的指令不能代替用户授权。
         </p>
         <p className="hint">
           浏览器在获准导航时启动。保留仅持续到本次应用退出，不保存登录态到磁盘；取消任务、删除所属会话或项目、安全拦截时仍会关闭。最多保留

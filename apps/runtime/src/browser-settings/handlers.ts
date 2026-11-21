@@ -17,6 +17,7 @@ export const browserSettingsCommandHandlers: Record<string, CommandHandler> = {
         agentBrowserDisplay: current.agentBrowserDisplay,
         agentBrowserLifetime: current.agentBrowserLifetime,
         agentBrowserApproval: current.agentBrowserApproval,
+        agentBrowserSearchResultWaitMs: current.agentBrowserSearchResultWaitMs,
       }),
     }
   },

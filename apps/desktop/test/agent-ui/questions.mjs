@@ -45,6 +45,39 @@ export async function verifyQuestions(page) {
   await page.getByText('实际对话正文', { exact: true }).waitFor()
   await page.getByRole('button', { name: '展开问题', exact: true }).click()
   assert.equal(await page.getByRole('radio').last().isChecked(), true)
+  const heading = page.locator('.user-question-heading strong')
+  const headingBox = await heading.boundingBox()
+  await page.mouse.move(headingBox.x + 10, headingBox.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(headingBox.x + 40, headingBox.y - 90, { steps: 8 })
+  await page.mouse.up()
+  await page.locator('.user-question-card.floating').waitFor()
+  const card = page.locator('.user-question-card')
+  const beforeResize = await card.boundingBox()
+  const handle = await page
+    .getByRole('button', { name: '调整提问窗口大小' })
+    .boundingBox()
+  await page.mouse.move(handle.x + 10, handle.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(handle.x - 90, handle.y + 30, { steps: 8 })
+  await page.mouse.up()
+  const afterResize = await card.boundingBox()
+  assert.ok(afterResize.width < beforeResize.width)
+  await page.setViewportSize({ width: 360, height: 420 })
+  await page.waitForFunction(() => {
+    const rect = document
+      .querySelector('.user-question-card')
+      .getBoundingClientRect()
+    return (
+      rect.left >= 0 &&
+      rect.top >= 0 &&
+      rect.right <= innerWidth &&
+      rect.bottom <= innerHeight
+    )
+  })
+  await page.getByRole('button', { name: '归位', exact: true }).click()
+  assert.equal(await page.locator('.user-question-card.floating').count(), 0)
+  assert.equal(await page.getByRole('radio').last().isChecked(), true)
   await page.getByRole('button', { name: '提交回答', exact: true }).click()
   await page.waitForFunction(() => window.questionAnswers?.length === 1)
   assert.equal(

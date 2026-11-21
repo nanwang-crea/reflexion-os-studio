@@ -94,11 +94,15 @@
   align-items: center;
   justify-content: center;
   z-index: 1000;
+  padding: 8px;
+  overflow: auto;
 }
 .danger-dialog {
   width: min(520px, calc(100vw - 48px));
-  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   border: 1px solid var(--danger);
   border-radius: 14px;
   background: var(--bg-elevated);

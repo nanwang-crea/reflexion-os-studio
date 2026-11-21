@@ -1,14 +1,9 @@
-use super::registry::{Bounds, Policy};
+use super::registry::Bounds;
 use cef::*;
-use std::sync::Arc;
 #[cfg(target_os = "windows")]
 use tauri::Manager;
 
-pub fn window_info(
-    app: &tauri::AppHandle,
-    _id: u32,
-    _policy: Arc<Policy>,
-) -> Result<WindowInfo, String> {
+pub fn window_info(app: &tauri::AppHandle, _id: u32) -> Result<WindowInfo, String> {
     #[cfg(target_os = "windows")]
     let window = app
         .get_webview_window("main")
@@ -17,7 +12,7 @@ pub fn window_info(
     let parent = {
         super::container::ensure(app)?;
         let embedding = super::container::current(app)?;
-        super::input::create(_id, &embedding.root, _policy)?
+        super::input::create(_id, &embedding.root)?
     };
     #[cfg(target_os = "windows")]
     let parent = window.hwnd().map_err(|_| "native window unavailable")?.0;
@@ -41,7 +36,6 @@ pub fn layout(
     _id: u32,
     bounds: Bounds,
     active: bool,
-    locked: bool,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     let window = app
@@ -119,7 +113,7 @@ pub fn layout(
         }
         if bounds.width <= 0.0 || bounds.height <= 0.0 {
             ShowWindow(handle as _, 0);
-            EnableWindow(handle as _, (!locked) as i32);
+            EnableWindow(handle as _, 1);
             return Ok(());
         }
         let scale = window.scale_factor().map_err(|_| "CEF DPI unavailable")?;
@@ -133,9 +127,9 @@ pub fn layout(
             0x0014,
         );
         ShowWindow(handle as *mut std::ffi::c_void, if visible { 5 } else { 0 });
-        EnableWindow(handle as *mut std::ffi::c_void, (!locked) as i32);
+        EnableWindow(handle as *mut std::ffi::c_void, 1);
     }
-    if locked || !visible {
+    if !visible {
         host.set_focus(0);
     }
     Ok(())

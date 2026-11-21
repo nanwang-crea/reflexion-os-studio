@@ -137,7 +137,15 @@ export class BrowserAgentService {
         this.release(runId)
         return { closed: true }
       }
-      const raw = await current.client.callTool(operation, args, signal)
+      const raw = await current.client.callTool(
+        operation,
+        {
+          ...args,
+          __searchResultWaitMs:
+            this.store.browserSettings.get().agentBrowserSearchResultWaitMs,
+        },
+        signal,
+      )
       if (
         signal.aborted ||
         !this.enabled ||

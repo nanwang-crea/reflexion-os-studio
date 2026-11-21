@@ -26,6 +26,7 @@ export const agentBrowserSettingsCommandHandlers: Record<
     return {
       settings: {
         source: stored.agentBrowserSource,
+        searchResultWaitMs: stored.agentBrowserSearchResultWaitMs,
         lifetime: stored.agentBrowserLifetime,
         enabled: stored.agentBrowserEnabled,
         display: stored.agentBrowserDisplay,
@@ -48,6 +49,7 @@ export const agentBrowserSettingsCommandHandlers: Record<
     store.browserSettings.upsert({
       ...current,
       agentBrowserSource: next.source,
+      agentBrowserSearchResultWaitMs: next.searchResultWaitMs,
       agentBrowserLifetime: next.lifetime,
       agentBrowserEnabled: next.enabled,
       agentBrowserDisplay: next.display,

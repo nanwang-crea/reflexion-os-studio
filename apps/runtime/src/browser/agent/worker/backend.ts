@@ -11,6 +11,7 @@ import { type Browser, type BrowserContext } from 'playwright'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { connectBrowserMcp } from './connection.js'
 import {
+  AgentBrowserSearchResultWaitMsSchema,
   AgentBrowserPageSchema,
   BrowserPlanSchema,
   AgentBrowserClickSchema,
@@ -33,6 +34,13 @@ export class PlaywrightBackend {
   private tabId: string | null = null
   private generation = 0
   private output: string | null = null
+  private searchResultWaitMs =
+    AgentBrowserSearchResultWaitMsSchema.parse(undefined)
+
+  configureObservation(searchResultWaitMs: unknown): void {
+    this.searchResultWaitMs =
+      AgentBrowserSearchResultWaitMsSchema.parse(searchResultWaitMs)
+  }
 
   constructor(
     private readonly display: AgentBrowserDisplay = 'headless',
@@ -228,8 +236,10 @@ export class PlaywrightBackend {
   private async capture(): Promise<AgentBrowserDocument> {
     await this.embedded?.assertControl()
     const generation = this.generation
-    const document = await observeBrowserPage(this.context, (name, args) =>
-      this.call(name, args),
+    const document = await observeBrowserPage(
+      this.context,
+      (name, args) => this.call(name, args),
+      this.searchResultWaitMs,
     )
     if (!this.tabId || generation !== this.generation)
       throw new Error('browser_closed')

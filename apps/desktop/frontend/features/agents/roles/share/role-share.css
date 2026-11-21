@@ -1,6 +1,6 @@
 .role-share-dialog {
   width: min(620px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 32px);
   box-sizing: border-box;
   overflow: auto;
   padding: 20px;

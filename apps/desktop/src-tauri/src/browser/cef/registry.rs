@@ -61,7 +61,7 @@ pub fn attach(app: &tauri::AppHandle, lease: Option<Lease>) -> Result<(), String
     } else {
         super::contexts::user(app)?
     };
-    let info = super::viewport::window_info(app, id, policy.clone())?;
+    let info = super::viewport::window_info(app, id)?;
     let mut client = super::client::GuestClient::new(app.clone(), id, policy.clone());
     let url = lease
         .as_ref()
@@ -105,11 +105,11 @@ pub fn refresh(app: &tauri::AppHandle) -> Result<(), String> {
             r.guests
                 .iter()
                 .filter(|(_, g)| !g.closing)
-                .map(|(id, g)| (*id, g.browser.clone(), g.policy.clone()))
+                .map(|(id, g)| (*id, g.browser.clone()))
                 .collect::<Vec<_>>(),
         )
     });
-    for (id, browser, policy) in guests {
+    for (id, browser) in guests {
         #[cfg(feature = "cef-acceptance")]
         eprintln!(
             "[cef-viewport] id={id} active={} visible={} bounds={}x{}",
@@ -118,14 +118,7 @@ pub fn refresh(app: &tauri::AppHandle) -> Result<(), String> {
             bounds.width,
             bounds.height
         );
-        super::viewport::layout(
-            app,
-            &browser,
-            id,
-            bounds,
-            active == Some(id),
-            policy.locked.load(Ordering::Acquire),
-        )?;
+        super::viewport::layout(app, &browser, id, bounds, active == Some(id))?;
     }
     Ok(())
 }
@@ -163,12 +156,6 @@ pub fn control(app: &tauri::AppHandle, action: &Action) -> Result<(), String> {
                 .map(|g| (g.browser.clone(), g.policy.clone()))
         })
         .ok_or("CEF page unavailable")?;
-    if policy.origin.is_some()
-        && policy.locked.load(Ordering::Acquire)
-        && !matches!(action, Action::Status | Action::Takeover | Action::Resume)
-    {
-        return Err("Agent 标签的导航和页面工具由任务管理，请新建普通标签浏览".into());
-    }
     match action {
         Action::Navigate { url } => {
             let url = crate::browser::policy::guest_url(url, crate::browser::policy::dev_url(app))?;

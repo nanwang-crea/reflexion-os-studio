@@ -69,7 +69,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const invoke = async () => {
     try {
-      const { name, arguments: args } = request.params
+      const { name, arguments: raw } = request.params
+      const { __searchResultWaitMs, ...args } = raw ?? {}
+      backend.configureObservation(__searchResultWaitMs)
       let result: unknown
       if (name === 'execute') result = await backend.execute(args)
       else if (name === 'navigate') {

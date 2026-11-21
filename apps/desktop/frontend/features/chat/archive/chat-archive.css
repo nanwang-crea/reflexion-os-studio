@@ -1,6 +1,6 @@
 .chat-import-dialog {
   width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 32px);
   overflow: auto;
 }
 .chat-import-dialog p,

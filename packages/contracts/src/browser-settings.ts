@@ -8,6 +8,8 @@ export const BrowserSettingsSchema = z.strictObject({
   agentBrowserEnabled: AgentBrowserSettingsSchema.shape.enabled,
   agentBrowserDisplay: AgentBrowserSettingsSchema.shape.display,
   agentBrowserLifetime: AgentBrowserSettingsSchema.shape.lifetime,
+  agentBrowserSearchResultWaitMs:
+    AgentBrowserSettingsSchema.shape.searchResultWaitMs,
   agentBrowserApproval: AgentBrowserSettingsSchema.shape.approval,
   mode: z.enum(['embedded', 'system']),
   defaultRoute: z.enum(['embedded', 'system']),

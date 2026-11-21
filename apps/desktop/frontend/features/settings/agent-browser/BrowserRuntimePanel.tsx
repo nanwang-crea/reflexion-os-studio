@@ -13,8 +13,8 @@ export function BrowserRuntimePanel({
       <section className="browser-settings-card" aria-label="浏览器组件">
         <h4>内置 CEF 浏览器</h4>
         <p className="hint">
-          Agent 与右侧浏览器使用同一个页面。无需另外下载
-          Chromium，可在面板中接管操作并交还 Agent。
+          Agent 与右侧浏览器使用同一个页面。无需另外下载 Chromium，Agent
+          工作时也可直接浏览和操作页面，并可随时中止其对此页的操作。
         </p>
         <p role="status">{runtime.version} · 随应用更新</p>
       </section>

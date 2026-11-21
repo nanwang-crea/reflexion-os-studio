@@ -23,8 +23,16 @@ export type AgentBrowserLaunch = z.infer<typeof AgentBrowserLaunchSchema>
 
 export const AgentBrowserLifetimeSchema = z.enum(['session', 'run'])
 
+export const AgentBrowserSearchResultWaitMsSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(15000)
+  .default(3500)
+
 export const AgentBrowserSettingsSchema = z.strictObject({
   source: AgentBrowserSourceSchema.default('auto'),
+  searchResultWaitMs: AgentBrowserSearchResultWaitMsSchema,
   lifetime: AgentBrowserLifetimeSchema.default('session'),
   enabled: z.boolean().default(false),
   display: AgentBrowserDisplaySchema.default('headed'),

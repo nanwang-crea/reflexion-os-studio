@@ -22,7 +22,9 @@ function fixture(t, lifetime = 'session') {
         disposeAndWait: async () => {
           worker.disposed = true
         },
-        callTool: async (operation) => {
+        callTool: async (operation, args) => {
+          worker.calls ??= []
+          worker.calls.push({ operation, args })
           if (operation === 'navigate')
             worker.page = {
               tabId: worker.page?.tabId ?? randomUUID(),
@@ -152,4 +154,21 @@ test('cascaded child-session deletion also releases retained browser workers', a
   f.removedSessions.add('child')
   f.browser.releaseSession('root')
   assert.ok(f.workers.every((worker) => worker.disposed))
+})
+
+test('search wait changes apply on the next read of a retained page without recreating its worker', async (t) => {
+  const f = fixture(t)
+  f.settings.agentBrowserSearchResultWaitMs = 3500
+  const first = await f.navigate('chat', 'run1')
+  assert.equal(f.workers[0].calls.at(-1).args.__searchResultWaitMs, 3500)
+  f.browser.finishRun('run1')
+  f.settings.agentBrowserSearchResultWaitMs = 10000
+  await f.read('chat', 'run2', first.page)
+  assert.equal(f.workers[0].calls.at(-1).args.__searchResultWaitMs, 10000)
+  f.settings.agentBrowserSearchResultWaitMs = 0
+  await f.read('chat', 'run2', first.page)
+  assert.equal(f.workers[0].calls.at(-1).args.__searchResultWaitMs, 0)
+  assert.equal(f.workers.length, 1)
+  assert.equal(f.workers[0].connects, 1)
+  assert.equal(f.workers[0].disposed, false)
 })

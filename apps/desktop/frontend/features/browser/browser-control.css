@@ -1,5 +1,6 @@
 .browser-agent-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -14,4 +15,13 @@
   padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+.browser-agent-control > span {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.browser-agent-control button {
+  margin-left: auto;
 }

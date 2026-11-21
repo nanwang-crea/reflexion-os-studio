@@ -20,13 +20,15 @@ export class EmbeddedBrowserClient {
   }
   async callTool(
     operation: string,
-    args: Record<string, unknown>,
+    raw: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<string> {
     signal.throwIfAborted()
     const backend = this.backend
     if (!backend || this.disposed) throw new Error('browser_closed')
     try {
+      const { __searchResultWaitMs, ...args } = raw
+      backend.configureObservation(__searchResultWaitMs)
       let result: unknown
       if (operation === 'navigate') {
         const input = AgentBrowserNavigateSchema.parse(args)

@@ -105,3 +105,57 @@
 .user-question-actions[hidden] {
   display: none;
 }
+
+.user-question-card {
+  position: relative;
+}
+.user-question-card.floating {
+  position: fixed;
+  z-index: 80;
+  max-height: none;
+  margin: 0;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.user-question-card.floating .user-question-body {
+  flex: 1;
+}
+.user-question-heading {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.user-question-window-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.user-question-heading .ghost {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.user-question-resize {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+  font-size: 12px;
+}
+.user-question-actions {
+  padding-right: 12px;
+}
+.user-question-heading:focus-visible,
+.user-question-resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

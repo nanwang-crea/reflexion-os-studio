@@ -1,4 +1,6 @@
+import { createPortal } from 'react-dom'
 import { useId, useMemo, useState } from 'react'
+import { useQuestionWindow } from './useQuestionWindow'
 import { PlanReview } from './PlanReview'
 import './user-question.css'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
@@ -13,6 +15,7 @@ export function UserQuestionCard(props: {
     answers: UserQuestionAnswer[],
   ) => Promise<boolean>
 }): React.JSX.Element {
+  const windowState = useQuestionWindow()
   const bodyId = useId()
   const [collapsed, setCollapsed] = useState(false)
   const [selected, setSelected] = useState<Record<string, string[]>>({})
@@ -46,28 +49,57 @@ export function UserQuestionCard(props: {
     if (!accepted) setSubmitting(false)
   }
 
-  return (
+  const card = (
     <section
-      className="user-question-card"
+      ref={windowState.cardRef}
+      data-browser-occluder={windowState.frame ? '' : undefined}
+      className={`user-question-card${windowState.frame ? ' floating' : ''}`}
+      style={
+        windowState.frame
+          ? {
+              ...windowState.frame,
+              height: collapsed ? undefined : windowState.frame.height,
+            }
+          : undefined
+      }
       aria-label={
         props.interaction.kind === 'plan_approval' ? '计划审批' : 'Agent 提问'
       }
     >
-      <header className="user-question-heading">
+      <header
+        className="user-question-heading"
+        tabIndex={0}
+        aria-label="移动提问窗口，可拖动或使用方向键"
+        title="拖动标题栏移动窗口"
+        onPointerDown={(event) => windowState.start(event, 'move')}
+        onKeyDown={(event) => windowState.keyboard(event, 'move')}
+      >
         <strong>
           {props.interaction.kind === 'plan_approval'
             ? '计划审批'
             : 'Agent 提问'}
         </strong>
-        <button
-          type="button"
-          className="ghost"
-          aria-expanded={!collapsed}
-          aria-controls={bodyId}
-          onClick={() => setCollapsed((current) => !current)}
-        >
-          {collapsed ? '展开问题' : '收起问题'}
-        </button>
+        <div className="user-question-window-actions">
+          {windowState.frame && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={windowState.reset}
+              title="恢复到输入框上方"
+            >
+              归位
+            </button>
+          )}
+          <button
+            type="button"
+            className="ghost"
+            aria-expanded={!collapsed}
+            aria-controls={bodyId}
+            onClick={() => setCollapsed((current) => !current)}
+          >
+            {collapsed ? '展开问题' : '收起问题'}
+          </button>
+        </div>
       </header>
       <div
         id={bodyId}
@@ -172,6 +204,19 @@ export function UserQuestionCard(props: {
           提交回答
         </button>
       </div>
+      {!collapsed && (
+        <button
+          type="button"
+          className="user-question-resize"
+          aria-label="调整提问窗口大小"
+          title="拖动调整大小；方向键微调"
+          onPointerDown={(event) => windowState.start(event, 'resize')}
+          onKeyDown={(event) => windowState.keyboard(event, 'resize')}
+        >
+          <span aria-hidden="true">◢</span>
+        </button>
+      )}
     </section>
   )
+  return windowState.frame ? createPortal(card, document.body) : card
 }

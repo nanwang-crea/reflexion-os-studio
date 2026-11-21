@@ -343,10 +343,17 @@ input:is([type='checkbox'], [type='radio']):disabled {
   background: var(--scrim);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: clamp(8px, 3vmin, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .dialog {
+  min-width: 0;
+  max-height: calc(100dvh - clamp(16px, 6vmin, 48px));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   width: min(420px, 100%);
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
@@ -447,7 +454,7 @@ input:is([type='checkbox'], [type='radio']):disabled {
 /* showModal 使用浏览器顶层，阻止背景交互并管理键盘焦点。 */
 .confirm-dialog-modal {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -462,7 +469,7 @@ input:is([type='checkbox'], [type='radio']):disabled {
   background: var(--scrim);
 }
 .confirm-dialog-modal .dialog {
-  max-height: 100%;
+  max-height: calc(100dvh - clamp(16px, 6vmin, 48px));
   overflow-y: auto;
 }
 
@@ -477,4 +484,16 @@ input:is([type='checkbox'], [type='radio']):disabled {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+.dialog-actions > button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px), (max-height: 480px) {
+  .dialog {
+    padding: 14px;
+  }
 }

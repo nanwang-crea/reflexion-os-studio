@@ -185,3 +185,77 @@ test('embedded lease protocol no longer accepts an application proxy', async () 
     false,
   )
 })
+
+test('stopping page automation disconnects CDP, preserves the native tab and can reconnect on resume', async (t) => {
+  const { EmbeddedConnection } =
+    await import('../dist/browser/agent/embedded/connection.js')
+  const { chromium } = await import('playwright')
+  let listener
+  let lease
+  let disconnects = 0
+  let closes = 0
+  let connects = 0
+  const page = {
+    url: () => 'about:blank#fixture',
+    isClosed: () => false,
+    on() {},
+    context: () => context,
+  }
+  const context = {
+    pages: () => [page],
+    newCDPSession: async () => ({
+      send: async () => ({ targetInfo: { targetId: 'owned' } }),
+      detach: async () => {},
+    }),
+  }
+  t.mock.method(chromium, 'connectOverCDP', async () => {
+    connects++
+    return {
+      contexts: () => [context],
+      isConnected: () => true,
+      close: async () => {
+        disconnects++
+      },
+    }
+  })
+  const connection = new EmbeddedConnection(
+    {
+      onControl(callback) {
+        listener = callback
+        return () => {
+          listener = null
+        }
+      },
+      async request(action) {
+        if (action.kind === 'open') {
+          lease = action.lease
+          return {
+            endpoint: 'http://127.0.0.1:9222',
+            marker: 'about:blank#fixture',
+            tabId: 1,
+          }
+        }
+        if (action.kind === 'close') closes++
+        if (action.kind === 'check' && connection.paused)
+          throw new Error('browser_user_control')
+        return { ok: true }
+      },
+    },
+    'session',
+  )
+  t.after(() => connection.close())
+  await connection.open('https://example.test')
+  listener(randomUUID(), true)
+  assert.equal(connection.paused, false)
+  listener(lease, true)
+  assert.equal(connection.paused, true)
+  assert.equal(disconnects, 1)
+  assert.equal(closes, 0)
+  assert.equal(connection.current, null)
+  await assert.rejects(connection.assertControl(), /browser_user_control/)
+  listener(lease, false)
+  await connection.assertControl()
+  assert.equal(connects, 2)
+  assert.ok(connection.current)
+  assert.equal(closes, 0)
+})

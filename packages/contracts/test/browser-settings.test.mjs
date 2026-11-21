@@ -82,6 +82,7 @@ test('Agent browser display defaults to visible headed mode and only accepts sup
     approval: 'follow-session',
     source: 'auto',
     lifetime: 'session',
+    searchResultWaitMs: 3500,
   })
   assert.equal(
     BrowserSettingsSchema.parse({ mode: 'embedded', defaultRoute: 'system' })

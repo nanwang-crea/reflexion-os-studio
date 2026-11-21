@@ -16,7 +16,7 @@ browser.navigate、browser.read、browser.close、browser.execute、browser.clic
 
 浏览器使用临时上下文，不加载用户浏览器资料或历史。跨来源资源、重定向、表单 POST、WebSocket、Service Worker 与页面内普通点击不再被应用统一拦截；正常网络行为交给 Chromium。主页面只进入 HTTP(S)，CEF 拒绝应用自身内部来源与开发页面，本地私有地址不再按 IP 段拒绝。浏览器沿用系统网络配置；CEF 临时上下文显式使用 system 代理模式，不强制直连或创建本地出口代理。web.fetch 的独立公网检查保持不变。网页媒体权限、下载与原生文件对话框尚未开放 Agent 控制。
 
-Agent 的 target=_blank 链接复用当前可见标签，CEF window.open 的 HTTP(S) 目标也复用该租约，避免跳到另一个会话；普通用户标签的新窗口行为不变。用户接管后可使用地址栏/前进后退，交还 Agent 后在原 TargetId 刷新快照。
+Agent 的 target=_blank 链接复用当前可见标签，CEF window.open 的 HTTP(S) 目标也复用该租约，避免跳到另一个会话；普通用户标签的新窗口行为不变。用户在 Agent 工作期间也可直接点击、滚动、输入和使用地址栏/前进后退，不再要求先接管。工具栏“中止 Agent 操作”撤销此页的自动化控制并断开当前 CDP 执行，保留网页供用户继续浏览；“恢复 Agent 操作”恢复原 TargetId 的控制检查与快照读取。内部 takeover/resume 协议名保持兼容。
 
 注入提示使用启发式检测，不宣称识别所有攻击；权限边界由工具白名单、批准策略和隔离执行维持。返回仅保留快照区块，丢弃 MCP 自动代码、日志、网络详情等；页面文字不再经过凭据正则拦截，明确标记网页注入警告与 untrusted_external provenance，进入既有 canonical ToolOutput。该调整不开放系统或用户浏览器凭据读取。
 
@@ -121,3 +121,9 @@ browser.navigate/read/close 加入可继承工具集合，内置 Research Agent 
 截图仅限受控网页 JPEG，默认当前视口，可选 fullPage（宽度最多8000px、高度最多16000px、总面积最多3200万像素），每张最多2MiB；按当前网页可见内容截图，不再遮罩输入控件和 iframe。截图只校验捕获期间未切换主页面地址，不比较整页内容摘要，保存为绑定 Session/Run 的 agent 资产。ToolOutput 只保存引用，工具轨迹展开时显示缩略图。视觉模型请求前才读取图片字节，并在完整工具结果组之后附加明确标记为不可信网页证据的图片消息；历史与即时调用统一从 canonical resourceLinks 及资产归属投影。历史工具截图丢失或损坏时提示不可用并继续文字对话，用户主动上传图片仍严格校验。
 
 旧 click/type 通过同一 Playwright 执行器执行，仍要求 read 后真实 ref，执行结果仅返回页面身份。新 execute 已审批完整计划，返回最终快照与截图。macOS headed/headless 合成页验收；Windows/Linux 使用相同 Playwright/Node 实现，但尚无本次真机 GUI 验收。
+
+### 页面读取时序（2026-11-21）
+
+搜索结果常在 DOMContentLoaded 后异步渲染。Bing、Google、DuckDuckGo、百度结果页先对实际结果区域进行可配置的可见性等待（Agent 浏览器设置中的“搜索结果等待时间”，默认 3.5 秒，范围 0–15 秒；0 关闭额外等待）；若未出现，仍读取当前快照以保留验证码、错误或无结果说明。纯空壳 AX 快照最多读取三次，耗尽后返回 browser_page_loading，不把空壳当作“没有搜索结果”。过程不重放导航或表单提交。该修复覆盖读取过早的已知风险，真实站点的风控、网络及区域差异仍需分别诊断。
+
+搜索等待时间落入现有浏览器设置 JSON，无数据库结构迁移；旧设置自动取 3500ms。普通浏览器设置不能覆盖该 Agent 偏好。每次工具调用由 Runtime 从设置注入内置/独立浏览器后端，模型不能覆盖；更改等待时间不会重建当前浏览器，下次读取生效。一次读取的快照重试共享该等待预算，页面导航、DOMContentLoaded、快照 RPC 与 300ms 空壳重试间隔不计入预算，故不是整个工具调用的总超时。
