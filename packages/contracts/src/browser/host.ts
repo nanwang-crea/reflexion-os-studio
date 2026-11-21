@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BrowserOriginSchema } from './origin.js'
 
 /** Private Runtime↔Host protocol; never registered as an Agent or renderer command. */
 export const HostBrowserRequestSchema = z.discriminatedUnion('kind', [
@@ -6,11 +7,7 @@ export const HostBrowserRequestSchema = z.discriminatedUnion('kind', [
     kind: z.literal('open'),
     lease: z.uuid(),
     sessionId: z.string().min(1).max(256),
-    origin: z
-      .url()
-      .refine(
-        (value) => new URL(value).origin === value && /^https?:/.test(value),
-      ),
+    origin: BrowserOriginSchema,
   }),
   z.strictObject({ kind: z.enum(['check', 'close']), lease: z.uuid() }),
 ])

@@ -1,16 +1,9 @@
 import { z } from 'zod'
 import { normalizeBrowserUrl } from './url.js'
 
-export const BrowserOriginSchema = z
-  .string()
-  .max(8192)
-  .refine((raw) => {
-    try {
-      return new URL(normalizeBrowserUrl(raw)).origin === raw
-    } catch {
-      return false
-    }
-  }, '必须为精确 HTTP / HTTPS origin')
+import { BrowserOriginSchema } from './origin.js'
+export { BrowserOriginSchema } from './origin.js'
+
 export const BrowserVisitSchema = z.strictObject({
   id: z.string().min(1).max(200),
   url: z

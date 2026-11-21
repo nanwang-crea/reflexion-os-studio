@@ -4,6 +4,8 @@ import {
   normalizeBrowserUrl,
   parseResourceUri,
   BrowserActionSchema,
+  AgentBrowserNavigateSchema,
+  HostBrowserRequestSchema,
   BrowserTabSchema,
   lookupCommandSchema,
 } from '../dist/index.js'
@@ -177,4 +179,50 @@ test('direct import restricts source profiles and never returns credential value
     ]).success,
     false,
   )
+})
+
+test('malformed navigation context returns validation errors without throwing', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  const nil = '00000000-0000-0000-0000-000000000000'
+  const url =
+    'https://www.bing.com/search?q=%E6%8A%96%E9%9F%B3%E5%B0%8F%E6%B8%B8%E6%88%8F+__MACOSX+es6+500kb'
+  assert.equal(AgentBrowserNavigateSchema.safeParse({ url }).success, true)
+  for (const origin of [
+    '',
+    'garbage',
+    'https://',
+    'https://example.com/path',
+    'file:///tmp/a',
+    'https://user:sample@example.com',
+  ]) {
+    assert.equal(
+      AgentBrowserNavigateSchema.safeParse({
+        url,
+        from: { origin, tabId: nil, pageVersion: nil },
+      }).success,
+      false,
+    )
+    assert.equal(
+      HostBrowserRequestSchema.safeParse({
+        kind: 'open',
+        lease: id,
+        sessionId: 'fixture',
+        origin,
+      }).success,
+      false,
+    )
+  }
+  const from = { origin: 'https://example.com', tabId: id, pageVersion: id }
+  assert.equal(
+    AgentBrowserNavigateSchema.safeParse({ url, from }).success,
+    true,
+  )
+  for (const field of ['tabId', 'pageVersion'])
+    assert.equal(
+      AgentBrowserNavigateSchema.safeParse({
+        url,
+        from: { ...from, [field]: nil },
+      }).success,
+      false,
+    )
 })

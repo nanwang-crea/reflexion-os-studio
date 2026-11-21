@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { ToolRegistry } from '@reflexion-os-studio/agent-core'
 import {
   BrowserExecuteJsonSchema,
+  AgentBrowserNavigateJsonSchema,
   AgentBrowserClickJsonSchema,
   AgentBrowserTypeJsonSchema,
 } from '@reflexion-os-studio/contracts'
@@ -269,5 +270,97 @@ test('service dispatches actions against the current page and rejects body leaks
     } finally {
       await service.shutdown()
     }
+  }
+})
+
+test('invalid navigation context is recoverable and corrected navigation runs in the same run', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'browser-navigation-recovery-'))
+  const store = new Store(root)
+  try {
+    const session = store.sessions.create(null)
+    const run = store.runs.create({
+      sessionId: session.id,
+      providerId: 'fixture',
+      model: 'fixture',
+    })
+    const state = createRunExecutionState()
+    state.lastAssistantMessageId = store.messages.create({
+      sessionId: session.id,
+      runId: run.id,
+      role: 'assistant',
+      content: '',
+      status: 'pending',
+    }).id
+    let executions = 0
+    const registry = new ToolRegistry()
+    registry.register({
+      name: 'browser.navigate',
+      description: 'Navigate',
+      parameters: AgentBrowserNavigateJsonSchema,
+      execute: async () => {
+        executions++
+        return { content: 'Navigation completed', isError: false }
+      },
+    })
+    const events = []
+    const input = {
+      store,
+      run,
+      state,
+      registry,
+      approvals: new ApprovalGateway(),
+      emitter: { runId: run.id, next: (event) => events.push(event) },
+      workspaceRoot: null,
+      permissionDomainId: session.id,
+      rootRunId: run.id,
+      sandboxProvider: 'seatbelt',
+      gate: new PermissionGate({
+        preset: 'workspace-full',
+        hasWorkspace: false,
+        approvalOverride: 'default',
+        dangerActive: () => false,
+        browserApproval: () => 'allow-read-only',
+      }),
+    }
+    const url =
+      'https://www.bing.com/search?q=%E6%8A%96%E9%9F%B3%E5%B0%8F%E6%B8%B8%E6%88%8F+__MACOSX+es6+500kb'
+    const nil = '00000000-0000-0000-0000-000000000000'
+    for (const [i, from] of [
+      { origin: '', tabId: nil, pageVersion: nil },
+      { ...page, origin: 'https://' },
+      { ...page, tabId: nil },
+    ].entries()) {
+      const result = await executeToolCall(
+        input,
+        {
+          id: `invalid-${i}`,
+          name: 'browser.navigate',
+          arguments: JSON.stringify({ url, from }),
+        },
+        new AbortController().signal,
+      )
+      assert.equal(result.code, 'invalid_request')
+      assert.equal(result.isError, true)
+      assert.match(result.content, /from/)
+      assert.equal(executions, 0)
+      assert.equal(
+        events.some((event) => event.type === 'approval.required'),
+        false,
+      )
+    }
+    const result = await executeToolCall(
+      input,
+      {
+        id: 'corrected',
+        name: 'browser.navigate',
+        arguments: JSON.stringify({ url }),
+      },
+      new AbortController().signal,
+    )
+    assert.equal(result.isError, false)
+    assert.equal(executions, 1)
+  } finally {
+    store.close()
+    rmSync(root, { recursive: true, force: true })
   }
 })

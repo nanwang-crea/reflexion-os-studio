@@ -23,10 +23,16 @@ function browserArgumentError(name: string, args: unknown): string | null {
   if (!Object.hasOwn(schemas, name)) return null
   const schema = schemas[name as keyof typeof schemas]
   const parsed = schema.safeParse(args)
-  if (!parsed.success)
-    return parsed.error.issues
+  if (!parsed.success) {
+    const issues = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || '$'}: ${issue.message}`)
       .join('; ')
+    const hint =
+      name === 'browser.navigate'
+        ? '。尚未发起浏览器导航。首次导航只传 url，完全省略 from；已有页面时复制最近工具返回的真实 page，不要使用空 origin 或全零/示例标识。修正后可重新调用'
+        : ''
+    return issues + hint
+  }
   if (name === 'browser.execute') {
     try {
       compileBrowserExecution(parsed.data)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BrowserOriginSchema } from './origin.js'
 
 export function isSafeAgentBrowserUrl(value: string): boolean {
   try {
@@ -29,18 +30,30 @@ export const AgentBrowserUrlSchema = z
 export const AgentBrowserPageSchema = z.strictObject({
   tabId: z
     .uuid()
+    .refine(
+      (value) => value !== '00000000-0000-0000-0000-000000000000',
+      '页面标识不能使用全零占位值，请复制工具返回的真实标识',
+    )
     .describe(
       '复制 browser.navigate 或 browser.read 返回的 page.tabId，不要自行生成',
     ),
-  origin: z.url().refine((value) => new URL(value).origin === value),
+  origin: BrowserOriginSchema.describe(
+    '复制工具返回的 page.origin，不得为空或自行编造',
+  ),
   pageVersion: z
     .uuid()
+    .refine(
+      (value) => value !== '00000000-0000-0000-0000-000000000000',
+      '页面标识不能使用全零占位值，请复制工具返回的真实标识',
+    )
     .describe('复制返回的 page.pageVersion；控件操作前读取最新快照'),
 })
 export type AgentBrowserPage = z.infer<typeof AgentBrowserPageSchema>
 export const AgentBrowserNavigateSchema = z.strictObject({
   url: AgentBrowserUrlSchema,
-  from: AgentBrowserPageSchema.optional(),
+  from: AgentBrowserPageSchema.optional().describe(
+    '可选。首次导航只传 url，完全省略 from；已有页面时仅复制工具实际返回的 page，不能填空 origin、示例 ID 或全零 ID',
+  ),
 })
 export const AgentBrowserDocumentSchema = z.strictObject({
   page: AgentBrowserPageSchema,

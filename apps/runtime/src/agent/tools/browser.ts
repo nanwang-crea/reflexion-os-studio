@@ -36,7 +36,7 @@ export function browserTools(
     [
       'navigate',
       AgentBrowserNavigateSchema,
-      '在隔离的 Playwright 浏览器打开网页或已知搜索引擎的关键词结果页（搜索 URL 的关键词需编码），只返回页面身份；正文需另行 browser.read 审批。重定向和跨站导航保留当前临时会话；from 可绑定当前标签。',
+      '在隔离的 Playwright 浏览器打开网页或已知搜索引擎的关键词结果页（搜索 URL 的关键词需编码），只返回页面身份；正文需另行 browser.read 审批。重定向和跨站导航保留当前临时会话；首次导航只传 url，完全省略 from；已有页面时 from 只能复制最近返回的真实 page，不能填空 origin 或全零/示例标识。',
     ],
     [
       'read',
