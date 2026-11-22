@@ -100,6 +100,9 @@ export async function streamOpenAIResponses(
                 name: canonicalToProvider.get(tool.name) ?? tool.name,
                 description: tool.description,
                 parameters: tool.parameters,
+                // Preserve optional fields. Responses may otherwise normalize
+                // the schema into strict mode and require every property.
+                strict: false,
               }))
             : undefined
         response = await (options.attemptTracker?.fetch ?? fetch)(

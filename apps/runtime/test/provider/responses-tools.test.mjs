@@ -191,3 +191,42 @@ test('unknown output item references fail closed without phantom calls', async (
     (error) => error.code === 'provider_protocol',
   )
 })
+
+test('Responses explicitly preserves optional tool fields instead of relying on server strict-mode defaults', async (t) => {
+  const originalFetch = globalThis.fetch
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const parameters = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      command: { type: 'string' },
+      additional_write_roots: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['command'],
+  }
+  let body
+  globalThis.fetch = async (_url, request) => {
+    body = JSON.parse(request.body)
+    return new Response(`data: ${JSON.stringify(terminal())}\n\n`, {
+      headers: { 'content-type': 'text/event-stream' },
+    })
+  }
+  await streamChat(
+    {
+      baseUrl: 'https://mock.invalid',
+      apiKey: 'test',
+      model: 'mock',
+      messages: [{ role: 'user', content: 'typecheck' }],
+      tools: [{ name: 'shell.execute', description: 'fixture', parameters }],
+      signal: new AbortController().signal,
+      maxRetries: 0,
+    },
+    'openai-responses',
+    () => {},
+  )
+  assert.equal(body.tools[0].strict, false)
+  assert.deepEqual(body.tools[0].parameters, parameters)
+  assert.deepEqual(body.tools[0].parameters.required, ['command'])
+})
