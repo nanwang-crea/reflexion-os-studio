@@ -2,6 +2,7 @@ import { filePartsText } from './file-parts.js'
 import { toolImageParts } from './tool-images.js'
 import {
   FrameError,
+  toolResultContent,
   framesToMessages,
   type AssistantToolCall,
   type ContextFrame,
@@ -163,7 +164,11 @@ function toAssistantToolCall(row: ToolCall): AssistantToolCall {
 function toolResultText(row: ToolCall): string {
   if (row.output !== null) {
     // 历史重建与实时回填保持同一正文和截断边界，失败结果也不再丢失。
-    return capToolResultForModel(row.output.content)
+    return toolResultContent({
+      content: capToolResultForModel(row.output.content),
+      isError: row.status !== 'completed',
+      code: row.errorCode ?? undefined,
+    })
   }
   return row.status === 'completed'
     ? 'null'

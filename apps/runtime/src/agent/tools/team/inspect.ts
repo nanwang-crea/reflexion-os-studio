@@ -17,6 +17,7 @@ export function createTeamInspectTool(ctx: ToolContext): ToolDefinition {
     description:
       '查询当前项目可见的团队、完整角色职责与工具权限，以及可用模型能力。角色配置在应用存储中，无需搜索工作区角色文件；不返回任何凭据。',
     parameters: agentTeamToolParameters.inspect as JsonValue,
+    argumentSchema: AgentTeamInspectInputSchema,
     execution: { effect: 'read', resourceKeys: () => [] },
     execute({ args }) {
       requirePrimaryTeamAccess(ctx)

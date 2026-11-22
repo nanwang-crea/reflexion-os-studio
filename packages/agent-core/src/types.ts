@@ -94,6 +94,8 @@ export interface ToolExecutionArgs {
 }
 
 export interface ToolResult {
+  /** 注册表在执行前产生的参数诊断；不代表执行期错误可安全重放。 */
+  argumentIssues?: ToolArgumentIssue[]
   /** 原生操作已执行或结果不明：即使整体失败，也禁止原样自动重放。 */
   replayUnsafe?: boolean
   /** Host-projected image references; raw bytes never enter persisted tool results. */
@@ -118,12 +120,32 @@ export interface ToolDefinition {
   description: string
   /** JSON Schema 形式的参数声明（canonical ToolSpec.parameters）。 */
   parameters: JsonValue
+  /** 原始参数 schema；补足导出 JSON Schema 中未保留的同步语义约束。 */
+  argumentSchema?: {
+    safeParse(input: unknown):
+      | { success: true }
+      | {
+          success: false
+          error: {
+            issues: readonly {
+              path: readonly PropertyKey[]
+              message: string
+            }[]
+          }
+        }
+  }
   execute(args: ToolExecutionArgs): Promise<ToolResult> | ToolResult
   /**
    * 副作用感知调度元数据（Runtime 内部使用；不进入 Provider ToolSpec 投影）。
    * 缺省按保守 state 处理（串行执行）。
    */
   execution?: ToolExecutionPolicy
+}
+
+/** 内部工具诊断；路径使用 JSON 字段片段，不包含实际参数值。 */
+export interface ToolArgumentIssue {
+  path: string[]
+  message: string
 }
 
 /** 工具副作用分类与资源键：决定同轮调度的并行/串行批次。 */

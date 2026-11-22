@@ -99,7 +99,10 @@ test('reconstruction keeps multi-tool round atomic including failed calls', () =
   assert.equal(round.results.length, 2)
   // 失败调用也有 error result（历史可重放）。
   assert.equal(round.results[1].isError, true)
-  assert.equal(round.results[1].content, 'b.ts does not exist')
+  assert.equal(
+    round.results[1].content,
+    '[工具错误 file_not_found]\nb.ts does not exist',
+  )
   // 投影后序列合法。
   assert.deepEqual(validateModelMessages(framesToMessagesOf(frames)), [])
 })

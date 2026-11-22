@@ -50,6 +50,7 @@ export function createFileWriteStreamTool(
     description:
       '通用 UTF-8 大文件写入（代码、文档、JSON、CSV 等）：begin(path)，append(path, chunkIndex 从 0 连续递增, title, content)，最后 commit(path)。文本块内容原样拼接，请自行包含所需分隔符和换行；title 仅作可选进度标签，不写入文件。Runtime 管理上传句柄与偏移；记不清进度用 status(path) 或重复 begin，不要重新生成已接收文本块。同序号同内容可安全重试，不同内容拒绝。commit 前目标不变，abort 清理草稿；完成后重写须先 abort 再 begin。每个文件最多 4096 块，总计最多 512MiB，每块最多 512KiB；建议每块数千字符，按自然边界分块，无需章节结构。覆盖前先 file.read。',
     parameters: fileWriteStreamParameters,
+    argumentSchema: FileWriteStreamInputSchema,
     execute: async ({ args, signal, grant }) => {
       const parsed = FileWriteStreamInputSchema.safeParse(args)
       if (!parsed.success) return invalid(parsed.error.message)

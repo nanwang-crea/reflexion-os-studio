@@ -14,6 +14,7 @@ export function createTeamCreateTool(ctx: ToolContext): ToolDefinition {
     description:
       '经用户审批，将明确职责、输入输出、交接与验收要求的角色批量保存为团队。scope 为当前项目或全局；不会覆盖已有团队。未指定模型继承会话模型，权限默认 workspace-read。配置只能收窄实际执行权限。',
     parameters: agentTeamToolParameters.create as JsonValue,
+    argumentSchema: AgentTeamCreateInputSchema,
     execution: { effect: 'state', idempotent: false },
     execute({ args, signal }) {
       requirePrimaryTeamAccess(ctx)

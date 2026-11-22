@@ -1,5 +1,6 @@
 import type { JsonValue, ToolSpec } from '@reflexion-os-studio/contracts'
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js'
+import { invalidArguments } from './tools/argument-errors.js'
 import type {
   ToolCallRequest,
   ToolDefinition,
@@ -75,54 +76,59 @@ export class ToolRegistry {
     } catch {
       return {
         ok: false,
-        result: {
-          content:
-            'invalid tool arguments (not valid JSON): arguments 必须是完整 JSON 对象，不要使用 Markdown 代码围栏或只在正文描述参数。',
-          isError: true,
-          code: 'invalid_request',
-        },
+        result: invalidArguments(tool, [
+          {
+            path: [],
+            message:
+              'not valid JSON: arguments 必须是完整 JSON 对象，不要使用 Markdown 代码围栏或只在正文描述参数。',
+          },
+        ]),
       }
     }
     const validator = this.validators.get(request.name)!
     if (!validator(args)) {
       const issues = (validator.errors ?? []).map((error) => {
-        let path = error.instancePath
-          ? `$${error.instancePath.replaceAll('/', '.')}`
-          : '$'
+        const path = error.instancePath
+          .split('/')
+          .slice(1)
+          .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
         if (error.keyword === 'required')
-          path += `.${error.params.missingProperty}`
+          path.push(String(error.params.missingProperty))
         if (error.keyword === 'additionalProperties')
-          path += `.${error.params.additionalProperty}`
-        const message = (error.message ?? 'is invalid').replace(
-          /^must be (string|number|integer|object|array|boolean|null)$/,
-          'must be a $1',
-        )
-        return `${path} ${message}`
+          path.push(String(error.params.additionalProperty))
+        return {
+          path,
+          message: (error.message ?? 'is invalid').replace(
+            /^must be (string|number|integer|object|array|boolean|null)$/,
+            'must be a $1',
+          ),
+        }
       })
-      const schema = tool.parameters
-      const examples =
-        schema && typeof schema === 'object' && !Array.isArray(schema)
-          ? schema.examples
-          : undefined
-      const example = Array.isArray(examples) ? examples[0] : undefined
-      const guidance =
-        schema &&
-        typeof schema === 'object' &&
-        !Array.isArray(schema) &&
-        typeof schema.description === 'string'
-          ? `。${schema.description}`
-          : ''
-      const hint =
-        example === undefined
-          ? ''
-          : `。请在工具调用的 arguments 中提交完整 JSON，不能只在正文描述参数；按当前任务的真实信息替换示例值（标识和路径不能照抄）：${truncate(JSON.stringify(example), 800)}。不要原样重试无效参数。`
-      return {
-        ok: false,
-        result: {
-          content: `invalid tool arguments: ${[...new Set(issues)].slice(0, 4).join('; ')}${guidance}${hint}`,
-          isError: true,
-          code: 'invalid_request',
-        },
+      return { ok: false, result: invalidArguments(tool, issues) }
+    }
+    if (tool.argumentSchema) {
+      try {
+        const parsed = tool.argumentSchema.safeParse(args)
+        if (!parsed.success)
+          return {
+            ok: false,
+            result: invalidArguments(
+              tool,
+              parsed.error.issues.map((issue) => ({
+                path: issue.path.map(String),
+                message: issue.message,
+              })),
+            ),
+          }
+      } catch {
+        return {
+          ok: false,
+          result: {
+            content: '工具参数校验内部异常，尚未执行；不要原样重试。',
+            isError: true,
+            code: 'internal_error',
+          },
+        }
       }
     }
     return { ok: true, tool, args }
@@ -175,8 +181,4 @@ function parseJsonArgs(arguments_: string): JsonValue {
   if (arguments_.trim() === '') return {}
   const parsed: unknown = JSON.parse(arguments_)
   return parsed as JsonValue
-}
-
-function truncate(value: string, max = 200): string {
-  return value.length <= max ? value : `${value.slice(0, max)}…`
 }

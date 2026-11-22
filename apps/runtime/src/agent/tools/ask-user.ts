@@ -13,6 +13,7 @@ export function createAskUserTool(ctx: ToolContext): ToolDefinition {
     description:
       '仅在缺少一个必须由用户决定、且会实质改变后续工作的选择时提问。每题提供 2-3 个互斥选项；推荐项放第一项并在标签末尾写“（推荐）”。用户始终可填写自定义答案。不要询问可从代码、上下文或合理默认值自行确定的问题。',
     parameters: AskUserParameters,
+    argumentSchema: AskUserInputSchema,
     execution: { effect: 'state', idempotent: false },
     async execute({ args, signal, toolCallId }) {
       const parsed = AskUserInputSchema.safeParse(args)

@@ -44,7 +44,9 @@ test('empty arguments get an actionable example and can recover on the next turn
     callModel: async (messages) => {
       turns++
       if (turns === 2) {
-        const error = messages.at(-1).content
+        const error = messages.findLast(
+          (message) => message.role === 'tool',
+        ).content
         assert.match(error, /arguments/)
         assert.match(error, /"path"/)
         assert.match(error, /"edits"/)

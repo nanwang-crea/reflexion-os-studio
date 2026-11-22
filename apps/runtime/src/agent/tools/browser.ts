@@ -55,6 +55,7 @@ export function browserTools(
       return {
         name: `browser.${name}`,
         description,
+        argumentSchema: input,
         parameters: (name === 'navigate'
           ? AgentBrowserNavigateJsonSchema
           : name === 'click'

@@ -26,6 +26,7 @@ export { runAgentLoop } from './loop.js'
 export { LoopGuard, canonicalJson } from './loop-guard.js'
 export type { FailureTrackingPolicy } from './failure-tracker.js'
 export { ToolRegistry } from './registry.js'
+export { toolResultContent } from './tools/result-content.js'
 export type {
   AgentLoopOptions,
   AgentLoopOutcome,
@@ -40,5 +41,6 @@ export type {
   ToolExecutionArgs,
   ToolExecutionPolicy,
   ToolResult,
+  ToolArgumentIssue,
 } from './types.js'
 export { DEFAULT_MAX_CONTINUATION_TURNS, DEFAULT_MAX_TURNS } from './types.js'

@@ -37,6 +37,7 @@ export function createSkillSaveTool(ctx: ToolContext): ToolDefinition {
     description:
       '经一次审批保存标准 Skill 和文本 scripts/references/assets。scope 为当前项目或全局；更新必须传 mode=update 和 expectedVersion，保留未提供的资源。不会执行资源脚本或修改内置 Skill。',
     parameters: skillAuthoringParameters.save as JsonValue,
+    argumentSchema: SkillAuthorInputSchema,
     execution: { effect: 'state', idempotent: false },
     async execute({ args, signal }) {
       if (ctx.store.runs.get(ctx.runId)?.parentRunId !== null)
@@ -71,6 +72,7 @@ export function createSkillPrepareTool(ctx: ToolContext): ToolDefinition {
     description:
       '准备当前项目可见且已启用 Skill 的 Run 临时资源快照，返回 scripts/references/assets 文件清单、快照目录和实际 Node 解释器路径；resource 按需分页读 UTF-8 文本，offset 为字节偏移，limit 默认且最多 100000 字节。大文件自动返回第一页；hasMore=true 时用 nextOffset 继续读取，不要把第一页当全文。仅复制资源，不执行脚本。使用 shell.execute 按现有会话权限运行，cwd 使用工作区相对路径（通常为 .），产物写工作区而非快照；退出当前 Run 后快照失效。',
     parameters: skillAuthoringParameters.prepare as JsonValue,
+    argumentSchema: SkillPrepareInputSchema,
     execution: { effect: 'read', resourceKeys: () => [] },
     execute({ args, signal }) {
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError')

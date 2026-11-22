@@ -38,6 +38,15 @@ export class FailureTracker {
     result: ToolResult,
     mutation: boolean,
   ): void {
+    // Admission failures are tracked by diagnostics in the loop. Counting them
+    // against a resource would also block the next correctly formed request.
+    if (
+      result.isError &&
+      result.code === 'invalid_request' &&
+      result.argumentIssues?.length &&
+      !result.replayUnsafe
+    )
+      return
     if (!result.isError) {
       const invalidations = this.policy.invalidateToolPrefixes
       const prefixes =

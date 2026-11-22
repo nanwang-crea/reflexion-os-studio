@@ -1,4 +1,7 @@
-import { shellExecuteParameters } from '@reflexion-os-studio/contracts'
+import {
+  ShellExecuteParamsSchema,
+  shellExecuteParameters,
+} from '@reflexion-os-studio/contracts'
 import type { ToolDefinition } from '@reflexion-os-studio/agent-core'
 import type { SystemRuntimeClient } from '../../system.js'
 import {
@@ -23,6 +26,7 @@ export function createShellExecuteTool(
       '需要解除 OS 沙箱时使用 sandbox_permissions="require_unsandboxed" 并提供 justification，不提供 additional_write_roots 或 prefix_rule。始终逐次用户审批，批准后以当前用户身份直接执行，本应用施加的文件读写、敏感路径与网络沙箱限制不再附加；仍继承父进程的外部沙箱、OS 权限与系统隐私限制，不授予管理员身份。sandbox.access=unsandboxed 只表示跳过本应用沙箱，不能据此排除权限问题。出现 EPERM 时核实具体失败操作和启动环境，不能仅凭该字段断言是构建目录或 Tauri 故障；拒绝或取消后不得绕过。命令失败时先核实原因；确认沙箱不兼容时主动提交此审批，禁止仅归咎沙箱后结束任务。' +
       '沙箱默认禁网：命令需要联网（npm install / git push / curl 等）时必须将 requires_network 置 true 并等待用户批准；未声明的联网尝试在 macOS/Linux 沙箱内会被 OS 直接拒绝（Windows 为流程闸门）。',
     parameters: shellExecuteParameters,
+    argumentSchema: ShellExecuteParamsSchema,
     execute: ({ args, signal, grant }) => {
       const params: Record<string, unknown> = {
         workspaceRoot,

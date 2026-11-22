@@ -6,14 +6,24 @@ import {
   type ModelMessage,
 } from './types.js'
 import { requireModelTurnDisposition } from './disposition.js'
+import { ArgumentFailureTracker } from './tools/argument-failures.js'
+import { toolResultContent } from './tools/result-content.js'
 
 /** 失败反思阈值：工具调用累计失败达到该次数后，下一轮自动注入反思消息。 */
 const DEFAULT_REFLECTION_THRESHOLD = 2
 
 /** 反思消息：提示模型先总结失败原因再调整策略，避免盲目重试。 */
-function buildReflectionMessage(failedTools: string[]): string {
-  const names = [...new Set(failedTools)].join('、')
-  return `[反思] 最近的 ${failedTools.length} 次工具调用失败（${names}）。依据工具返回的错误证据选择恢复动作，能恢复时继续执行已授权的原任务。原因不明时先验证，不要猜测原因或原样重试；没有可行恢复路径时，向用户说明已完成的工作和具体阻碍，不要为了继续执行而重复失败操作。`
+interface ToolFailure {
+  name: string
+  callId: string
+  code: string
+}
+
+function buildReflectionMessage(failedTools: ToolFailure[]): string {
+  const names = [...new Set(failedTools.map((failure) => failure.name))].join(
+    '、',
+  )
+  return `[反思] 最近的 ${failedTools.length} 次工具调用失败（${names}）。失败分类与调用：${JSON.stringify(failedTools.slice(-8))}。根据对应工具结果区分参数校验、权限拒绝、暂时性故障及可能已执行的操作，依据错误证据选择恢复动作，能恢复时继续执行已授权的原任务。原因不明时先验证，不要猜测原因或原样重试；没有可行恢复路径时，向用户说明已完成的工作和具体阻碍，不要为了继续执行而重复失败操作。`
 }
 
 /** length 续写控制帧：仅存在于当前 Run 的内存消息流，不落库。 */
@@ -52,9 +62,10 @@ export async function runAgentLoop(
     .find((message) => message.role === 'user' && message.control === undefined)
   let turns = 0
   let failuresSinceReflection = 0
-  let failedToolNames: string[] = []
+  let failedTools: ToolFailure[] = []
   let continuationTurns = 0
   let toolRecoveryAttempts = 0
+  const argumentFailures = new ArgumentFailureTracker()
 
   while (true) {
     if (signal.aborted) {
@@ -70,10 +81,10 @@ export async function runAgentLoop(
       messages.push({
         role: 'user',
         control: 'reflection',
-        content: buildReflectionMessage(failedToolNames),
+        content: buildReflectionMessage(failedTools),
       })
       failuresSinceReflection = 0
-      failedToolNames = []
+      failedTools = []
     }
     // 旧工具轮可能已裁掉任务消息；续写前重新带入同一 Run 的原任务。
     const lastMessage = messages.at(-1)
@@ -213,22 +224,31 @@ export async function runAgentLoop(
       })),
       signal,
     )
+    let invalidArgumentsExhausted = false
     for (let i = 0; i < turn.toolCalls.length; i += 1) {
       const call = turn.toolCalls[i]
       const result = results[i]
       messages.push({
         role: 'tool',
         toolCallId: call.id,
-        content: result.content,
+        content: toolResultContent(result),
         isError: result.isError,
         ...(result.images?.length ? { images: result.images } : {}),
       })
+      if (argumentFailures.observe(call, result, turns))
+        invalidArgumentsExhausted = true
       if (result.isError) {
         failuresSinceReflection += 1
-        failedToolNames.push(call.name)
+        failedTools.push({
+          name: call.name,
+          callId: call.id,
+          code: result.code ?? 'tool_error',
+        })
       }
     }
 
+    if (invalidArgumentsExhausted)
+      return { status: 'stopped', turns, reason: 'no_progress', messages }
     if (turns >= maxTurns) {
       return { status: 'stopped', turns, reason: 'max_turns', messages }
     }
