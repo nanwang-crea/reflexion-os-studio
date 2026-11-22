@@ -37,6 +37,11 @@ wrap_display_handler! {
 wrap_load_handler! {
     struct Load { app: tauri::AppHandle, tab: u32 }
     impl LoadHandler {
+        fn on_load_end(&self,_browser:Option<&mut Browser>,frame:Option<&mut Frame>,_status:i32) {
+            if let Some(frame) = frame.filter(|frame| frame.is_main() != 0) {
+                frame.execute_java_script(Some(&CefString::from(include_str!("layout/overflow.js"))),None,0);
+            }
+        }
         fn on_loading_state_change(&self,_browser:Option<&mut Browser>,loading:i32,back:i32,forward:i32) {
             state::update_tab(&self.app,self.tab,|tab| { tab.status = if loading != 0 {"loading"} else {"ready"}.into(); tab.can_go_back=back!=0; tab.can_go_forward=forward!=0; if loading==0 {tab.progress=1.0;} });
         }
