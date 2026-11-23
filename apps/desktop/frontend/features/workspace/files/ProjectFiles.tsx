@@ -136,11 +136,15 @@ export function ProjectFiles(props: ProjectFilesProps): React.JSX.Element {
 
   return (
     <div className="project-files">
-      <div className="project-files-head" title={project.folderPath}>
+      <div
+        className="project-files-head"
+        title={project.folderPath}
+        data-tauri-drag-region="deep"
+      >
         <span className="project-files-title">{basename}</span>
       </div>
 
-      <div className="project-files-tabs">
+      <div className="project-files-tabs" data-tauri-drag-region="deep">
         <button
           type="button"
           className={`project-files-tab${view === 'files' ? ' active' : ''}`}
@@ -238,6 +242,7 @@ export function ProjectFiles(props: ProjectFilesProps): React.JSX.Element {
           <>
             <div
               className="project-files-subtabs"
+              data-tauri-drag-region="deep"
               role="tablist"
               aria-label="Git 视图"
             >

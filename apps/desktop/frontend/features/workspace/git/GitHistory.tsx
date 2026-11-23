@@ -238,7 +238,7 @@ export function GitHistory(props: GitHistoryProps): React.JSX.Element {
 
   return (
     <div className="git-changes git-history">
-      <div className="file-tree-bar">
+      <div className="file-tree-bar" data-tauri-drag-region="deep">
         <span>
           提交 {commits.length}
           {busy !== null && busy !== 'more' ? ` · ${BUSY_LABELS[busy]}…` : ''}

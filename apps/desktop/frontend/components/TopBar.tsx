@@ -36,7 +36,7 @@ export interface TopBarProps {
 /** 主区顶栏：侧栏开关、标题、面板开关与状态角标。 */
 export function TopBar(props: TopBarProps): React.JSX.Element {
   return (
-    <header className="topbar">
+    <header className="topbar" data-tauri-drag-region="deep">
       <button
         type="button"
         className="topbar-toggle"

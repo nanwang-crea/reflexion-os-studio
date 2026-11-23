@@ -8,7 +8,7 @@ interface GitSourceTabsProps {
 
 export function GitSourceTabs(props: GitSourceTabsProps): React.JSX.Element {
   return (
-    <div className="git-source-bar">
+    <div className="git-source-bar" data-tauri-drag-region="deep">
       <span>变更来源</span>
       <div className="git-source-tabs" role="tablist" aria-label="变更来源">
         <button

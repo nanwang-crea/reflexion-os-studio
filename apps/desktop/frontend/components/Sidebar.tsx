@@ -96,7 +96,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
         aria-hidden={!props.open}
         style={{ width: props.width }}
       >
-        <header className="sidebar-files-head">
+        <header className="sidebar-files-head" data-tauri-drag-region="deep">
           <button
             type="button"
             className="ghost sidebar-back"
@@ -130,7 +130,7 @@ export function Sidebar(props: SidebarProps): React.JSX.Element {
       aria-hidden={!props.open}
       style={{ width: props.width }}
     >
-      <header className="sidebar-head">
+      <header className="sidebar-head" data-tauri-drag-region="deep">
         <span className="brand-mark" aria-hidden="true">
           R
         </span>

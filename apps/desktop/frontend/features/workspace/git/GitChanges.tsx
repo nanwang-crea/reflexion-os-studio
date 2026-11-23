@@ -377,7 +377,7 @@ export function GitChanges(props: GitChangesProps): React.JSX.Element {
         />
       ) : (
         <>
-          <div className="git-changes-head">
+          <div className="git-changes-head" data-tauri-drag-region="deep">
             <BranchPicker
               branch={branch}
               ahead={ahead}

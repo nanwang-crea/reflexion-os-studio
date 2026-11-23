@@ -89,7 +89,7 @@ export function MonacoDiffEditor(
 
   return (
     <div className="content-view monaco-editor-container">
-      <header className="content-head">
+      <header className="content-head" data-tauri-drag-region="deep">
         <span className="content-name" title={title}>
           {fileName}
         </span>

@@ -205,7 +205,7 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
   }
 
   return (
-    <div className="file-tabs">
+    <div className="file-tabs" data-tauri-drag-region="deep">
       <div
         className="file-tabs-scroll"
         ref={tabsScrollRef}
@@ -231,6 +231,7 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
             <div
               key={id}
               data-tab-path={id}
+              data-tauri-drag-region="false"
               className={`file-tab${active ? ' active' : ''}${
                 dragging ? ' dragging' : ''
               }${dirty ? ' dirty' : ''}`}

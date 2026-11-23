@@ -16,7 +16,7 @@ export function BrowserPanelHeader({
     <nav
       aria-label="右侧面板"
       className="browser-tabstrip right-surface-browser-header"
-      data-tauri-drag-region
+      data-tauri-drag-region="deep"
     >
       <BrowserTabs {...tabs} />
       <div className="browser-tabstrip-spacer" />
