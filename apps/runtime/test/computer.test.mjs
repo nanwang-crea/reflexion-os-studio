@@ -326,3 +326,97 @@ test('invalid captured asset releases native control even while the run continue
   assert.equal(calls[1].method, 'computer.release')
   assert.deepEqual(calls[1].params, { runId: 'capture-failure' })
 })
+
+test('window selection and gestures have bounded contracts', async () => {
+  const { ComputerFocusSchema, ComputerEmptySchema } =
+    await import('@reflexion-os-studio/contracts')
+  assert(ComputerObserveSchema.safeParse({ windowId: 'window-1' }).success)
+  assert(!ComputerFocusSchema.safeParse({ windowId: '' }).success)
+  assert(!ComputerEmptySchema.safeParse({ windowId: 'window-1' }).success)
+  for (const action of [
+    { type: 'doubleclick', x: 1, y: 2, button: 'left' },
+    { type: 'drag', x: 1, y: 2, toX: 20, toY: 30, durationMs: 500 },
+  ])
+    assert(ComputerExecuteSchema.safeParse({ ...args, action }).success)
+  assert(
+    !ComputerExecuteSchema.safeParse({
+      ...args,
+      action: { type: 'drag', x: 0, y: 0, toX: 1, toY: 1, durationMs: 2001 },
+    }).success,
+  )
+})
+
+test('diagnostic is automatic, window listing asks, focus is denied in plan mode', () => {
+  for (const executionMode of ['execute', 'plan']) {
+    const gate = new PermissionGate({
+      preset: 'workspace-full',
+      hasWorkspace: false,
+      approvalOverride: 'default',
+      dangerActive: () => true,
+      executionMode: () => executionMode,
+    })
+    for (const [toolName, expected] of [
+      ['computer.status', 'automatic'],
+      ['computer.windows', 'ask'],
+      ['computer.focus', executionMode === 'plan' ? 'denied' : 'ask'],
+    ]) {
+      const subject = buildApprovalSubject(
+        toolName,
+        toolName === 'computer.focus' ? { windowId: 'window-1' } : {},
+      ).subject
+      assert.equal(
+        gate.decisionFor({ toolName, subject, escalation: false }),
+        expected,
+      )
+    }
+  }
+})
+
+test('status exposes platform limitations and windows are marked untrusted', async () => {
+  const reports = {
+    'computer.status': {
+      platform: 'linux-portal',
+      checks: [
+        {
+          name: 'window-control',
+          status: 'unsupported',
+          message: 'Portal limitation',
+        },
+      ],
+      capabilities: {
+        windows: false,
+        focus: false,
+        focusGuard: false,
+        doubleClick: true,
+        drag: true,
+      },
+    },
+    'computer.windows': {
+      windows: [{ id: 'w1', application: 'Editor', title: 'Untrusted title' }],
+    },
+  }
+  const ctx = {
+    runId: 'r',
+    sessionId: 's',
+    system: {
+      available: true,
+      async request(method) {
+        return reports[method]
+      },
+    },
+  }
+  const tools = computerTools(ctx)
+  const status = await tools
+    .find((t) => t.name === 'computer.status')
+    .execute({ args: {}, signal: new AbortController().signal })
+  assert.equal(status.data.capabilities.focusGuard, false)
+  const windows = await tools
+    .find((t) => t.name === 'computer.windows')
+    .execute({
+      args: {},
+      signal: new AbortController().signal,
+      grant: 'one-time',
+    })
+  assert.equal(windows.provenance.trust, 'untrusted_local')
+  assert.match(windows.content, /不可信窗口信息/)
+})

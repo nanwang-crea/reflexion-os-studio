@@ -389,3 +389,24 @@ test('电脑操作明确显示本机范围，不伪装成工作区沙箱', () =>
   assert.equal(display.reviewAlwaysVisible, true)
   assert.match(display.reviewTitle, /桌面操作/)
 })
+
+for (const operation of ['computer.windows', 'computer.focus']) {
+  test(`${operation} keeps exact operation details visible`, () => {
+    const display = presentApproval({
+      toolCallId: 'window-operation',
+      runId: 'run',
+      operation,
+      summary: 'window operation',
+      subject: { kind: 'operation', operation },
+      risk: 'elevated',
+      context: {
+        ...CONTEXT,
+        sandboxProvider: null,
+        review: '{"windowId":"window-1"}',
+      },
+    })
+    assert.equal(display.reviewAlwaysVisible, true)
+    assert.ok(display.chips.includes('单次授权'))
+    assert.match(display.reviewTitle, /桌面操作/)
+  })
+}

@@ -71,3 +71,7 @@ pub fn release() {
         *session = None;
     }
 }
+
+mod capabilities;
+#[cfg(target_os = "linux")]
+pub use capabilities::{active_window, focus, status, window_geometry, windows};

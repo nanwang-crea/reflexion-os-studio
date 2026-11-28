@@ -50,6 +50,9 @@ const OPERATION_LABELS: Record<string, string> = {
   'browser.navigate': '打开浏览器网页',
   'browser.read': '读取渲染页面',
   'browser.click': '点击网页控件',
+  'computer.status': '检查桌面控制环境',
+  'computer.windows': '列出应用窗口',
+  'computer.focus': '切换目标窗口',
   'computer.observe': '观察电脑屏幕',
   'computer.execute': '操作电脑鼠标键盘',
   'computer.release': '交还电脑控制权',
@@ -286,6 +289,8 @@ export function presentApproval(approval: PendingApproval): ApprovalDisplay {
         ? '本次网页操作（含输入内容）'
         : '本次将保存的配置',
     reviewAlwaysVisible: [
+      'computer.windows',
+      'computer.focus',
       'computer.observe',
       'computer.execute',
       'browser.click',

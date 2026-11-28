@@ -155,3 +155,81 @@ fn cancelled_input_sends_no_events() {
     assert!(run(&fake, Action::Type { text: "中".into() }).is_err());
     assert!(fake.events.borrow().is_empty());
 }
+
+#[test]
+fn doubleclick_posts_two_complete_pairs() {
+    let cancelled = AtomicBool::new(false);
+    let fake = Fake {
+        events: RefCell::new(vec![]),
+        fail: None,
+        cancel_after: None,
+        cancelled: &cancelled,
+    };
+    run(
+        &fake,
+        Action::Doubleclick {
+            x: 400,
+            y: 225,
+            button: "right".into(),
+        },
+    )
+    .unwrap();
+    let events = fake.events.borrow();
+    assert_eq!(events.len(), 5);
+    assert_eq!(events[1], "NotifyPointerButton int32 273, uint32 1");
+    assert_eq!(events[2], "NotifyPointerButton int32 273, uint32 0");
+    assert_eq!(events[1], events[3]);
+    assert_eq!(events[2], events[4]);
+}
+#[test]
+fn cancelled_drag_releases_mouse_without_moving_to_endpoint() {
+    let cancelled = AtomicBool::new(false);
+    let fake = Fake {
+        events: RefCell::new(vec![]),
+        fail: None,
+        cancel_after: Some(2),
+        cancelled: &cancelled,
+    };
+    assert!(run(
+        &fake,
+        Action::Drag {
+            x: 0,
+            y: 0,
+            to_x: 100,
+            to_y: 100,
+            duration_ms: 100
+        }
+    )
+    .is_err());
+    let events = fake.events.borrow();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[2], "NotifyPointerButton int32 272, uint32 0");
+}
+#[test]
+fn completed_drag_uses_scaled_endpoint_then_releases() {
+    let cancelled = AtomicBool::new(false);
+    let fake = Fake {
+        events: RefCell::new(vec![]),
+        fail: None,
+        cancel_after: None,
+        cancelled: &cancelled,
+    };
+    run(
+        &fake,
+        Action::Drag {
+            x: 0,
+            y: 0,
+            to_x: 400,
+            to_y: 225,
+            duration_ms: 100,
+        },
+    )
+    .unwrap();
+    let events = fake.events.borrow();
+    assert_eq!(events.len(), 23);
+    assert_eq!(
+        events[21],
+        "NotifyPointerMotionAbsolute uint32 42, double 480, double 270"
+    );
+    assert_eq!(events[22], "NotifyPointerButton int32 272, uint32 0");
+}

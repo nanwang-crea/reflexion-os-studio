@@ -59,6 +59,7 @@ api!(Gio, "libgio-2.0.so.0", {
     g_dbus_connection_signal_unsubscribe: unsafe extern "C" fn(Ptr, u32),
 });
 api!(Gst, "libgstreamer-1.0.so.0", {
+    gst_element_factory_find: unsafe extern "C" fn(Str) -> Ptr,
     gst_init_check: unsafe extern "C" fn(Ptr, Ptr, *mut Ptr) -> c_int,
     gst_structure_new_from_string: unsafe extern "C" fn(Str) -> Ptr,
     gst_structure_free: unsafe extern "C" fn(Ptr),

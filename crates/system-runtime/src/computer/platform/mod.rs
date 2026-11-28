@@ -3,8 +3,12 @@ use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod capabilities;
 #[cfg(any(target_os = "windows", test))]
 mod input_cleanup;
+pub use capabilities::*;
+mod gestures;
+pub use gestures::*;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -33,11 +37,40 @@ pub struct Capture {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Action {
-    Click { x: u32, y: u32, button: String },
-    Move { x: u32, y: u32 },
-    Scroll { delta: i32 },
-    Type { text: String },
-    Key { key: String, modifiers: Vec<String> },
+    Click {
+        x: u32,
+        y: u32,
+        button: String,
+    },
+    Doubleclick {
+        x: u32,
+        y: u32,
+        button: String,
+    },
+    Drag {
+        x: u32,
+        y: u32,
+        #[serde(rename = "toX")]
+        to_x: u32,
+        #[serde(rename = "toY")]
+        to_y: u32,
+        #[serde(rename = "durationMs")]
+        duration_ms: u64,
+    },
+    Move {
+        x: u32,
+        y: u32,
+    },
+    Scroll {
+        delta: i32,
+    },
+    Type {
+        text: String,
+    },
+    Key {
+        key: String,
+        modifiers: Vec<String>,
+    },
 }
 pub fn error(code: &'static str, message: &str) -> OpError {
     OpError::new(code, message.into())
@@ -66,8 +99,22 @@ pub fn dimensions(width: u32, height: u32) -> Result<(), OpError> {
 }
 pub fn validate(action: &Action, width: u32, height: u32) -> Result<(), OpError> {
     match action {
-        Action::Click { x, y, button }
+        Action::Click { x, y, button } | Action::Doubleclick { x, y, button }
             if *x < width && *y < height && ["left", "right"].contains(&button.as_str()) =>
+        {
+            Ok(())
+        }
+        Action::Drag {
+            x,
+            y,
+            to_x,
+            to_y,
+            duration_ms,
+        } if *x < width
+            && *y < height
+            && *to_x < width
+            && *to_y < height
+            && (100..=2000).contains(duration_ms) =>
         {
             Ok(())
         }

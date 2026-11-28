@@ -1,3 +1,6 @@
+mod accessibility;
+mod gestures;
+mod windows;
 use super::*;
 use core_graphics::{
     color_space::CGColorSpace,
@@ -9,6 +12,7 @@ use core_graphics::{
     event_source::{CGEventSource, CGEventSourceStateID},
     geometry::{CGPoint, CGRect, CGSize},
 };
+pub use windows::{active_window, focus, status, window_geometry, windows};
 pub const NAME: &str = "macos";
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -113,6 +117,10 @@ pub fn execute(
     }
     check_cancel(cancel)?;
     match action {
+        Action::Doubleclick { x, y, button } => {
+            gestures::double_click(*x, *y, button, g, width, height, cancel)?
+        }
+        Action::Drag { .. } => gestures::drag(action, g, width, height, cancel)?,
         Action::Click { x, y, .. } | Action::Move { x, y } => {
             let point = CGPoint::new(
                 g.x + f64::from(*x) * g.width / f64::from(width),

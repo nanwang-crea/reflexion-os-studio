@@ -32,6 +32,7 @@ struct Input {
 #[link(name = "user32")]
 extern "system" {
     fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
+    fn GetDoubleClickTime() -> u32;
     fn SetCursorPos(x: i32, y: i32) -> i32;
 }
 fn send(input: Input) -> Result<(), OpError> {
@@ -105,6 +106,48 @@ pub fn execute(
 ) -> Result<(), OpError> {
     check_cancel(cancel)?;
     match action {
+        Action::Doubleclick { x, y, button } => {
+            for click in 0..2 {
+                execute(
+                    &Action::Click {
+                        x: *x,
+                        y: *y,
+                        button: button.clone(),
+                    },
+                    g,
+                    width,
+                    height,
+                    cancel,
+                )?;
+                if click == 0 {
+                    pause(
+                        (unsafe { GetDoubleClickTime() } as u64 / 4).clamp(1, 50),
+                        cancel,
+                    )?;
+                }
+            }
+        }
+        Action::Drag {
+            x,
+            y,
+            to_x,
+            to_y,
+            duration_ms,
+        } => {
+            execute(&Action::Move { x: *x, y: *y }, g, width, height, cancel)?;
+            paired(
+                || {
+                    check_cancel(cancel)?;
+                    mouse(2, 0)?;
+                    for (x, y) in drag_points(*x, *y, *to_x, *to_y) {
+                        pause(duration_ms / 20, cancel)?;
+                        execute(&Action::Move { x, y }, g, width, height, cancel)?;
+                    }
+                    Ok(())
+                },
+                || mouse(4, 0),
+            )?;
+        }
         Action::Move { x, y } | Action::Click { x, y, .. } => {
             let x = (g.x + f64::from(*x) * g.width / f64::from(width)) as i32;
             let y = (g.y + f64::from(*y) * g.height / f64::from(height)) as i32;

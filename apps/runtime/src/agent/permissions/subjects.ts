@@ -243,6 +243,8 @@ export function buildApprovalSubject(
     case 'agent_team.delete':
     case 'agent_team.create':
     case 'skill.save':
+    case 'computer.windows':
+    case 'computer.focus':
     case 'computer.observe':
     case 'computer.execute': {
       return {

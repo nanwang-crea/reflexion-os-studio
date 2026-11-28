@@ -1,5 +1,6 @@
 //! Single desktop owner, one-use observation tokens, exact approval binding.
 pub mod dispatch;
+mod observe;
 mod platform;
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,8 @@ struct Observation {
     width: u32,
     height: u32,
     geometry: Geometry,
+    window_id: Option<String>,
+    window_geometry: Option<Geometry>,
 }
 fn state() -> &'static Mutex<DesktopState> {
     static STATE: OnceLock<Mutex<DesktopState>> = OnceLock::new();
@@ -116,6 +119,10 @@ pub fn handle(method: &str, params: Value, cancel: &AtomicBool) -> Result<Value,
         return Ok(json!({"released": true}));
     }
     platform::check_cancel(cancel)?;
+    if method == "computer.status" {
+        require_empty(&input.args_json)?;
+        return Ok(platform::status());
+    }
     let at = now();
     let grant = require_grant(
         &input.grant,
@@ -142,57 +149,27 @@ pub fn handle(method: &str, params: Value, cancel: &AtomicBool) -> Result<Value,
     state.used_grants.insert(grant.grant_id, grant.expires_at);
     state.admit(&input.run_id, at)?;
     let result = (|| match method {
-        "computer.observe" => {
-            let args: Value = serde_json::from_str(&input.args_json)
-                .map_err(|_| error("invalid_request", "Invalid observation"))?;
-            if args != json!({}) {
-                return Err(error("invalid_request", "Observe accepts no parameters"));
+        "computer.observe" => observe::capture(&mut state, &input, cancel),
+        "computer.windows" => {
+            require_empty(&input.args_json)?;
+            Ok(json!({"windows":platform::windows(cancel)?}))
+        }
+        "computer.focus" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase", deny_unknown_fields)]
+            struct Focus {
+                window_id: String,
             }
-            // Reserve before capture: cancellation/encoding failure must still
-            // own and close the newly-created native authorization session.
+            let args: Focus = serde_json::from_str(&input.args_json)
+                .map_err(|_| error("invalid_request", "Invalid focus request"))?;
+            if args.window_id.is_empty() || args.window_id.len() > 128 {
+                return Err(error("invalid_request", "Invalid window ID"));
+            }
+            state.observation = None;
             state.owner = Some(input.run_id.clone());
             state.owner_expires = now() + TTL;
-            let mut capture = platform::capture(cancel)?;
-            platform::check_cancel(cancel)?;
-            platform::dimensions(capture.image.width(), capture.image.height())?;
-            capture.image = image::imageops::thumbnail(&capture.image, 1600, 1600);
-            let mut bytes;
-            loop {
-                platform::check_cancel(cancel)?;
-                bytes = Cursor::new(Vec::new());
-                capture
-                    .image
-                    .write_to(&mut bytes, ImageFormat::Png)
-                    .map_err(|_| error("capture_failed", "Could not encode screenshot"))?;
-                if bytes.get_ref().len() <= 4 * 1024 * 1024 {
-                    break;
-                }
-                let w = capture.image.width() / 2;
-                let h = capture.image.height() / 2;
-                if w == 0 || h == 0 {
-                    return Err(error(
-                        "capture_too_large",
-                        "Screenshot exceeds asset budget",
-                    ));
-                }
-                capture.image = image::imageops::thumbnail(&capture.image, w, h);
-            }
-            let (width, height) = capture.image.dimensions();
-            state.sequence += 1;
-            let id = format!("{}-{}-{}", std::process::id(), now(), state.sequence);
-            let expires = now() + TTL;
-            state.observation = Some(Observation {
-                id: id.clone(),
-                expires,
-                width,
-                height,
-                geometry: capture.geometry,
-            });
-            state.owner = Some(input.run_id.clone());
-            state.owner_expires = expires;
-            Ok(
-                json!({"observationId": id, "expiresAt": expires, "width": width, "height": height, "platform": platform::NAME, "image": {"mimeType": "image/png", "base64": base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())}}),
-            )
+            platform::focus(&args.window_id, cancel)?;
+            Ok(json!({"focused":true,"windowId":args.window_id,"requiresObservation":true}))
         }
         "computer.execute" => {
             let args: Execute = serde_json::from_str(&input.args_json)
@@ -208,6 +185,10 @@ pub fn handle(method: &str, params: Value, cancel: &AtomicBool) -> Result<Value,
                 ));
             }
             platform::check_cancel(cancel)?;
+            platform::verify_window(
+                observation.window_id.as_deref(),
+                observation.window_geometry.as_ref(),
+            )?;
             platform::execute(
                 &args.action,
                 &observation.geometry,
@@ -223,4 +204,14 @@ pub fn handle(method: &str, params: Value, cancel: &AtomicBool) -> Result<Value,
         state.release();
     }
     result
+}
+
+fn require_empty(args: &str) -> Result<(), OpError> {
+    if serde_json::from_str::<Value>(args).ok() != Some(json!({})) {
+        return Err(error(
+            "invalid_request",
+            "This operation accepts no parameters",
+        ));
+    }
+    Ok(())
 }

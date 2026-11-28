@@ -1,4 +1,4 @@
-use super::super::{error, validate, Action, Geometry, OpError};
+use super::super::{drag_points, error, pause, validate, Action, Geometry, OpError};
 use super::{
     bus::{PATH, RD},
     mapping::{character, coordinates, keysym},
@@ -119,19 +119,53 @@ pub fn dispatch<T: InputTarget>(
     };
     target.check(cancel)?;
     match action {
-        Action::Click { x, y, .. } | Action::Move { x, y } => {
+        Action::Click { x, y, .. } | Action::Doubleclick { x, y, .. } | Action::Move { x, y } => {
             let (x, y) = coordinates(*x, *y, width, height, geometry.width, geometry.height)?;
             target.notify(
                 c"NotifyPointerMotionAbsolute",
                 &format!("uint32 {node}, double {x}, double {y}"),
             )?;
-            if let Action::Click { button, .. } = action {
+            if let Action::Click { button, .. } | Action::Doubleclick { button, .. } = action {
+                let count = if matches!(action, Action::Doubleclick { .. }) {
+                    2
+                } else {
+                    1
+                };
+                for click in 0..count {
+                    target.check(cancel)?;
+                    let button = if button == "right" { 273 } else { 272 };
+                    presses.buttons.push(button);
+                    target.notify(c"NotifyPointerButton", &format!("int32 {button}, uint32 1"))?;
+                    target.notify(c"NotifyPointerButton", &format!("int32 {button}, uint32 0"))?;
+                    presses.buttons.clear();
+                    if click + 1 < count {
+                        pause(50, cancel)?;
+                    }
+                }
+            }
+        }
+        Action::Drag {
+            x,
+            y,
+            to_x,
+            to_y,
+            duration_ms,
+        } => {
+            let motion = |x, y| -> Result<(), OpError> {
+                let (x, y) = coordinates(x, y, width, height, geometry.width, geometry.height)?;
+                target.notify(
+                    c"NotifyPointerMotionAbsolute",
+                    &format!("uint32 {node}, double {x}, double {y}"),
+                )
+            };
+            motion(*x, *y)?;
+            target.check(cancel)?;
+            presses.buttons.push(272);
+            target.notify(c"NotifyPointerButton", "int32 272, uint32 1")?;
+            for (x, y) in drag_points(*x, *y, *to_x, *to_y) {
+                pause(duration_ms / 20, cancel)?;
                 target.check(cancel)?;
-                let button = if button == "right" { 273 } else { 272 };
-                presses.buttons.push(button);
-                target.notify(c"NotifyPointerButton", &format!("int32 {button}, uint32 1"))?;
-                target.notify(c"NotifyPointerButton", &format!("int32 {button}, uint32 0"))?;
-                presses.buttons.clear();
+                motion(x, y)?;
             }
         }
         Action::Scroll { delta } => target.notify(

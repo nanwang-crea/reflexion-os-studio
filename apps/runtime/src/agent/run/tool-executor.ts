@@ -302,7 +302,7 @@ export async function executeToolCall(
     )
   if (request.name.startsWith('computer.'))
     context.review =
-      '本机桌面操作，不受工作区文件沙箱限制。截图会发送给当前视觉模型。批准后有3秒供您切回目标窗口；请保持界面与截图一致。停止按钮可终止后续操作。\n' +
+      '本机桌面操作，不受工作区文件沙箱限制。观察屏幕时截图会发送给当前视觉模型。观察/输入批准后有3秒供您切回目标窗口；窗口列表和焦点切换没有该延迟。指定窗口的观察与输入会校验焦点，请保持界面与截图一致。停止按钮可终止后续操作。\n' +
       JSON.stringify(args, null, 2)
   if (request.name === 'skill.save')
     context.review = skillSaveReview({ store, projectId }, args)

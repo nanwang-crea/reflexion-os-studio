@@ -16,6 +16,8 @@ fn observation_is_consumed_exactly_once() {
         expires: 100,
         width: 100,
         height: 50,
+        window_id: None,
+        window_geometry: None,
         geometry: Geometry {
             x: 0.,
             y: 0.,
@@ -111,4 +113,57 @@ fn failed_observation_cleanup_clears_owner_and_observation() {
     assert!(state.observation.is_none());
     assert_eq!(state.owner_expires, 0);
     assert!(state.admit("next-run", 1).is_ok());
+}
+
+#[test]
+fn gestures_reject_unbounded_duration_and_offscreen_endpoints() {
+    assert!(platform::validate(
+        &Action::Doubleclick {
+            x: 99,
+            y: 49,
+            button: "right".into()
+        },
+        100,
+        50
+    )
+    .is_ok());
+    for (to_x, duration_ms) in [(100, 100), (99, 99), (99, 2001)] {
+        assert!(platform::validate(
+            &Action::Drag {
+                x: 0,
+                y: 0,
+                to_x,
+                to_y: 49,
+                duration_ms
+            },
+            100,
+            50
+        )
+        .is_err());
+    }
+}
+#[test]
+fn new_window_tools_still_require_explicit_grants() {
+    for method in ["computer.windows", "computer.focus"] {
+        assert_eq!(
+            handle(
+                method,
+                json!({"runId":"test","argsJson":"{}"}),
+                &AtomicBool::new(false)
+            )
+            .unwrap_err()
+            .code,
+            "invalid_grant"
+        );
+    }
+    assert_eq!(
+        handle(
+            "computer.status",
+            json!({"runId":"test","argsJson":"{\"unexpected\":true}"}),
+            &AtomicBool::new(false)
+        )
+        .unwrap_err()
+        .code,
+        "invalid_request"
+    );
 }
