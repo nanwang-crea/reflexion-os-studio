@@ -1,0 +1,122 @@
+use crate::protocol::OpError;
+use image::RgbaImage;
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+#[cfg(any(target_os = "windows", test))]
+mod input_cleanup;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::*;
+#[cfg(any(target_os = "linux", all(test, target_os = "macos")))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::*;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Geometry {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+pub struct Capture {
+    pub image: RgbaImage,
+    pub geometry: Geometry,
+}
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Action {
+    Click { x: u32, y: u32, button: String },
+    Move { x: u32, y: u32 },
+    Scroll { delta: i32 },
+    Type { text: String },
+    Key { key: String, modifiers: Vec<String> },
+}
+pub fn error(code: &'static str, message: &str) -> OpError {
+    OpError::new(code, message.into())
+}
+pub fn check_cancel(cancel: &AtomicBool) -> Result<(), OpError> {
+    if cancel.load(Ordering::Acquire) {
+        Err(error("cancelled", "Desktop operation cancelled"))
+    } else {
+        Ok(())
+    }
+}
+pub fn dimensions(width: u32, height: u32) -> Result<(), OpError> {
+    if width == 0
+        || height == 0
+        || width > 8192
+        || height > 8192
+        || u64::from(width) * u64::from(height) > 20_000_000
+    {
+        Err(error(
+            "capture_too_large",
+            "Primary display must be at most 8192 pixels per edge / 20 megapixels",
+        ))
+    } else {
+        Ok(())
+    }
+}
+pub fn validate(action: &Action, width: u32, height: u32) -> Result<(), OpError> {
+    match action {
+        Action::Click { x, y, button }
+            if *x < width && *y < height && ["left", "right"].contains(&button.as_str()) =>
+        {
+            Ok(())
+        }
+        Action::Move { x, y } if *x < width && *y < height => Ok(()),
+        Action::Scroll { delta } if (-20..=20).contains(delta) => Ok(()),
+        Action::Type { text }
+            if !text.is_empty() && text.encode_utf16().count() <= 500 && !text.contains('\0') =>
+        {
+            Ok(())
+        }
+        Action::Key { key, modifiers }
+            if KEYS.contains(&key.as_str())
+                && modifiers.len() <= 4
+                && modifiers
+                    .iter()
+                    .all(|m| ["Control", "Alt", "Shift", "Meta"].contains(&m.as_str())) =>
+        {
+            Ok(())
+        }
+        _ => Err(error(
+            "invalid_request",
+            "Invalid desktop action or coordinates outside screenshot",
+        )),
+    }
+}
+pub const KEYS: &[&str] = &[
+    "Enter",
+    "Tab",
+    "Escape",
+    "Backspace",
+    "Delete",
+    "Space",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "a",
+    "c",
+    "v",
+    "x",
+    "z",
+    "s",
+    "f",
+    "l",
+    "n",
+    "t",
+    "w",
+];

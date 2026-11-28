@@ -1,5 +1,8 @@
 # ReflexionOS Studio 总体架构
 
+桌面控制扩展（2026-11-28 用户授权）：见 [三平台桌面控制](docs/COMPUTER-CONTROL.md)。
+协议与审批共用，原生后端按平台隔离，真实桌面验收单独记录。
+
 ## 1. 目标与非目标
 
 ReflexionOS Studio 是对话驱动的桌面 Agent 平台。Primary 按目标自主规划、调用工具、动态委派并验证成果；角色模板预设职责与模型，协作 Skills 保存可复用的方法。独立 Workflow 编排已退役，历史实现保留在 codex/archive-workflow-2026-10-14。

@@ -50,6 +50,9 @@ const OPERATION_LABELS: Record<string, string> = {
   'browser.navigate': '打开浏览器网页',
   'browser.read': '读取渲染页面',
   'browser.click': '点击网页控件',
+  'computer.observe': '观察电脑屏幕',
+  'computer.execute': '操作电脑鼠标键盘',
+  'computer.release': '交还电脑控制权',
   'browser.execute': '执行浏览器计划或脚本',
   'browser.type': '填写网页文本',
   'browser.close': '关闭 Agent 浏览器',
@@ -81,6 +84,8 @@ function chipsFor(
   context: ApprovalContextView | null,
   operation: string,
 ): string[] {
+  if (operation.startsWith('computer.'))
+    return ['本机桌面', '单次授权', '可通过停止按钮接管']
   const chips: string[] = []
   if (context === null) return chips
   if (context.displayCwd !== null) chips.push(`工作目录 ${context.displayCwd}`)
@@ -273,12 +278,16 @@ export function presentApproval(approval: PendingApproval): ApprovalDisplay {
     choices,
     context: approval.context ?? null,
     fallbackSummary: approval.summary,
-    reviewTitle: ['browser.click', 'browser.type', 'browser.execute'].includes(
-      approval.operation,
-    )
-      ? '本次网页操作（含输入内容）'
-      : '本次将保存的配置',
+    reviewTitle: approval.operation.startsWith('computer.')
+      ? '本次桌面操作（含输入内容）'
+      : ['browser.click', 'browser.type', 'browser.execute'].includes(
+            approval.operation,
+          )
+        ? '本次网页操作（含输入内容）'
+        : '本次将保存的配置',
     reviewAlwaysVisible: [
+      'computer.observe',
+      'computer.execute',
       'browser.click',
       'browser.type',
       'browser.execute',

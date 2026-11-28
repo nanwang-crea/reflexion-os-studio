@@ -366,3 +366,26 @@ test('网页输入内容默认可见，配置预览仍按需展开', async () =>
     /public query to review/,
   )
 })
+
+test('电脑操作明确显示本机范围，不伪装成工作区沙箱', () => {
+  const display = presentApproval({
+    toolCallId: 'computer-1',
+    runId: 'run-1',
+    operation: 'computer.execute',
+    summary: 'click',
+    subject: { kind: 'operation', operation: 'computer.execute' },
+    risk: 'elevated',
+    context: {
+      ...CONTEXT,
+      sandboxProvider: null,
+      approvalReason: 'dynamic-tool',
+    },
+  })
+  assert.ok(display.chips.includes('本机桌面'))
+  assert.equal(
+    display.chips.some((chip) => chip.includes('工作区')),
+    false,
+  )
+  assert.equal(display.reviewAlwaysVisible, true)
+  assert.match(display.reviewTitle, /桌面操作/)
+})

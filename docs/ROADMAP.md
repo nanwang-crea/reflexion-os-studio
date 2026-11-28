@@ -1,5 +1,8 @@
 # ReflexionOS Studio 分阶段路线图
 
+新增用户授权范围（2026-11-28）：[三平台桌面控制](COMPUTER-CONTROL.md)。
+首版工具与平台执行层单独交付；三平台真机（含 Wayland Portal）仍需验收，完整无障碍树后续扩展。
+
 ## 当前状态（2026-10-17）
 
 Phase 1A 全部完成；Phase 2 的技能（Skills）、记忆（Memory V2，文件即记忆）与 MCP 子集已完成，其余待办如下：

@@ -37,6 +37,7 @@ export function riskFor(
   network: boolean,
   toolName: string,
 ): ApprovalRisk {
+  if (toolName.startsWith('computer.')) return 'elevated'
   if (escalation || network) return 'elevated'
   if (
     toolName === 'browser.click' ||

@@ -41,6 +41,15 @@ export const ROLE_TOOL_GROUPS = [
       ['browser.execute', '通用动作与受控脚本'],
     ],
   },
+  {
+    id: 'computer',
+    title: '电脑控制',
+    tools: [
+      ['computer.observe', '观察主屏幕'],
+      ['computer.execute', '鼠标键盘操作'],
+      ['computer.release', '交还控制权'],
+    ],
+  },
   { id: 'shell', title: '命令执行', tools: [['shell.execute', '执行命令']] },
   {
     id: 'assist',

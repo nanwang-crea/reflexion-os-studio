@@ -13,12 +13,15 @@ export function toolImageParts(
   toolName: string,
   output: ToolOutput,
 ): ImagePart[] {
-  if (
-    toolName !== 'browser.execute' ||
-    output.provenance?.kind !== 'web' ||
-    output.provenance?.trust !== 'untrusted_external'
-  )
-    return []
+  const computer =
+    toolName === 'computer.observe' &&
+    output.provenance?.kind === 'computer' &&
+    output.provenance.trust === 'untrusted_local'
+  const browser =
+    toolName === 'browser.execute' &&
+    output.provenance?.kind === 'web' &&
+    output.provenance.trust === 'untrusted_external'
+  if (!computer && !browser) return []
   return output.resourceLinks
     .flatMap((link) => {
       if (link.kind !== 'asset') return []
@@ -29,7 +32,8 @@ export function toolImageParts(
         asset.sessionId !== sessionId ||
         asset.runId !== runId ||
         asset.createdBy !== 'agent' ||
-        asset.metadata.type !== 'browser-screenshot' ||
+        asset.metadata.type !==
+          (computer ? 'computer-screenshot' : 'browser-screenshot') ||
         asset.preview !== 'ready' ||
         !mime.success
       )

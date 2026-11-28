@@ -30,7 +30,9 @@ export function MessageImage({
           (expectedRunId !== undefined &&
             (asset.runId !== expectedRunId ||
               asset.createdBy !== 'agent' ||
-              asset.metadata.type !== 'browser-screenshot')) ||
+              !['browser-screenshot', 'computer-screenshot'].includes(
+                String(asset.metadata.type),
+              ))) ||
           !base64 ||
           !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
             asset.mimeType,

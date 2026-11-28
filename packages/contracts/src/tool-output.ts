@@ -22,7 +22,7 @@ export const ChangedFileSchema = z.object({
 export type ChangedFile = z.infer<typeof ChangedFileSchema>
 
 export const ToolProvenanceSchema = z.object({
-  kind: z.enum(['web', 'mcp', 'shell', 'workspace', 'internal']),
+  kind: z.enum(['web', 'mcp', 'shell', 'workspace', 'internal', 'computer']),
   trust: z.enum(['trusted_internal', 'untrusted_external', 'untrusted_local']),
   source: z.string().optional(),
 })

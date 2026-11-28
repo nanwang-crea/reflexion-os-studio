@@ -4,6 +4,7 @@
 <key>NSAppTransportSecurity</key><dict>
 <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
 </dict>
+<key>NSScreenCaptureUsageDescription</key><string>经用户确认，截图供 Agent 观察桌面并执行电脑操作。</string>
 <key>NSCameraUsageDescription</key><string>在用户逐次确认后，向指定网站提供摄像头访问。</string>
 <key>NSMicrophoneUsageDescription</key><string>在用户逐次确认后，向指定网站提供麦克风访问。</string>
 </dict></plist>

@@ -308,6 +308,10 @@ export class RunLauncher {
         }
       })
       .finally(() => {
+        if (this.deps.system?.available)
+          void this.deps.system
+            .request('computer.release', { runId: run.id })
+            .catch(() => {})
         try {
           this.deps.browser?.finishRun(run.id, controller.signal.aborted)
         } catch {

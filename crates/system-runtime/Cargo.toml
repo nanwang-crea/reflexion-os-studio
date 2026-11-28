@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 base64 = "0.22"
 globset = "0.4"
 gix = { version = "0.87.1", default-features = false, features = ["revision", "index", "sha1"] }
@@ -32,3 +33,12 @@ windows = { version = "0.62", features = [
   "Win32_System_Pipes",
   "Win32_System_Threading",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = { version = "0.25", features = ["highsierra"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.9"
+
+[dev-dependencies]
+libloading = "0.9"

@@ -242,7 +242,9 @@ export function buildApprovalSubject(
     case 'agent_team.update':
     case 'agent_team.delete':
     case 'agent_team.create':
-    case 'skill.save': {
+    case 'skill.save':
+    case 'computer.observe':
+    case 'computer.execute': {
       return {
         subject: { kind: 'operation', operation: toolName },
         digest: canonicalDigest(toolName, [JSON.stringify(args)]),

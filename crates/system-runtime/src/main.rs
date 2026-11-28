@@ -17,6 +17,7 @@
 ))]
 compile_error!("Windows release sidecar requires static CRT; build from repo root with .cargo/config.toml or pass -C target-feature=+crt-static");
 
+mod computer;
 mod filesystem;
 mod git;
 mod grant;
@@ -241,7 +242,15 @@ fn main() {
         if request.get("id").is_none() {
             if request.get("method").and_then(Value::as_str) == Some("system.cancel") {
                 handlers::handle_cancel(request.get("params").unwrap_or(&Value::Null));
+                computer::dispatch::cancel(&request["params"]["requestId"]);
             }
+            continue;
+        }
+        if request["method"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("computer."))
+        {
+            computer::dispatch::submit(request);
             continue;
         }
         if request
@@ -264,6 +273,7 @@ fn main() {
 
     // 关停统一回收（shutdown 与 stdin EOF 两条路径都收敛到这里）：
     // 所有活跃终端会话并行 close，不留孤儿 PTY 子进程。
+    computer::dispatch::shutdown();
     let reaped = terminal::service::close_all();
     watcher::stop_all();
     eprintln!("terminal sessions reaped: {reaped}");

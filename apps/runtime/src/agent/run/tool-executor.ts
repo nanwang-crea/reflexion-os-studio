@@ -226,6 +226,7 @@ export async function executeToolCall(
       )
     } else if (
       !isToolOperation(request.name) &&
+      !request.name.startsWith('computer.') &&
       built.subject.kind !== 'browser-page'
     ) {
       sessionRuleHit = input.approvals.hasSessionOperationGrant(
@@ -262,7 +263,9 @@ export async function executeToolCall(
           : 'dynamic-tool',
     sandbox,
     sandboxProvider:
-      unsandboxed || built.subject.kind === 'browser-page'
+      unsandboxed ||
+      request.name.startsWith('computer.') ||
+      built.subject.kind === 'browser-page'
         ? null
         : (prepared?.sandboxProvider ?? input.sandboxProvider),
     network:
@@ -297,6 +300,10 @@ export async function executeToolCall(
       null,
       2,
     )
+  if (request.name.startsWith('computer.'))
+    context.review =
+      '本机桌面操作，不受工作区文件沙箱限制。截图会发送给当前视觉模型。批准后有3秒供您切回目标窗口；请保持界面与截图一致。停止按钮可终止后续操作。\n' +
+      JSON.stringify(args, null, 2)
   if (request.name === 'skill.save')
     context.review = skillSaveReview({ store, projectId }, args)
 

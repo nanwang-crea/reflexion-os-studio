@@ -47,3 +47,23 @@ test('browser screenshots display canonical assets only and bind thumbnails to t
     null,
   )
 })
+
+test('desktop screenshots use the same asset preview with an explicit desktop label', () => {
+  const call = {
+    toolName: 'computer.observe',
+    runId: 'desktop-run',
+    output: {
+      provenance: { kind: 'computer' },
+      resourceLinks: [{ kind: 'asset', assetId: 'desktop-image' }],
+    },
+  }
+  const node = BrowserScreenshotResults({ call })
+  assert.equal(node.props['aria-label'], '桌面截图')
+  assert.equal(node.props.children[0].props.expectedRunId, 'desktop-run')
+  assert.equal(
+    BrowserScreenshotResults({
+      call: { ...call, toolName: 'computer.execute' },
+    }),
+    null,
+  )
+})

@@ -59,7 +59,11 @@ export function buildApprovalChoices(input: {
     },
     effect: { kind: 'deny' },
   }
-  if (input.subject.kind === 'browser-page' || input.sandbox === 'unsandboxed')
+  if (
+    input.toolName.startsWith('computer.') ||
+    input.subject.kind === 'browser-page' ||
+    input.sandbox === 'unsandboxed'
+  )
     return [once, deny]
   const choices: ChoiceSpec[] = [once]
 

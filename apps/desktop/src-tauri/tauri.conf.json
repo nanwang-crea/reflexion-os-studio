@@ -42,6 +42,18 @@
     },
     "macOS": {
       "infoPlist": "Info.plist"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libglib2.0-0",
+          "libgstreamer1.0-0",
+          "libgstreamer-plugins-base1.0-0",
+          "gstreamer1.0-pipewire",
+          "gstreamer1.0-plugins-good",
+          "xdg-desktop-portal"
+        ]
+      }
     }
   }
 }

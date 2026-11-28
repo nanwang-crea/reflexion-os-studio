@@ -1,3 +1,4 @@
+import { computerTools } from './computer/index.js'
 import { createFileEditBatchTool } from './file-writing/batch.js'
 import {
   ToolRegistry,
@@ -89,6 +90,7 @@ export function createToolRegistry(ctx: ToolContext): ToolRegistry {
   const tools = [
     ...alwaysAvailableTools(ctx),
     ...browserTools(ctx, true),
+    ...computerTools(ctx),
     ...mcpTools(ctx),
     ...(ctx.system !== null &&
     ctx.system.available &&
