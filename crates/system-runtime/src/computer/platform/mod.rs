@@ -3,6 +3,8 @@ use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod displays;
+pub use displays::*;
 mod capabilities;
 #[cfg(any(target_os = "windows", test))]
 mod input_cleanup;
@@ -23,12 +25,19 @@ mod linux;
 #[cfg(target_os = "linux")]
 pub use linux::*;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Geometry {
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+#[cfg(any(not(target_os = "linux"), test))]
+pub fn screen_point(g: &Geometry, x: u32, y: u32, width: u32, height: u32) -> (f64, f64) {
+    (
+        g.x + f64::from(x) * g.width / f64::from(width),
+        g.y + f64::from(y) * g.height / f64::from(height),
+    )
 }
 pub struct Capture {
     pub image: RgbaImage,
@@ -91,7 +100,7 @@ pub fn dimensions(width: u32, height: u32) -> Result<(), OpError> {
     {
         Err(error(
             "capture_too_large",
-            "Primary display must be at most 8192 pixels per edge / 20 megapixels",
+            "Selected display must be at most 8192 pixels per edge / 20 megapixels",
         ))
     } else {
         Ok(())

@@ -1,7 +1,9 @@
 use super::*;
 mod capture;
 mod input;
-pub use capture::{capture, geometry};
+pub use capture::capture_on_display;
+mod displays;
+pub use displays::displays;
 pub use input::execute;
 pub const NAME: &str = "windows";
 pub fn release() {}

@@ -1,4 +1,6 @@
 mod accessibility;
+mod displays;
+pub use displays::displays;
 mod gestures;
 mod windows;
 use super::*;
@@ -19,26 +21,17 @@ extern "C" {
     fn CGPreflightScreenCaptureAccess() -> bool;
     fn CGPreflightPostEventAccess() -> bool;
 }
-pub fn geometry() -> Result<Geometry, OpError> {
-    let b = CGDisplay::main().bounds();
-    Ok(Geometry {
-        x: b.origin.x,
-        y: b.origin.y,
-        width: b.size.width,
-        height: b.size.height,
-    })
-}
-pub fn capture(_cancel: &AtomicBool) -> Result<Capture, OpError> {
+pub fn capture_on_display(selected: &Display, _cancel: &AtomicBool) -> Result<Capture, OpError> {
     if !unsafe { CGPreflightScreenCaptureAccess() } {
         return Err(error(
             "screen_permission_required",
             "Enable Screen Recording for ReflexionOS Studio in System Settings, then restart it",
         ));
     }
-    let display = CGDisplay::main();
+    let display = displays::native_display(selected)?;
     let image = display
         .image()
-        .ok_or_else(|| error("capture_failed", "Could not capture the main display"))?;
+        .ok_or_else(|| error("capture_failed", "Could not capture selected display"))?;
     let (w, h) = (image.width(), image.height());
     dimensions(w as u32, h as u32)?;
     // Render into an explicit RGBA buffer rather than assuming CGImage channel order.
@@ -59,7 +52,7 @@ pub fn capture(_cancel: &AtomicBool) -> Result<Capture, OpError> {
         .ok_or_else(|| error("capture_failed", "Invalid capture buffer"))?;
     Ok(Capture {
         image,
-        geometry: geometry()?,
+        geometry: selected.geometry.clone(),
     })
 }
 fn source() -> Result<CGEventSource, OpError> {
@@ -122,10 +115,8 @@ pub fn execute(
         }
         Action::Drag { .. } => gestures::drag(action, g, width, height, cancel)?,
         Action::Click { x, y, .. } | Action::Move { x, y } => {
-            let point = CGPoint::new(
-                g.x + f64::from(*x) * g.width / f64::from(width),
-                g.y + f64::from(*y) * g.height / f64::from(height),
-            );
+            let (x, y) = screen_point(g, *x, *y, width, height);
+            let point = CGPoint::new(x, y);
             post(CGEvent::new_mouse_event(
                 source()?,
                 CGEventType::MouseMoved,

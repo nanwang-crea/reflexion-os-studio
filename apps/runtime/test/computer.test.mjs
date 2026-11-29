@@ -132,7 +132,8 @@ test('desktop screenshots become owned assets and untrusted model observations w
           width: 1,
           height: 1,
           expiresAt: Date.now() + 120000,
-          platform: 'linux-portal',
+          platform: 'macos',
+          displayId: 'mac-secondary',
           image: { mimeType: 'image/png', base64: png },
         }
       },
@@ -140,10 +141,12 @@ test('desktop screenshots become owned assets and untrusted model observations w
   }
   const tool = computerTools(ctx).find((t) => t.name === 'computer.observe')
   const result = await tool.execute({
-    args: {},
+    args: { displayId: 'mac-secondary' },
     signal: new AbortController().signal,
     grant: 'test-grant',
   })
+  assert.equal(result.data.displayId, 'mac-secondary')
+  assert.equal(JSON.parse(calls[0].params.argsJson).displayId, 'mac-secondary')
   assert.equal(result.isError, false)
   assert.equal(calls[0].params.grant, 'test-grant')
   assert.equal(calls[0].params.runId, run.id)
@@ -419,4 +422,52 @@ test('status exposes platform limitations and windows are marked untrusted', asy
     })
   assert.equal(windows.provenance.trust, 'untrusted_local')
   assert.match(windows.content, /不可信窗口信息/)
+})
+
+test('display selection is bounded and bound into exact approval', async () => {
+  assert(
+    ComputerObserveSchema.safeParse({ displayId: 'mac-2', windowId: 'w1' })
+      .success,
+  )
+  assert(!ComputerObserveSchema.safeParse({ displayId: '' }).success)
+  assert(
+    !ComputerObserveSchema.safeParse({ displayId: 'x'.repeat(129) }).success,
+  )
+  const first = buildApprovalSubject('computer.observe', { displayId: 'mac-1' })
+  const second = buildApprovalSubject('computer.observe', {
+    displayId: 'mac-2',
+  })
+  assert.notEqual(first.digest, second.digest)
+  const { ComputerStatusSchema, ComputerObservationSchema } =
+    await import('@reflexion-os-studio/contracts')
+  const display = {
+    id: 'mac-2',
+    primary: false,
+    geometry: { x: -1920, y: 0, width: 1920, height: 1080 },
+    pixelWidth: 3840,
+    pixelHeight: 2160,
+  }
+  const status = ComputerStatusSchema.parse({
+    platform: 'macos',
+    checks: [],
+    displays: [display],
+    capabilities: {
+      windows: true,
+      focus: true,
+      focusGuard: true,
+      doubleClick: true,
+      drag: true,
+    },
+  })
+  assert.deepEqual(status.displays, [display])
+  const observation = ComputerObservationSchema.parse({
+    observationId: 'o',
+    width: 1600,
+    height: 900,
+    platform: 'macos',
+    expiresAt: 100,
+    displayId: 'mac-2',
+    image: { mimeType: 'image/png', base64: 'AAAA' },
+  })
+  assert.equal(observation.displayId, 'mac-2')
 })

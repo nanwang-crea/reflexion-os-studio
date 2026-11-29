@@ -32,6 +32,7 @@ struct Observation {
     width: u32,
     height: u32,
     geometry: Geometry,
+    display: Option<platform::Display>,
     window_id: Option<String>,
     window_geometry: Option<Geometry>,
 }
@@ -178,6 +179,8 @@ pub fn handle(method: &str, params: Value, cancel: &AtomicBool) -> Result<Value,
             // Retain the lease between observations; actions cannot be replayed.
             state.owner_expires = now() + TTL;
             platform::validate(&args.action, observation.width, observation.height)?;
+            platform::verify_display(observation.display.as_ref())?;
+            #[cfg(target_os = "linux")]
             if platform::geometry()? != observation.geometry {
                 return Err(error(
                     "stale_observation",

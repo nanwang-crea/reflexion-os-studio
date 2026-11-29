@@ -24,8 +24,6 @@ struct Info {
 extern "system" {
     fn GetDC(window: Handle) -> Handle;
     fn ReleaseDC(window: Handle, dc: Handle) -> i32;
-    fn GetSystemMetrics(index: i32) -> i32;
-    fn SetThreadDpiAwarenessContext(context: isize) -> isize;
 }
 #[link(name = "gdi32")]
 extern "system" {
@@ -55,19 +53,6 @@ extern "system" {
     fn DeleteObject(object: Handle) -> i32;
     fn DeleteDC(dc: Handle) -> i32;
 }
-pub fn geometry() -> Result<Geometry, OpError> {
-    unsafe {
-        SetThreadDpiAwarenessContext(-4);
-        let (w, h) = (GetSystemMetrics(0), GetSystemMetrics(1));
-        dimensions(w as u32, h as u32)?;
-        Ok(Geometry {
-            x: 0.,
-            y: 0.,
-            width: w as f64,
-            height: h as f64,
-        })
-    }
-}
 struct Resources {
     screen: Handle,
     memory: Handle,
@@ -88,9 +73,10 @@ impl Drop for Resources {
         }
     }
 }
-pub fn capture(cancel: &AtomicBool) -> Result<Capture, OpError> {
+pub fn capture_on_display(selected: &Display, cancel: &AtomicBool) -> Result<Capture, OpError> {
     check_cancel(cancel)?;
-    let geometry = geometry()?;
+    let geometry = selected.geometry.clone();
+    dimensions(selected.pixel_width, selected.pixel_height)?;
     let (w, h) = (geometry.width as i32, geometry.height as i32);
     unsafe {
         let mut r = Resources {
@@ -114,8 +100,8 @@ pub fn capture(cancel: &AtomicBool) -> Result<Capture, OpError> {
             w,
             h,
             r.screen,
-            0,
-            0,
+            geometry.x as i32,
+            geometry.y as i32,
             0x00CC0020 | 0x40000000,
         );
         SelectObject(r.memory, old);

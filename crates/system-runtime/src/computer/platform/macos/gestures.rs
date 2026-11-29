@@ -1,10 +1,8 @@
 use super::*;
 use core_graphics::event::EventField;
 fn point(x: u32, y: u32, g: &Geometry, w: u32, h: u32) -> CGPoint {
-    CGPoint::new(
-        g.x + x as f64 * g.width / w as f64,
-        g.y + y as f64 * g.height / h as f64,
-    )
+    let (x, y) = screen_point(g, x, y, w, h);
+    CGPoint::new(x, y)
 }
 pub fn double_click(
     x: u32,

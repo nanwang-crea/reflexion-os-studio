@@ -18,6 +18,7 @@ fn observation_is_consumed_exactly_once() {
         height: 50,
         window_id: None,
         window_geometry: None,
+        display: None,
         geometry: Geometry {
             x: 0.,
             y: 0.,

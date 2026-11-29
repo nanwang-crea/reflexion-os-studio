@@ -149,8 +149,8 @@ pub fn execute(
             )?;
         }
         Action::Move { x, y } | Action::Click { x, y, .. } => {
-            let x = (g.x + f64::from(*x) * g.width / f64::from(width)) as i32;
-            let y = (g.y + f64::from(*y) * g.height / f64::from(height)) as i32;
+            let (x, y) = screen_point(g, *x, *y, width, height);
+            let (x, y) = (x as i32, y as i32);
             if unsafe { SetCursorPos(x, y) } == 0 {
                 return Err(error("input_failed", "Cannot move pointer"));
             }

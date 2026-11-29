@@ -48,7 +48,7 @@ export const ROLE_TOOL_GROUPS = [
       ['computer.status', '检查桌面控制环境'],
       ['computer.windows', '列出应用窗口'],
       ['computer.focus', '切换目标窗口'],
-      ['computer.observe', '观察主屏幕'],
+      ['computer.observe', '观察电脑屏幕'],
       ['computer.execute', '鼠标键盘操作'],
       ['computer.release', '交还控制权'],
     ],

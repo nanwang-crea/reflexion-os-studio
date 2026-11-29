@@ -6,7 +6,10 @@ export const ComputerFocusSchema = z
   .object({ windowId: z.string().min(1).max(128) })
   .strict()
 export const ComputerObserveSchema = z
-  .object({ windowId: z.string().min(1).max(128).optional() })
+  .object({
+    windowId: z.string().min(1).max(128).optional(),
+    displayId: z.string().min(1).max(128).optional(),
+  })
   .strict()
 export const ComputerActionSchema = z.discriminatedUnion('type', [
   z
@@ -98,6 +101,7 @@ export const ComputerObservationSchema = z.object({
   platform: z.enum(['macos', 'windows', 'linux-portal']),
   expiresAt: z.number().int().positive(),
   windowId: z.string().optional(),
+  displayId: z.string().optional(),
   image: z.object({
     mimeType: z.literal('image/png'),
     base64: z
@@ -123,8 +127,21 @@ export const ComputerWindowSchema = z.object({
 export const ComputerWindowsSchema = z.object({
   windows: z.array(ComputerWindowSchema).max(256),
 })
+export const ComputerDisplaySchema = z.object({
+  id: z.string().min(1).max(128),
+  primary: z.boolean(),
+  geometry: z.object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number().positive(),
+    height: z.number().positive(),
+  }),
+  pixelWidth: z.number().int().positive(),
+  pixelHeight: z.number().int().positive(),
+})
 export const ComputerStatusSchema = z.object({
   platform: z.enum(['macos', 'windows', 'linux-portal']),
+  displays: z.array(ComputerDisplaySchema).optional(),
   checks: z.array(
     z.object({
       name: z.string(),
