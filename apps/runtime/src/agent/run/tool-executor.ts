@@ -306,6 +306,13 @@ export async function executeToolCall(
       JSON.stringify(args, null, 2)
   if (request.name === 'skill.save')
     context.review = skillSaveReview({ store, projectId }, args)
+  if (
+    request.name === 'skill.install' ||
+    request.name === 'skill.preview_install'
+  )
+    context.review =
+      '本机 Skill 包操作，可访问指定的工作区外来源；单文件仅导入 SKILL.md，目录保留支持的资源。安装不运行脚本、不覆盖已有技能。\n' +
+      JSON.stringify({ ...(args as object), projectId }, null, 2)
 
   const requestApprovalWith = (
     toolCallId: string,

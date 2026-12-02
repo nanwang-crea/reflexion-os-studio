@@ -29,6 +29,7 @@ import {
 import { createShellExecuteTool } from './shell.js'
 import { createShellOutputReadTool, ShellOutputStore } from './shell-output.js'
 import { createSkillUseTool } from './skills.js'
+import { createSkillInstallTool } from './skill-installation.js'
 import {
   createSkillPrepareTool,
   createSkillSaveTool,
@@ -186,7 +187,12 @@ function alwaysAvailableTools(ctx: ToolContext): ToolDefinition[] {
       createTeamMutationTool(ctx, 'update'),
       createTeamMutationTool(ctx, 'delete'),
     )
-    if (ctx.skillTools) tools.push(createSkillSaveTool(ctx))
+    if (ctx.skillTools)
+      tools.push(
+        createSkillSaveTool(ctx),
+        createSkillInstallTool(ctx, true),
+        createSkillInstallTool(ctx),
+      )
   }
   if (ctx.skillTools) tools.push(createSkillPrepareTool(ctx))
   // 只有注入 childRunStarter 的 Run 才具备委派能力；深度上限由装配层截断。

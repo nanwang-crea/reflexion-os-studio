@@ -28,6 +28,12 @@ Skill 生命周期：`discover → validate → install → enable → load → 
 
 ## Phase 2 Plugin Foundation
 
+### 聊天安装本地 Skill
+
+主 Agent 使用 `skill.preview_install` 预览本地包元数据，使用 `skill.install` 安装；两者均按来源路径与作用域逐次审批，不提供会话级放行，计划模式不允许安装。参数为 `path`（本机绝对路径或当前项目相对路径）与 `scope`（project/global），项目身份由 Runtime 绑定。预览只返回包元数据与是否已安装，不返回任意文件正文；安装复用现有包校验、暂存、原子落盘及注册表刷新，直接返回最终结果，不以任务创建代替安装成功。它是受审批的包生命周期入口，不扩展通用文件工具的 Rust 工作区权限。
+
+单个 SKILL.md 仅导入该文件；目录保留受支持的 scripts/references/assets（含二进制），不执行脚本，不用 skill.save 重写第三方包。敏感来源、符号链接与危险包条目拒绝；重复 ID 不覆盖，更新继续使用技能页现有入口。macOS/Windows/Linux 共用 Node 路径与现有安装器，绝对路径按宿主平台解释，不接受异平台路径。安装成功后当前 Run 可用返回的 ID 调用 skill.use，后续 Run 自动获得刷新后的清单。Git 来源继续使用技能页，本次聊天入口只支持本地包。
+
 - 全局 `<dataDir>/skills/<id>/` 与项目 `<workspace>/.reflexion-os-studio/skills/<id>/` 启动发现与手动重扫；标准 `SKILL.md` frontmatter 是可移植元数据源，`plugin.json` 仅为可选扩展；普通包安装时从 SKILL.md 内部规范化并保存安装记录，不生成 plugin.json；加载 Markdown 说明；脚本按需经现有 shell.execute 沙箱与权限执行，不在安装/加载时运行，也不在 Runtime 主进程 import/eval；
 - `plugins` 表（schema v26）持久化完整 manifest、版本、来源、启停、错误与安装路径；旧 `<dataDir>/plugins` 安装启动迁移到新位置，保留原包且不覆盖目标；
 - `plugin.preview/install/update` 支持本地文件/目录、当前项目相对目录和无凭据 HTTPS Git 源；安装先校验再复制，更新以 stage/backup/rename 原子替换并在失败时回滚；

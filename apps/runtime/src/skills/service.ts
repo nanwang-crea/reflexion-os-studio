@@ -22,6 +22,8 @@ import {
   packageManifestForBuiltin,
 } from '../plugins/package.js'
 import { uninstallSkill } from './lifecycle/uninstall.js'
+import { localInstallSource } from './lifecycle/local-source.js'
+import type { SkillLocalInstallInput } from '@reflexion-os-studio/contracts'
 import { PluginPackageInstaller } from '../plugins/installer.js'
 import { skillRoot } from './locations.js'
 import { migrateSkillLocations } from './catalog/migration.js'
@@ -139,6 +141,33 @@ export class SkillPluginService {
       this.uninstall(plugin.id)
       throw error
     }
+  }
+
+  async previewLocal(
+    input: SkillLocalInstallInput,
+    projectId: string | null,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted()
+    return this.installer.preview(
+      localInstallSource(this.store, input, projectId),
+      { signal },
+    )
+  }
+
+  async installLocal(
+    input: SkillLocalInstallInput,
+    projectId: string | null,
+    signal: AbortSignal,
+  ): Promise<PluginRecord> {
+    signal.throwIfAborted()
+    const plugin = await this.installer.install(
+      localInstallSource(this.store, input, projectId),
+      { signal },
+    )
+    this.reloadRegistry()
+    this.emit(plugin)
+    return plugin
   }
 
   prepare(

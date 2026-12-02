@@ -155,6 +155,7 @@ export interface PermissionGateOptions {
 }
 
 const PLAN_MODE_ALLOWED_TOOLS = new Set([
+  'skill.preview_install',
   'computer.status',
   'computer.windows',
   'computer.observe',

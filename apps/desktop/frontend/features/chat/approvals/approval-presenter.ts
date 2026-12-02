@@ -64,6 +64,8 @@ const OPERATION_LABELS: Record<string, string> = {
   'agent_team.delete': '删除团队',
   'agent_team.create': '保存团队角色',
   'skill.save': '保存技能',
+  'skill.preview_install': '预览本地技能包',
+  'skill.install': '安装本地技能包',
 }
 
 const RISK_TITLES: Record<ApprovalRisk, string> = {
