@@ -197,6 +197,7 @@ test('stopping page automation disconnects CDP, preserves the native tab and can
   let disconnects = 0
   let closes = 0
   let connects = 0
+  let targetVisible = true
   const page = {
     url: () => 'about:blank#fixture',
     isClosed: () => false,
@@ -204,7 +205,7 @@ test('stopping page automation disconnects CDP, preserves the native tab and can
     context: () => context,
   }
   const context = {
-    pages: () => [page],
+    pages: () => (targetVisible ? [page] : []),
     newCDPSession: async () => ({
       send: async () => ({ targetInfo: { targetId: 'owned' } }),
       detach: async () => {},
@@ -262,6 +263,14 @@ test('stopping page automation disconnects CDP, preserves the native tab and can
   await connection.assertControl()
   assert.equal(connects, 2)
   assert.ok(connection.current)
+
+  listener(lease, true)
+  targetVisible = false
+  listener(lease, false)
+  await assert.rejects(
+    connection.assertControl(),
+    /browser_tab_connection_failed/,
+  )
   assert.equal(closes, 0)
 })
 

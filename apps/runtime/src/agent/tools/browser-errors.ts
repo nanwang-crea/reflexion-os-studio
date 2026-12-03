@@ -24,7 +24,10 @@ export const browserFailureMessages: Record<string, string> = {
     '目标控件不存在或已更新。请 browser.read 刷新快照后重新定位，不必重新导航。',
   browser_target_ambiguous:
     '目标匹配多个控件。请读取最新快照并使用唯一的 ref 或精确 role/name。',
-  browser_closed: '当前浏览器标签已关闭，请重新导航打开页面。',
+  browser_closed:
+    '当前页面连接已失效，侧边栏标签可能仍在。先用 browser.tabs 核对并用 browser.attach 接回原标签；只有确认目标标签不存在时才重新打开。',
+  browser_tab_connection_failed:
+    '侧边栏仍有此标签，但自动化未能连接到网页。先用 browser.tabs 核对状态并用 browser.attach 重连；当前不能据此判断页面内容或登录状态。',
 }
 
 /** 这些错误在动作派发前返回；其它交互错误可能发生在提交之后。 */

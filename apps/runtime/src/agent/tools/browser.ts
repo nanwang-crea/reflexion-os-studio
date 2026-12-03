@@ -139,7 +139,7 @@ export function browserTools(
                           : code === 'browser_capacity'
                             ? '已达到活动自动化连接上限。可在“设置 → Agent 浏览器”停止全部浏览器自动化，再连接已有标签。'
                             : code === 'browser_page_stale'
-                              ? '页面身份或控件引用已失效（browser_page_stale）。请先 browser.read 原地刷新当前标签；标签关闭时再导航，不要反复重载网页。'
+                              ? '页面身份或控件引用已失效（browser_page_stale）。同一轮内先 browser.read 原地刷新；新一轮或连接已失效时用 browser.tabs 核对并 browser.attach 接回原标签。'
                               : code === 'browser_system_chrome_unavailable'
                                 ? '当前桌面浏览器组件不可用，请检查包含 CEF 的应用版本。'
                                 : code === 'browser_network_denied'

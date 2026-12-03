@@ -196,6 +196,7 @@ export class BrowserAgentService {
         error instanceof Error &&
         [
           'browser_closed',
+          'browser_tab_connection_failed',
           'browser_unavailable',
           'browser_disabled',
           'browser_response_invalid',

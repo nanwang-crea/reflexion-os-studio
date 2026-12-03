@@ -166,7 +166,11 @@ export class EmbeddedConnection {
         await setTimeout(25)
       }
       if (this.paused) throw new Error('browser_user_control')
-      if (!page || this.lease !== lease) throw new Error('browser_closed')
+      if (this.lease !== lease) throw new Error('browser_closed')
+      if (!page) {
+        await this.host.request({ kind: 'check', lease })
+        throw new Error('browser_tab_connection_failed')
+      }
       const session = await page.context().newCDPSession(page)
       this.targetId = (
         await session.send('Target.getTargetInfo')
@@ -220,7 +224,11 @@ export class EmbeddedConnection {
           break
         }
       }
-      if (this.lease !== lease || !owned) throw new Error('browser_closed')
+      if (this.lease !== lease) throw new Error('browser_closed')
+      if (!owned) {
+        await this.host.request({ kind: 'check', lease })
+        throw new Error('browser_tab_connection_failed')
+      }
       if (this.paused) throw new Error('browser_user_control')
       this.browser = browser
       this.context = scopedContext(owned.context(), owned)

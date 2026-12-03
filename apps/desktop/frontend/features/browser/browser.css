@@ -260,9 +260,12 @@
 
 .browser-tabs {
   display: flex;
+  align-items: center;
   gap: 4px;
   min-width: 0;
+  height: 34px;
   overflow-x: auto;
+  overflow-y: hidden;
   /* Keep the tab row steady when another link opens a tab. */
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -275,6 +278,11 @@
   min-width: 120px;
   max-width: 240px;
   background: transparent;
+}
+.browser-tabs .browser-current-tab .browser-icon-button {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
 }
 .browser-tabs .browser-current-tab.active {
   background: var(--bg);
