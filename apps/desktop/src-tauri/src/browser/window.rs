@@ -25,7 +25,10 @@ pub fn control(app: &AppHandle, action: Action) -> Result<Snapshot, String> {
                     feature = "cef-browser",
                     any(target_os = "macos", target_os = "windows")
                 ))]
-                crate::browser::cef::reset_user(app);
+                crate::browser::cef::reset_user(
+                    app,
+                    crate::browser::cef::CloseSource::StorageModeChange,
+                );
                 #[cfg(not(all(
                     feature = "cef-browser",
                     any(target_os = "macos", target_os = "windows")
@@ -81,7 +84,7 @@ pub fn control(app: &AppHandle, action: Action) -> Result<Snapshot, String> {
                 feature = "cef-browser",
                 any(target_os = "macos", target_os = "windows")
             ))]
-            crate::browser::cef::reset_user(app);
+            crate::browser::cef::reset_user(app, crate::browser::cef::CloseSource::UserSession);
             #[cfg(not(all(
                 feature = "cef-browser",
                 any(target_os = "macos", target_os = "windows")

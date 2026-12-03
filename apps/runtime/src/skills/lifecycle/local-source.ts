@@ -16,6 +16,7 @@ export function localInstallSource(
   store: Store,
   input: SkillLocalInstallInput,
   projectId: string | null,
+  directoryOnly = false,
 ): PluginInstallSource {
   const workspace =
     projectId === null ? null : store.projects.get(projectId)?.folderPath
@@ -36,6 +37,8 @@ export function localInstallSource(
     throw new Error('symlinks are not allowed')
   const canonical = realpathSync(path)
   if (touchesSensitive(canonical)) throw new Error('不能从敏感路径安装 Skill')
+  if (directoryOnly && !lstatSync(canonical).isDirectory())
+    throw new Error('更新技能需要完整目录，不能只选择 SKILL.md')
   // Bound the preflight as well as the existing installer traversal.
   let entries = 0
   let bytes = 0

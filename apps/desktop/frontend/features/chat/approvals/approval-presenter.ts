@@ -69,6 +69,7 @@ const OPERATION_LABELS: Record<string, string> = {
   'skill.save': '保存技能',
   'skill.preview_install': '预览本地技能包',
   'skill.install': '安装本地技能包',
+  'skill.update': '更新本地技能包',
 }
 
 const RISK_TITLES: Record<ApprovalRisk, string> = {
@@ -279,17 +280,21 @@ export function presentApproval(approval: PendingApproval): ApprovalDisplay {
     choices,
     context: approval.context ?? null,
     fallbackSummary: approval.summary,
-    reviewTitle: approval.operation.startsWith('computer.')
-      ? '本次桌面操作（含输入内容）'
-      : [
-            'browser.click',
-            'browser.type',
-            'browser.execute',
-            'browser.evaluate',
-          ].includes(approval.operation)
-        ? '本次网页操作（含输入内容）'
-        : '本次将保存的配置',
+    reviewTitle:
+      approval.operation === 'skill.update'
+        ? '本次更新的技能与来源'
+        : approval.operation.startsWith('computer.')
+          ? '本次桌面操作（含输入内容）'
+          : [
+                'browser.click',
+                'browser.type',
+                'browser.execute',
+                'browser.evaluate',
+              ].includes(approval.operation)
+            ? '本次网页操作（含输入内容）'
+            : '本次将保存的配置',
     reviewAlwaysVisible: [
+      'skill.update',
       'computer.windows',
       'computer.focus',
       'computer.observe',

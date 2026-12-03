@@ -23,7 +23,10 @@ import {
 } from '../plugins/package.js'
 import { uninstallSkill } from './lifecycle/uninstall.js'
 import { localInstallSource } from './lifecycle/local-source.js'
-import type { SkillLocalInstallInput } from '@reflexion-os-studio/contracts'
+import type {
+  SkillLocalInstallInput,
+  SkillLocalUpdateInput,
+} from '@reflexion-os-studio/contracts'
 import { PluginPackageInstaller } from '../plugins/installer.js'
 import { skillRoot } from './locations.js'
 import { migrateSkillLocations } from './catalog/migration.js'
@@ -165,6 +168,29 @@ export class SkillPluginService {
       localInstallSource(this.store, input, projectId),
       { signal },
     )
+    this.reloadRegistry()
+    this.emit(plugin)
+    return plugin
+  }
+
+  async updateLocal(
+    input: SkillLocalUpdateInput,
+    projectId: string | null,
+    signal: AbortSignal,
+  ): Promise<PluginRecord> {
+    signal.throwIfAborted()
+    const current = this.store.plugins.get(input.id)
+    const targetProjectId = input.scope === 'project' ? projectId : null
+    if (
+      !current ||
+      current.scope !== input.scope ||
+      current.projectId !== targetProjectId
+    )
+      throw new Error('指定范围内没有可更新的已安装 Skill')
+    const source = localInstallSource(this.store, input, projectId, true)
+    const plugin = await this.installer.updateFromSource(input.id, source, {
+      signal,
+    })
     this.reloadRegistry()
     this.emit(plugin)
     return plugin

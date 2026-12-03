@@ -21,3 +21,15 @@ export const skillLocalInstallParameters = z.toJSONSchema(
   SkillLocalInstallInputSchema,
   { io: 'input' },
 )
+
+export const SkillLocalUpdateInputSchema = SkillLocalInstallInputSchema.extend({
+  id: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .max(128),
+})
+export type SkillLocalUpdateInput = z.infer<typeof SkillLocalUpdateInputSchema>
+export const skillLocalUpdateParameters = z.toJSONSchema(
+  SkillLocalUpdateInputSchema,
+  { io: 'input' },
+)

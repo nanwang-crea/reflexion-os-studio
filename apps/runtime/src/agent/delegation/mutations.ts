@@ -66,6 +66,7 @@ export function isMutatingTool(toolName: string): boolean {
     toolName === 'shell.execute' ||
     [
       'skill.install',
+      'skill.update',
       'file.write',
       'file.write_stream',
       'file.edit',

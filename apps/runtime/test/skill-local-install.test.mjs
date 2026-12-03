@@ -64,7 +64,10 @@ const signal = () => new AbortController().signal
 test('preview does not install; directory import preserves binary and script resources and is immediately usable', async (t) => {
   const f = setup(t)
   const args = { path: 'local-helper', scope: 'project' }
-  const preview = await createSkillInstallTool(f.ctx, true).execute({
+  const preview = await createSkillInstallTool(
+    f.ctx,
+    'preview_install',
+  ).execute({
     args,
     signal: signal(),
   })
@@ -151,7 +154,11 @@ test('hard-linked skill entry cannot import content from outside the package', a
 })
 
 test('installation tools require one-time approval even with Danger, bind all arguments and respect plan mode', () => {
-  for (const name of ['skill.install', 'skill.preview_install']) {
+  for (const name of [
+    'skill.install',
+    'skill.preview_install',
+    'skill.update',
+  ]) {
     const a = buildApprovalSubject(name, { path: 'one', scope: 'project' })
     const b = buildApprovalSubject(name, { path: 'two', scope: 'global' })
     assert.notEqual(a.digest, b.digest)
@@ -167,7 +174,7 @@ test('installation tools require one-time approval even with Danger, bind all ar
       new PermissionGate({ ...opts, executionMode: () => 'plan' }).decisionFor(
         request,
       ),
-      name === 'skill.install' ? 'denied' : 'ask',
+      name === 'skill.preview_install' ? 'ask' : 'denied',
     )
     const choices = buildApprovalChoices({
       ...request,
@@ -249,3 +256,54 @@ for (const choice of ['cancel', 'deny', 'allow-once'])
       /主 Agent/,
     )
   })
+
+test('chat update replaces the full same-version package and preserves scope and enabled state', async (t) => {
+  const f = setup(t)
+  const source = { path: 'local-helper', scope: 'project' }
+  const original = await f.service.installLocal(source, f.project.id, signal())
+  const update = createSkillInstallTool(f.ctx, 'update')
+  const args = { ...source, id: original.id }
+  assert.equal(
+    createToolRegistry(f.ctx).validateRequest({
+      id: 'update',
+      name: 'skill.update',
+      arguments: JSON.stringify(args),
+    }).ok,
+    true,
+  )
+  await assert.rejects(
+    update.execute({
+      args: { ...args, path: join(f.path, 'SKILL.md') },
+      signal: signal(),
+    }),
+    /完整目录/,
+  )
+  await assert.rejects(
+    update.execute({ args: { ...args, scope: 'global' }, signal: signal() }),
+    /指定范围/,
+  )
+  writeFileSync(join(f.path, 'scripts', 'test.mjs'), '// updated')
+  mkdirSync(join(f.path, 'references'))
+  writeFileSync(join(f.path, 'references', 'workflow.md'), 'Updated workflow')
+  f.service.toggle(original.id, false)
+  const result = await update.execute({ args, signal: signal() })
+  assert.deepEqual(result.data, {
+    id: original.id,
+    version: original.version,
+    scope: 'project',
+    projectId: f.project.id,
+    enabled: false,
+  })
+  assert.equal(
+    readFileSync(join(original.installPath, 'scripts', 'test.mjs'), 'utf8'),
+    '// updated',
+  )
+  assert.equal(
+    readFileSync(
+      join(original.installPath, 'references', 'workflow.md'),
+      'utf8',
+    ),
+    'Updated workflow',
+  )
+  assert.equal(f.service.registry.get(original.id, f.project.id), null)
+})

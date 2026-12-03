@@ -251,6 +251,7 @@ export function buildApprovalSubject(
     case 'skill.save':
     case 'skill.preview_install':
     case 'skill.install':
+    case 'skill.update':
     case 'browser.tabs':
     case 'browser.attach':
     case 'computer.windows':

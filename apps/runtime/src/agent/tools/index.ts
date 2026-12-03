@@ -190,8 +190,9 @@ function alwaysAvailableTools(ctx: ToolContext): ToolDefinition[] {
     if (ctx.skillTools)
       tools.push(
         createSkillSaveTool(ctx),
-        createSkillInstallTool(ctx, true),
+        createSkillInstallTool(ctx, 'preview_install'),
         createSkillInstallTool(ctx),
+        createSkillInstallTool(ctx, 'update'),
       )
   }
   if (ctx.skillTools) tools.push(createSkillPrepareTool(ctx))

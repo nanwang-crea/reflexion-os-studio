@@ -43,7 +43,10 @@ impl Policy {
 wrap_request_handler! {
     pub struct Requests { policy: Arc<Policy>, app:tauri::AppHandle, tab:u32 }
     impl RequestHandler {
-        fn on_render_process_terminated(&self,_browser:Option<&mut Browser>,_status:TerminationStatus,_code:i32,_error:Option<&CefString>) {crate::browser::state::update_tab(&self.app,self.tab,|tab|{tab.status="failed".into();tab.notice=Some("网页进程已停止，请刷新或重新打开".into());});}
+        fn on_render_process_terminated(&self,_browser:Option<&mut Browser>,_status:TerminationStatus,code:i32,_error:Option<&CefString>) {
+            crate::logging::write(&format!("[cef-tab] id={} event=renderer-terminated code={code}", self.tab));
+            crate::browser::state::update_tab(&self.app,self.tab,|tab|{tab.status="failed".into();tab.notice=Some("网页进程已停止，请刷新或重新打开".into());});
+        }
         fn on_before_browse(&self,_browser:Option<&mut Browser>,_frame:Option<&mut Frame>,request:Option<&mut Request>,_gesture:i32,_redirect:i32)->i32 {
             request.is_none_or(|request| { let url=CefString::from(&request.url()).to_string();let method=CefString::from(&request.method()).to_string(); if _frame.is_some_and(|frame|frame.is_main()==1) {!self.policy.allows_navigation(&url,&method)} else {!self.policy.allows(&url,&method)} }) as i32
         }

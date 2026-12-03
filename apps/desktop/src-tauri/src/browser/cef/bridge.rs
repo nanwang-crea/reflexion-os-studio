@@ -136,7 +136,10 @@ pub fn execute(app: &tauri::AppHandle, params: Value) -> Result<Value, String> {
             if !lease_valid(&lease) {
                 return Err("browser_request_invalid".into());
             }
-            let (_, locked, ready) = super::registry::lease_tab(&lease).ok_or("browser_closed")?;
+            let (_, locked, ready) = super::registry::lease_tab(&lease).ok_or_else(|| {
+                crate::logging::write("[cef-tab] event=check-failed reason=lease-not-active");
+                "browser_closed"
+            })?;
             if !ready {
                 return Err("browser_unavailable".into());
             }
@@ -150,7 +153,7 @@ pub fn execute(app: &tauri::AppHandle, params: Value) -> Result<Value, String> {
                 return Err("browser_request_invalid".into());
             }
             if let Some((id, _, _)) = super::registry::lease_tab(&lease) {
-                super::registry::close(id);
+                super::registry::close(id, super::CloseSource::AgentTool);
                 state::update(app, |state| {
                     let _ = state.close_tab(id);
                 });

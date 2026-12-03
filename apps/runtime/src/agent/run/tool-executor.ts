@@ -310,11 +310,14 @@ export async function executeToolCall(
   if (request.name === 'skill.save')
     context.review = skillSaveReview({ store, projectId }, args)
   if (
-    request.name === 'skill.install' ||
-    request.name === 'skill.preview_install'
+    ['skill.install', 'skill.update', 'skill.preview_install'].includes(
+      request.name,
+    )
   )
     context.review =
-      '本机 Skill 包操作，可访问指定的工作区外来源；单文件仅导入 SKILL.md，目录保留支持的资源。安装不运行脚本、不覆盖已有技能。\n' +
+      (request.name === 'skill.update'
+        ? '从指定本机完整目录替换同 ID、同范围的已安装 Skill 包，旧包中源目录未包含的文件将被移除，不执行脚本。\n'
+        : '本机 Skill 包操作，可访问指定的工作区外来源；单文件仅导入 SKILL.md，目录保留支持的资源。安装不运行脚本、不覆盖已有技能。\n') +
       JSON.stringify({ ...(args as object), projectId }, null, 2)
 
   const requestApprovalWith = (

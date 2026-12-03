@@ -4,6 +4,7 @@ import type {
   SkillResourceReadOptions,
   SkillSaveParams,
   SkillLocalInstallInput,
+  SkillLocalUpdateInput,
   PluginPackageManifest,
 } from '@reflexion-os-studio/contracts'
 
@@ -19,6 +20,11 @@ export interface SkillToolServices {
   }>
   installLocal(
     input: SkillLocalInstallInput,
+    projectId: string | null,
+    signal: AbortSignal,
+  ): Promise<PluginRecord>
+  updateLocal(
+    input: SkillLocalUpdateInput,
     projectId: string | null,
     signal: AbortSignal,
   ): Promise<PluginRecord>

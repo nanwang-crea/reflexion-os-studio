@@ -19,6 +19,16 @@ pub struct Lease {
     pub id: String,
     pub origin: String,
 }
+#[derive(Clone, Copy, Debug)]
+pub enum CloseSource {
+    AgentTool,
+    UserTab,
+    UserSession,
+    StorageModeChange,
+    ClearWebsiteData,
+    Dispose,
+    OpenDuringShutdown,
+}
 pub struct Guest {
     pub browser: Browser,
     pub policy: Arc<Policy>,
@@ -88,7 +98,7 @@ pub fn attach(app: &tauri::AppHandle, lease: Option<Lease>) -> Result<(), String
         );
     });
     if !super::accepting() {
-        close(id);
+        close(id, CloseSource::OpenDuringShutdown);
     }
     refresh(app)
 }
@@ -258,6 +268,7 @@ pub fn claim(app: &tauri::AppHandle, id: u32, lease: &str) -> Result<(), String>
     };
     frame.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
     state::update_tab(app, id, |tab| tab.control = "agent".into());
+    crate::logging::write(&format!("[cef-tab] id={id} event=claimed"));
     Ok(())
 }
 
@@ -279,6 +290,7 @@ pub fn release(app: &tauri::AppHandle, lease: &str) {
     });
     if let Some(id) = id {
         state::update_tab(app, id, |tab| tab.control = "user".into());
+        crate::logging::write(&format!("[cef-tab] id={id} event=released"));
     }
 }
 pub fn native_handle(id: u32) -> Option<usize> {
@@ -306,7 +318,7 @@ pub fn popup_allowed(id: u32) -> bool {
             .is_some_and(|g| !g.closing && g.lease.is_none())
     })
 }
-pub fn close(id: u32) {
+pub fn close(id: u32, source: CloseSource) {
     let browser = GUESTS.with(|r| {
         let mut registry = r.borrow_mut();
         let guest = registry.guests.get_mut(&id)?;
@@ -317,10 +329,13 @@ pub fn close(id: u32) {
         Some(guest.browser.clone())
     });
     if let Some(host) = browser.and_then(|browser| browser.host()) {
+        crate::logging::write(&format!(
+            "[cef-tab] id={id} event=close-requested source={source:?}"
+        ));
         host.close_browser(1);
     }
 }
-pub fn reset_user(app: &tauri::AppHandle) {
+pub fn reset_user(app: &tauri::AppHandle, source: CloseSource) {
     let ids = GUESTS.with(|r| {
         r.borrow()
             .guests
@@ -330,7 +345,7 @@ pub fn reset_user(app: &tauri::AppHandle) {
             .collect::<Vec<_>>()
     });
     for id in ids {
-        close(id);
+        close(id, source);
         state::update(app, |state| {
             let _ = state.close_tab(id);
         });
@@ -369,7 +384,7 @@ pub fn dispose() {
     GUESTS.with(|r| r.borrow_mut().user_context = None);
     let ids = GUESTS.with(|r| r.borrow().guests.keys().copied().collect::<Vec<_>>());
     for id in ids {
-        close(id);
+        close(id, CloseSource::Dispose);
     }
 }
 

@@ -21,6 +21,7 @@ pub mod ownership_probe;
 mod popup;
 mod pump;
 mod registry;
+pub use registry::CloseSource;
 mod storage;
 mod viewport;
 
@@ -175,7 +176,7 @@ pub fn control(app: &tauri::AppHandle, action: &super::state::Action) -> Result<
     registry::control(app, action)
 }
 pub fn close_tab(id: u32) {
-    registry::close(id);
+    registry::close(id, CloseSource::UserTab);
 }
 pub fn dispose() {
     crate::browser::downloads::transfers::dispose();
@@ -232,8 +233,8 @@ fn helper_path() -> Result<std::path::PathBuf, String> {
     Err("CEF helper unavailable; run pnpm prepare:cef".into())
 }
 
-pub fn reset_user(app: &tauri::AppHandle) {
-    registry::reset_user(app);
+pub fn reset_user(app: &tauri::AppHandle, source: CloseSource) {
+    registry::reset_user(app, source);
 }
 pub fn release_agents(app: &tauri::AppHandle) {
     registry::release_agents(app);

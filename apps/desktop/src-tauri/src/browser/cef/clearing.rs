@@ -47,7 +47,7 @@ pub fn clear(
             let _ = done.send(Err(error));
             return;
         }
-        super::registry::reset_user(app);
+        super::registry::reset_user(app, super::CloseSource::ClearWebsiteData);
     }
     let state = Arc::new(Completion {
         remaining: AtomicUsize::new(1 + cache as usize),

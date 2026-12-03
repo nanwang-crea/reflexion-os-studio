@@ -55,14 +55,20 @@ wrap_load_handler! {
 wrap_life_span_handler! {
     struct Lifetime { app: tauri::AppHandle, tab: u32, policy: Arc<Policy> }
     impl LifeSpanHandler {
-        fn on_after_created(&self,browser:Option<&mut Browser>) {super::created(self.tab);if let Some(host)=browser.and_then(|b|b.host()){host.set_accessibility_state(State::ENABLED);}}
+        fn on_after_created(&self,browser:Option<&mut Browser>) {
+            crate::logging::write(&format!("[cef-tab] id={} event=created", self.tab));
+            super::created(self.tab);
+            if let Some(host)=browser.and_then(|b|b.host()){host.set_accessibility_state(State::ENABLED);}
+        }
         fn do_close(&self,_browser:Option<&mut Browser>)->i32 {
+            crate::logging::write(&format!("[cef-tab] id={} event=do-close", self.tab));
             // Detach only CEF's child, after this callback; its parent stays owned
             // until OnBeforeClose and the remaining CEF stack have returned.
             super::viewport::destroy(self.tab);
             1
         }
         fn on_before_close(&self,_browser:Option<&mut Browser>) {
+            crate::logging::write(&format!("[cef-tab] id={} event=before-close", self.tab));
             super::registry::closed(&self.app,self.tab);
             let app=self.app.clone();let id=self.tab;
             super::pump::defer(move || {super::input::remove(id);super::closed(app,id);});

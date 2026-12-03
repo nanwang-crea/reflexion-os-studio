@@ -156,6 +156,7 @@ export function buildApprovalChoices(input: {
     input.subject.operation !== 'skill.save' &&
     input.subject.operation !== 'skill.preview_install' &&
     input.subject.operation !== 'skill.install' &&
+    input.subject.operation !== 'skill.update' &&
     !input.escalation &&
     // file.move 等内置操作走一次性审批语义，不给 operation 级会话授权。
     !isToolOperation(input.toolName)
