@@ -1,6 +1,7 @@
 import {
   AgentBrowserNavigateSchema,
   AgentBrowserPageSchema,
+  BrowserAttachSchema,
 } from '@reflexion-os-studio/contracts'
 import type { PlaywrightBackend } from '../worker/backend.js'
 import { EmbeddedConnection } from './connection.js'
@@ -30,10 +31,17 @@ export class EmbeddedBrowserClient {
       const { __searchResultWaitMs, ...args } = raw
       backend.configureObservation(__searchResultWaitMs)
       let result: unknown
-      if (operation === 'navigate') {
+      if (operation === 'attach')
+        result = await backend.attach(BrowserAttachSchema.parse(args).tabId)
+      else if (operation === 'close') {
+        await this.connection.closeTab()
+        result = { closed: true }
+      } else if (operation === 'navigate') {
         const input = AgentBrowserNavigateSchema.parse(args)
         result = await backend.navigate(input.url, input.from)
-      } else if (operation === 'execute') result = await backend.execute(args)
+      } else if (operation === 'evaluate')
+        result = await backend.evaluate(args, signal)
+      else if (operation === 'execute') result = await backend.execute(args)
       else if (operation === 'read')
         result = await backend.read(AgentBrowserPageSchema.parse(args))
       else if (operation === 'click' || operation === 'type')

@@ -61,6 +61,7 @@ export function buildApprovalChoices(input: {
   }
   if (
     input.toolName.startsWith('computer.') ||
+    input.toolName.startsWith('browser.') ||
     input.subject.kind === 'browser-page' ||
     input.sandbox === 'unsandboxed'
   )

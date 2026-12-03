@@ -1,6 +1,7 @@
 import {
   AgentBrowserNavigateSchema,
   BrowserExecuteSchema,
+  BrowserEvaluateSchema,
   AgentBrowserPageSchema,
   AgentBrowserClickSchema,
   AgentBrowserTypeSchema,
@@ -123,8 +124,13 @@ export function buildApprovalSubject(
   shell?: ShellSubjectInput,
 ): { subject: ApprovalSubject; digest: string } {
   switch (toolName) {
+    case 'browser.evaluate':
     case 'browser.execute': {
-      const input = BrowserExecuteSchema.parse(args)
+      const input = (
+        toolName === 'browser.evaluate'
+          ? BrowserEvaluateSchema
+          : BrowserExecuteSchema
+      ).parse(args)
       return {
         subject: {
           kind: 'browser-page',
@@ -245,6 +251,8 @@ export function buildApprovalSubject(
     case 'skill.save':
     case 'skill.preview_install':
     case 'skill.install':
+    case 'browser.tabs':
+    case 'browser.attach':
     case 'computer.windows':
     case 'computer.focus':
     case 'computer.observe':

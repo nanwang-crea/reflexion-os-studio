@@ -65,8 +65,14 @@ test('interaction admission accepts arbitrary text but denies selector injection
 
 for (const operationCase of ['click', 'type', 'type-default', 'execute']) {
   const operation = operationCase === 'type-default' ? 'type' : operationCase
-  for (const choice of ['allow-once', 'deny']) {
-    test(`${operationCase} ${choice}: always asks even with automatic read-only, full permissions and Danger`, async () => {
+  for (const [preset, override, choice] of [
+    ['workspace-read', 'default', 'allow-once'],
+    ['workspace-read', 'default', 'deny'],
+    ['workspace-write', 'default', 'automatic'],
+    ['workspace-full', 'default', 'automatic'],
+    ['workspace-full', 'ask-everything', 'deny'],
+  ]) {
+    test(`${operationCase} ${preset}/${override}: ${choice}`, async () => {
       const root = mkdtempSync(join(tmpdir(), 'browser-action-approval-'))
       const store = new Store(root)
       const session = store.sessions.create(null)
@@ -113,11 +119,10 @@ for (const operationCase of ['click', 'type', 'type-default', 'execute']) {
                 ...(operationCase === 'type-default' ? {} : { submit: true }),
               }
       const gate = new PermissionGate({
-        preset: 'workspace-full',
+        preset,
         hasWorkspace: false,
-        approvalOverride: 'default',
+        approvalOverride: override,
         dangerActive: () => true,
-        browserApproval: () => 'allow-read-only',
       })
       try {
         const result = await executeToolCall(
@@ -149,6 +154,12 @@ for (const operationCase of ['click', 'type', 'type-default', 'execute']) {
         const approval = events.find(
           (event) => event.type === 'approval.required',
         )
+        if (choice === 'automatic') {
+          assert.equal(approval, undefined)
+          assert.equal(executions, 1)
+          assert.equal(result.isError, false)
+          return
+        }
         assert.ok(approval, JSON.stringify(result))
         assert.equal(approval.subject.kind, 'browser-page')
         assert.equal(approval.risk, 'warning')
@@ -319,7 +330,6 @@ test('invalid navigation context is recoverable and corrected navigation runs in
         hasWorkspace: false,
         approvalOverride: 'default',
         dangerActive: () => false,
-        browserApproval: () => 'allow-read-only',
       }),
     }
     const url =

@@ -42,7 +42,8 @@ export function riskFor(
   if (
     toolName === 'browser.click' ||
     toolName === 'browser.type' ||
-    toolName === 'browser.execute'
+    toolName === 'browser.execute' ||
+    toolName === 'browser.evaluate'
   )
     return 'warning'
   if (toolName === 'file.delete' || toolName === 'file.move') return 'warning'

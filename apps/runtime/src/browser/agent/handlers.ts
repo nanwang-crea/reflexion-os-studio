@@ -36,12 +36,12 @@ export const agentBrowserSettingsCommandHandlers: Record<
   },
   'agent_browser_settings.update': (params, { store, browser }) => {
     const next = AgentBrowserSettingsSchema.parse(params.settings)
+    next.approval = 'follow-session'
     const current = store.browserSettings.get()
     if (
       !next.enabled ||
       current.agentBrowserSource !== next.source ||
       current.agentBrowserDisplay !== next.display ||
-      current.agentBrowserApproval !== next.approval ||
       (current.agentBrowserLifetime !== next.lifetime &&
         next.lifetime === 'run')
     )

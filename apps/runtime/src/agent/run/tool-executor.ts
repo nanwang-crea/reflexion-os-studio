@@ -275,6 +275,7 @@ export async function executeToolCall(
         'browser.click',
         'browser.type',
         'browser.execute',
+        'browser.evaluate',
       ].includes(request.name),
     escalation,
     justification:
@@ -292,7 +293,9 @@ export async function executeToolCall(
       projectId,
     })
   }
-  if (request.name === 'browser.click' || request.name === 'browser.type')
+  if (
+    ['browser.click', 'browser.type', 'browser.evaluate'].includes(request.name)
+  )
     context.review = JSON.stringify(args, null, 2)
   if (request.name === 'browser.execute')
     context.review = JSON.stringify(

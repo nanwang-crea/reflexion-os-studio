@@ -44,6 +44,40 @@ test('browser settings survive reopening and migrate draft preferences', () => {
   migrated.close()
 })
 
+for (const legacy of ['ask', 'allow-read-only']) {
+  test(`legacy ${legacy} browser approval migrates without resetting preferences`, () => {
+    const dir = mkdtempSync(join(tmpdir(), 'browser-permission-migration-'))
+    const original = new Store(dir)
+    const settings = {
+      ...original.browserSettings.get(),
+      agentBrowserApproval: legacy,
+      agentBrowserEnabled: true,
+      agentBrowserDisplay: 'headless',
+      agentBrowserSource: 'managed',
+      saveHistory: true,
+    }
+    original.close()
+    const db = new DatabaseSync(join(dir, 'reflexion.db'))
+    db.prepare(
+      'INSERT INTO browser_settings(id, settings_json, updated_at) VALUES(1, ?, ?) ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json',
+    ).run(JSON.stringify(settings), new Date().toISOString())
+    db.close()
+    const reopened = new Store(dir)
+    try {
+      assert.deepEqual(reopened.browserSettings.get(), {
+        ...settings,
+        agentBrowserApproval: 'follow-session',
+      })
+      assert.equal(
+        reopened.browserSettings.upsert(settings).agentBrowserApproval,
+        'follow-session',
+      )
+    } finally {
+      reopened.close()
+    }
+  })
+}
+
 test('v40 database upgrades to browser settings while retaining project data', () => {
   const dir = mkdtempSync(join(tmpdir(), 'reflexion-browser-v40-'))
   const original = new Store(dir)
@@ -190,13 +224,16 @@ test('independent Agent settings preserve user browser preferences, persist disp
       { settings: { enabled: true, display: 'headed', approval: 'ask' } },
       context,
     )
-    assert.equal(revoked, 2)
-    assert.equal(store.browserSettings.get().agentBrowserApproval, 'ask')
+    assert.equal(revoked, 1)
+    assert.equal(
+      store.browserSettings.get().agentBrowserApproval,
+      'follow-session',
+    )
     agentHandlers['agent_browser_settings.update'](
       { settings: { enabled: false, display: 'headed' } },
       context,
     )
-    assert.equal(revoked, 3)
+    assert.equal(revoked, 2)
   } finally {
     store.close()
   }

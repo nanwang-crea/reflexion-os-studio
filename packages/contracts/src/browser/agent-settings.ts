@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const AgentBrowserDisplaySchema = z.enum(['headless', 'headed'])
 export type AgentBrowserDisplay = z.infer<typeof AgentBrowserDisplaySchema>
+/** Legacy transport values only; Runtime normalizes them to follow-session. */
 export const AgentBrowserApprovalSchema = z.enum([
   'follow-session',
   'ask',

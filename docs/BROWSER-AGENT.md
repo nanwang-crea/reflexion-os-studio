@@ -1,3 +1,17 @@
+# 共享侧边栏浏览器（2026-12-02）
+
+当前桌面生产路径仅使用侧边栏 CEF。Playwright 通过私有 Host 协议连接同一原生页面；不会启动系统 Chrome 或下载独立 Chromium。旧 worker/runtime 安装代码保留给兼容测试，不作为生产回退。
+
+- `browser.tabs` 列出侧边栏标签；`browser.attach` 连接指定标签，省略数字 tabId 时连接当前选中页，不刷新或导航。通过唯一租约标记识别原生页面，即使多个标签地址相同也不会按 URL 误选。
+- 所有标签共用侧边栏 RequestContext，登录态和网站存储共享，持久化遵循侧边栏设置。页面快照身份仍按当前 Run 生成，不能跨 Run 复用旧 ref。
+- 回复结束、取消任务、关闭工具和 Runtime 退出仅释放自动化连接，保留页面。只有显式 `browser.close` 或用户关闭标签会关页。下一轮先 attach，再读最新状态。
+- 用户可直接操作页面；需要中止正在执行的动作时使用侧栏接管按钮，恢复后重新读取。不同任务不能同时认领同一标签。共享存储设置重置会关闭使用该上下文的全部标签。
+- 权限沿用当前对话：tabs/attach/navigate/read/close 自动允许；workspace-read 下交互询问，write/full 自动允许；ask-everything 优先。计划模式禁止交互。角色白名单不自动扩权。
+
+当前共享路径适用于包含 CEF 的 macOS/Windows 构建；Linux 和不含 CEF 的构建明确报告不可用。新增 `browser.evaluate` 执行完整网页 JavaScript（异步函数体，return 返回 JSON 文本），支持 DOM、页面存储和 fetch，不使用动作编译器。沿用交互权限，审批显示完整源码；计划模式禁止。脚本在当前 Chromium 页面 realm 执行，不在 Runtime Node 中执行，不提供 Playwright page 对象。默认15秒、最多60秒，结果最多32000字符，执行后必须重新读取快照。超时和取消尝试中断脚本，但既有请求、定时器和网站副作用不能保证撤销，禁止自动重放。完整 Playwright/Node 脚本及文件上传下载仍不是当前工具能力。以下内容为历史实现记录，与本节冲突时以本节为准。
+
+---
+
 # B4：内置受管 Playwright MCP
 
 实现方案采用内置工具门面与固定版本官方 Playwright MCP。用户无需配置 MCP 服务；Runtime 为每个 Run 懒启动独立 stdio worker，worker 通过官方 createConnection 与 MCP 内存传输调用 Playwright MCP，浏览器上下文不与用户 Surface、其他 Run 或通用 MCP 共享。
@@ -44,7 +58,7 @@ macOS 合成动态页面已通过官方 MCP 渲染与快照读取；导航不泄
 
 显示模式补齐验收：macOS 有头 Chromium 的真实页面读取与手动导航失效检查通过；独立配置的持久化、普通浏览器偏好隔离和模式变更撤销通过。完整回归 Runtime 499 pass + 4 Windows skip、contracts 74 pass、前端 78 pass；宿主与构建检查通过。此前安装包曾同时携带 Chromium 与 headless shell；Windows/Linux 有头 GUI 验收仍待验证。
 
-批准模式：follow-session（默认）、ask、allow-read-only。策略只覆盖当前三项只读工具，不自动授权未来点击、输入、提交或下载。浏览器开关仍须开启；无工作区会话也可以跟随本次 Run 的显式权限档位。改变批准模式收回现有 worker；配置持久化，页面身份和安全检查不随自动放行取消。
+浏览器权限统一使用当前 Run 的 PermissionPreset，不再提供独立批准模式。workspace-read 自动允许导航、读取和关闭，点击、输入与组合操作需审批；workspace-write / workspace-full 自动允许当前已开放的浏览器操作（含表单提交与跨站交互）。ask-everything 对全部浏览器操作优先生效；计划模式继续禁止交互，角色工具白名单仍生效。无工作区会话同样使用其对话权限。旧 approval 配置兼容读取并归一化为 follow-session，不再作为第二套权限来源；既有显示、来源、保留等偏好保留。三平台使用相同 Runtime 策略，浏览器开关、页面身份与执行结果校验保持有效。上传/下载尚未开放为 Agent 工具，本次不宣称已支持。
 
 ## 浏览器组件按需安装（2026-10-13）
 

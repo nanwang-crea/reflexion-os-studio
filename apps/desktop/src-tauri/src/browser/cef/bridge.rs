@@ -6,6 +6,14 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "kind", deny_unknown_fields)]
 enum Request {
+    #[serde(rename = "tabs")]
+    Tabs,
+    #[serde(rename = "attach", rename_all = "camelCase")]
+    Attach {
+        lease: String,
+        session_id: String,
+        tab_id: Option<u32>,
+    },
     #[serde(rename = "open", rename_all = "camelCase")]
     Open {
         lease: String,
@@ -16,6 +24,8 @@ enum Request {
     Check { lease: String },
     #[serde(rename = "close")]
     Close { lease: String },
+    #[serde(rename = "release")]
+    Release { lease: String },
 }
 fn lease_valid(value: &str) -> bool {
     value.len() == 36
@@ -33,6 +43,53 @@ pub fn execute(app: &tauri::AppHandle, params: Value) -> Result<Value, String> {
     }
     let request: Request = serde_json::from_value(params).map_err(|_| "browser_request_invalid")?;
     match request {
+        Request::Tabs => {
+            let snapshot = state::snapshot(app);
+            Ok(
+                json!({"activeTabId":snapshot.active_tab_id,"tabs":snapshot.tabs.iter().map(|tab| json!({"tabId":tab.id,"title":tab.title,"url":tab.url,"control":tab.control})).collect::<Vec<_>>()}),
+            )
+        }
+        Request::Attach {
+            lease,
+            session_id,
+            tab_id,
+        } => {
+            if !lease_valid(&lease)
+                || session_id.is_empty()
+                || session_id.len() > 256
+                || super::registry::lease_tab(&lease).is_some()
+            {
+                return Err("browser_request_invalid".into());
+            }
+            let snapshot = state::snapshot(app);
+            let id = tab_id.or(snapshot.active_tab_id).ok_or("browser_closed")?;
+            let tab = snapshot
+                .tabs
+                .iter()
+                .find(|tab| tab.id == id)
+                .ok_or("browser_closed")?;
+            let url = tab.url.as_deref().ok_or("browser_page_unavailable")?;
+            crate::browser::policy::guest_url(url, crate::browser::policy::dev_url(app))
+                .map_err(|_| "browser_request_invalid")?;
+            if tab.control != "user" {
+                return Err("browser_tab_busy".into());
+            }
+            state::update(app, |state| {
+                let _ = state.select_tab(id);
+            });
+            super::registry::attach(app, None)?;
+            super::registry::claim(app, id, &lease)?;
+            Ok(
+                json!({"endpoint":super::endpoint(),"marker":format!("about:blank#{lease}"),"tabId":id,"existing":true}),
+            )
+        }
+        Request::Release { lease } => {
+            if !lease_valid(&lease) {
+                return Err("browser_request_invalid".into());
+            }
+            super::registry::release(app, &lease);
+            Ok(json!({"released":true}))
+        }
         Request::Open {
             lease,
             session_id,

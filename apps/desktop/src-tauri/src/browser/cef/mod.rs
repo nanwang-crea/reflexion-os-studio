@@ -236,5 +236,5 @@ pub fn reset_user(app: &tauri::AppHandle) {
     registry::reset_user(app);
 }
 pub fn release_agents(app: &tauri::AppHandle) {
-    registry::close_agents(app);
+    registry::release_agents(app);
 }

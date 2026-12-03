@@ -138,7 +138,9 @@ test('MCP context cannot select, route or close sibling pages, including event c
   assert.throws(() => scoped.cookies(), /browser_operation_failed/)
   assert.throws(() => scoped.storageState(), /browser_operation_failed/)
   await scoped.close()
-  assert.deepEqual(scoped.pages(), [])
+  assert.equal(closed, false)
+  assert.deepEqual(scoped.pages(), [page])
+  closed = true
   await assert.rejects(scoped.newPage(), /browser_closed/)
 })
 
@@ -247,15 +249,191 @@ test('stopping page automation disconnects CDP, preserves the native tab and can
   await connection.open('https://example.test')
   listener(randomUUID(), true)
   assert.equal(connection.paused, false)
+  const beforeTakeover = connection.controlSignal
   listener(lease, true)
+  assert.equal(beforeTakeover.aborted, true)
   assert.equal(connection.paused, true)
   assert.equal(disconnects, 1)
   assert.equal(closes, 0)
   assert.equal(connection.current, null)
   await assert.rejects(connection.assertControl(), /browser_user_control/)
   listener(lease, false)
+  assert.equal(connection.controlSignal.aborted, false)
   await connection.assertControl()
   assert.equal(connects, 2)
   assert.ok(connection.current)
   assert.equal(closes, 0)
+})
+
+test('attach selects the native lease marker among duplicate URLs and release preserves tabs', async (t) => {
+  const { EmbeddedConnection } =
+    await import('../dist/browser/agent/embedded/connection.js')
+  const { chromium } = await import('playwright')
+  const actions = []
+  let lease
+  let disconnects = 0
+  const page = (owned) => ({
+    url: () => 'https://example.test/same',
+    evaluate: async (_fn, key) => owned && key === `__reflexion_lease_${lease}`,
+    isClosed: () => false,
+    on() {},
+    context: () => context,
+  })
+  const other = page(false),
+    selected = page(true)
+  const context = {
+    pages: () => [other, selected],
+    newCDPSession: async (target) => {
+      assert.equal(target, selected)
+      return {
+        send: async () => ({ targetInfo: { targetId: 'selected' } }),
+        detach: async () => {},
+      }
+    },
+  }
+  t.mock.method(chromium, 'connectOverCDP', async () => ({
+    contexts: () => [context],
+    close: async () => {
+      disconnects++
+    },
+  }))
+  const connection = new EmbeddedConnection(
+    {
+      onControl: () => () => {},
+      request: async (action) => {
+        actions.push(action)
+        if (action.kind === 'attach') {
+          lease = action.lease
+          assert.equal(action.tabId, 17)
+          return {
+            endpoint: 'http://127.0.0.1:9222',
+            marker: `about:blank#${lease}`,
+            tabId: 17,
+            existing: true,
+          }
+        }
+        return { ok: true }
+      },
+    },
+    'session',
+  )
+  const attached = await connection.open('https://example.test', 17, true)
+  assert.deepEqual(attached.context.pages(), [selected])
+  await attached.context.close() // MCP teardown cannot close the user's page.
+  await connection.close()
+  assert.deepEqual(
+    actions.map((a) => a.kind),
+    ['attach', 'check', 'release'],
+  )
+  assert.equal(disconnects, 1)
+})
+
+test('embedded runs release their client at completion even with legacy session retention', async () => {
+  let disposed = 0
+  const document = {
+    page: {
+      tabId: randomUUID(),
+      origin: 'https://example.com',
+      pageVersion: randomUUID(),
+    },
+    sourceUrl: 'https://example.com/',
+    snapshot: 'page',
+    title: 'page',
+    truncated: false,
+    injectionWarning: false,
+  }
+  const { AgentBrowserDocumentSchema } =
+    await import('@reflexion-os-studio/contracts')
+  const valid = AgentBrowserDocumentSchema.parse(document)
+  const service = new BrowserAgentService(
+    {
+      browserSettings: {
+        get: () => ({
+          agentBrowserEnabled: true,
+          agentBrowserLifetime: 'session',
+        }),
+      },
+    },
+    () => ({
+      connect: async () => {},
+      callTool: async () => JSON.stringify(valid),
+      disposeAndWait: async () => {
+        disposed++
+      },
+    }),
+    undefined,
+    {},
+  )
+  await service.call(
+    'session',
+    'run',
+    'attach',
+    {},
+    new AbortController().signal,
+  )
+  service.finishRun('run')
+  await service.closeAll()
+  assert.equal(disposed, 1)
+})
+
+test('without a host production service reports unavailable instead of launching another browser', async () => {
+  const service = new BrowserAgentService({
+    browserSettings: { get: () => ({ agentBrowserEnabled: true }) },
+  })
+  assert.equal(service.runtime.status.state, 'failed')
+  await assert.rejects(
+    service.call(
+      's',
+      'r',
+      'navigate',
+      { url: 'https://example.com' },
+      new AbortController().signal,
+    ),
+    /browser_unavailable/,
+  )
+  await service.shutdown()
+})
+
+test('sidebar tools use existing permission overrides and bind approval to tab selection', async () => {
+  const { PermissionGate } = await import('../dist/agent/permissions/index.js')
+  const { buildApprovalSubject } =
+    await import('../dist/agent/permissions/subjects.js')
+  const { buildApprovalChoices } =
+    await import('../dist/agent/permissions/choices.js')
+  for (const toolName of ['browser.tabs', 'browser.attach']) {
+    const { subject } = buildApprovalSubject(toolName, {})
+    for (const preset of [
+      'workspace-read',
+      'workspace-write',
+      'workspace-full',
+    ]) {
+      for (const approvalOverride of ['default', 'ask-everything']) {
+        const gate = new PermissionGate({
+          preset,
+          hasWorkspace: false,
+          approvalOverride,
+          dangerActive: () => false,
+        })
+        assert.equal(
+          gate.decisionFor({ toolName, subject }),
+          approvalOverride === 'default' ? 'automatic' : 'ask',
+        )
+      }
+    }
+    assert.deepEqual(
+      buildApprovalChoices({
+        toolName,
+        subject,
+        sandbox: 'read-only',
+        network: false,
+        escalation: false,
+        scope: {},
+      }).map((x) => x.choice.id),
+      ['allow-once', 'deny'],
+    )
+  }
+  assert.notEqual(
+    buildApprovalSubject('browser.attach', { tabId: 1 }).digest,
+    buildApprovalSubject('browser.attach', { tabId: 2 }).digest,
+  )
 })

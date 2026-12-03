@@ -297,7 +297,7 @@ test('managed browser approval shows bound source/version without a shell sandbo
   })
   assert.equal(display.actionLabel, '读取渲染页面')
   assert.ok(display.subject.value.includes('version'))
-  assert.ok(display.chips.includes('隔离 Playwright 浏览器'))
+  assert.ok(display.chips.includes('共享侧边栏浏览器'))
   assert.ok(!display.chips.includes('沙箱 seatbelt'))
 })
 
@@ -325,7 +325,7 @@ test('网页交互审批展示精确控件、一次性提示及完整输入供�
   })
   assert.equal(display.actionLabel, '填写网页文本')
   assert.match(display.subject.value, /Search（e2）/)
-  assert.ok(display.chips.includes('网页交互需单独确认'))
+  assert.ok(display.chips.includes('本次授权'))
   assert.equal(display.context.review, review)
   assert.equal(actionLabelFor('browser.click'), '点击网页控件')
 })
@@ -410,3 +410,29 @@ for (const operation of ['computer.windows', 'computer.focus']) {
     assert.match(display.reviewTitle, /桌面操作/)
   })
 }
+
+test('arbitrary page JavaScript approval always displays the full source and shared browser context', () => {
+  const review = JSON.stringify({
+    script: 'document.title = "changed"; return document.title;',
+  })
+  const display = presentApproval({
+    toolCallId: 'js',
+    runId: 'run',
+    operation: 'browser.evaluate',
+    summary: '',
+    risk: 'elevated',
+    choices: [],
+    subject: {
+      kind: 'browser-page',
+      operation: 'browser.evaluate',
+      origin: 'https://example.com',
+    },
+    context: { ...CONTEXT, network: true, sandboxProvider: null, review },
+  })
+  assert.equal(display.reviewAlwaysVisible, true)
+  assert.equal(display.context.review, review)
+  assert.equal(display.actionLabel, '执行网页 JavaScript')
+  assert.ok(display.chips.includes('共享侧边栏浏览器'))
+  assert.ok(display.chips.includes('执行完整网页脚本'))
+  assert.ok(!display.chips.some((chip) => /同源|禁止跨站/.test(chip)))
+})

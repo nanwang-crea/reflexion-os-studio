@@ -18,7 +18,10 @@ export class BrowserSettingsStore {
   }
 
   upsert(settings: BrowserSettings): BrowserSettings {
-    const canonical = BrowserSettingsSchema.parse(settings)
+    const canonical = BrowserSettingsSchema.parse({
+      ...settings,
+      agentBrowserApproval: 'follow-session',
+    })
     this.db
       .prepare(
         `INSERT INTO browser_settings (id, settings_json, updated_at)
@@ -45,6 +48,7 @@ export class BrowserSettingsStore {
       }
       // Retire the static Agent toggle without resetting user browser preferences.
       delete stored.agentEnabled
+      stored.agentBrowserApproval = 'follow-session'
       return BrowserSettingsSchema.parse(stored)
     } catch {
       return { ...DEFAULT_BROWSER_SETTINGS }

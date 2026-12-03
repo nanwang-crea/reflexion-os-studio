@@ -6,7 +6,10 @@ import { test } from 'node:test'
 import { fixture } from './fixtures/skill-packages.mjs'
 import { RunLauncher } from '../dist/agent/launcher.js'
 import { createChildRunStarter } from '../dist/agent/delegation/starter.js'
-import { ApprovalGateway } from '../dist/agent/permissions/index.js'
+import {
+  ApprovalGateway,
+  PermissionGate,
+} from '../dist/agent/permissions/index.js'
 import { executeToolCall } from '../dist/agent/run/tool-executor.js'
 
 const role = (patch = {}) => ({
@@ -34,10 +37,6 @@ function runningFixture(t, initial = {}) {
     providerId: 'p',
     model: 'm',
   })
-  f.store.browserSettings.upsert({
-    ...f.store.browserSettings.get(),
-    agentBrowserApproval: 'ask',
-  })
   const template = f.store.agents.saveUser(role(initial))
   const inputs = []
   const finishes = []
@@ -53,7 +52,14 @@ function runningFixture(t, initial = {}) {
   const launcher = new RunLauncher(
     {
       store: f.store,
-      system: { available: true, sandboxName: 'test' },
+      system: {
+        available: true,
+        sandboxName: 'test',
+        request: async (method) => {
+          assert.equal(method, 'computer.release')
+          return {}
+        },
+      },
       mcp: null,
       browser,
       skills: f.service.registry,
@@ -250,6 +256,14 @@ for (const change of ['remove-tool', 'lower-preset']) {
           store: f.store,
           state,
           approvals,
+          gate: new PermissionGate({
+            get preset() {
+              return input.gate.preset
+            },
+            hasWorkspace: true,
+            approvalOverride: 'ask-everything',
+            dangerActive: () => false,
+          }),
           sandboxProvider: null,
           permissionDomainId: input.run.sessionId,
           rootRunId: input.run.id,

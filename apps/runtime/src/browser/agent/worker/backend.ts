@@ -1,3 +1,4 @@
+import { evaluateBrowserScript } from './evaluate.js'
 import type { EmbeddedConnection } from '../embedded/connection.js'
 import { executeBrowserPlan } from './automation/execute.js'
 import { launchAgentBrowser } from './launch.js'
@@ -14,6 +15,7 @@ import {
   AgentBrowserSearchResultWaitMsSchema,
   AgentBrowserPageSchema,
   BrowserPlanSchema,
+  BrowserEvaluateSchema,
   AgentBrowserClickSchema,
   AgentBrowserTypeSchema,
   isSafeAgentBrowserUrl,
@@ -125,6 +127,33 @@ export class PlaywrightBackend {
     return this.capture()
   }
 
+  async attach(tabId?: number): Promise<AgentBrowserDocument> {
+    if (!this.embedded) throw new Error('browser_unavailable')
+    if (this.embedded.paused) throw new Error('browser_user_control')
+    await this.close()
+    const generation = this.generation
+    try {
+      const connection = await this.embedded.open(
+        'https://example.invalid',
+        tabId,
+        true,
+      )
+      this.browser = connection.browser
+      this.context = connection.context
+      if (generation !== this.generation) throw new Error('browser_closed')
+      this.tabId = randomUUID()
+      this.output = await mkdtemp(join(tmpdir(), 'reflexion-playwright-'))
+      const mcp = await connectBrowserMcp(this.context, this.output)
+      this.client = mcp.client
+      this.server = mcp.server
+      if (generation !== this.generation) throw new Error('browser_closed')
+      return await this.capture()
+    } catch (error) {
+      await this.close()
+      throw error
+    }
+  }
+
   async interact(
     operation: 'click' | 'type',
     args: unknown,
@@ -146,6 +175,27 @@ export class PlaywrightBackend {
     if (result.error || !result.document)
       throw new Error(result.error ?? 'browser_interaction_failed')
     return this.metadata(result.document)
+  }
+
+  async evaluate(raw: unknown, signal: AbortSignal) {
+    const input = BrowserEvaluateSchema.parse(raw)
+    await this.assertCurrent(input.page)
+    const page = this.context?.pages()[0]
+    if (
+      !page ||
+      input.page.pageVersion !== this.document?.page.pageVersion ||
+      this.document.sourceUrl !== page.url()
+    )
+      throw new Error('browser_page_stale')
+    this.document = null
+    return evaluateBrowserScript(
+      page,
+      input.script,
+      input.timeoutMs,
+      this.embedded
+        ? AbortSignal.any([signal, this.embedded.controlSignal])
+        : signal,
+    )
   }
 
   async execute(raw: unknown) {

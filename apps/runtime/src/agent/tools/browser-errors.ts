@@ -1,5 +1,9 @@
 /** Tool-facing descriptions contain no raw request URLs or credential values. */
 export const browserFailureMessages: Record<string, string> = {
+  browser_tab_busy:
+    '该标签正由其他任务控制，请选择其他标签或等待当前任务结束。',
+  browser_unavailable:
+    '侧边栏浏览器自动化不可用，请检查当前桌面版本是否包含 CEF 组件。不会启动独立浏览器。',
   browser_navigation_timeout:
     '页面加载超时，浏览器已保留。先 browser.read 查看当前页面，再决定是否继续；不要自动重放提交。',
   browser_navigation_blocked:

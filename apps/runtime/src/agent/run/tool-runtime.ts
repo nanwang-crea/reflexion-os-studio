@@ -34,8 +34,6 @@ export function createRunToolRuntime(
       : undefined,
   })
   const gate = new PermissionGate({
-    browserApproval: () =>
-      deps.store.browserSettings.get().agentBrowserApproval,
     get preset() {
       return input.resolvePermissions?.().permissionPreset ?? preset
     },

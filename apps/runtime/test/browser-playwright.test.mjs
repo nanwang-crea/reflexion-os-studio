@@ -117,9 +117,8 @@ test('browser approval binds source and target and offers no session rule even u
     new PermissionGate({
       preset: 'workspace-full',
       hasWorkspace: false,
-      approvalOverride: 'default',
+      approvalOverride: 'ask-everything',
       dangerActive: () => true,
-      browserApproval: () => 'ask',
     }).decisionFor({
       toolName: 'browser.navigate',
       subject,

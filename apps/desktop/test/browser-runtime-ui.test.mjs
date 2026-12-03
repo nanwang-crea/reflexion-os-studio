@@ -16,7 +16,7 @@ const require = createRequire(
 process.env.PLAYWRIGHT_BROWSERS_PATH = browserWorkerPaths().browsers
 const { chromium } = require('playwright')
 
-test('settings install flow shows progress, supports cancellation and stops idle polling', async () => {
+test('shared sidebar settings have no standalone installer and preserve pages when stopping automation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'browser-component-ui-'))
   let browser
   const server = createServer()
@@ -40,7 +40,7 @@ test('settings install flow shows progress, supports cancellation and stops idle
               { filter: /api[/\\]agent-browser-settings\.ts$/ },
               () => ({
                 contents: `
-            let state = { state: 'not-installed', phase: 'idle', progress: null, version: 'fixture', error: null, systemChromeAvailable: true };
+            let state = { engine: 'cef', state: 'installed', phase: 'ready', progress: null, version: 'fixture', error: null, systemChromeAvailable: true };
             window.requests = { status: 0, install: 0, cancel: 0, sources: [], lifetimes: [], closed: 0 };
             let settings = { enabled: false, source: 'auto', display: 'headless', approval: 'follow-session', lifetime: 'session' };
             export async function getAgentBrowserSettings() { return { ...settings }; }
@@ -80,71 +80,46 @@ test('settings install flow shows progress, supports cancellation and stops idle
     const page = await browser.newPage()
     await page.goto(`http://127.0.0.1:${server.address().port}`)
     await page
-      .getByRole('button', { name: '下载浏览器组件', exact: true })
-      .waitFor()
-    await page
-      .getByText('已检测到本机 Chrome，自动模式下无需下载。', { exact: true })
-      .waitFor()
-    assert.equal(await page.evaluate(() => window.requests.install), 0)
-    await page
-      .getByRole('combobox', { name: 'Agent 浏览器来源', exact: true })
-      .click()
-    await page
-      .getByRole('option', { name: '仅本机 Chrome', exact: true })
-      .click()
-    assert.deepEqual(await page.evaluate(() => window.requests.sources), [
-      'system-chrome',
-    ])
-    await page
-      .getByRole('combobox', { name: 'Agent 浏览器保留方式', exact: true })
-      .click()
-    await page
-      .getByRole('option', {
-        name: '关闭浏览器，每次回复重新打开',
-        exact: true,
-      })
-      .click()
-    assert.equal(
-      await page.evaluate(() => window.requests.lifetimes.at(-1)),
-      'run',
-    )
-    await page
-      .getByRole('button', { name: '关闭所有 Agent 浏览器窗口', exact: true })
-      .click()
-    assert.equal(await page.evaluate(() => window.requests.closed), 1)
-    await page
-      .getByRole('button', { name: '下载浏览器组件', exact: true })
-      .click()
-    assert.equal(
-      await page.getByRole('progressbar').getAttribute('value'),
-      '25',
-    )
-    await page.evaluate(() => (window.holdNextStatus = true))
-    await page.waitForFunction(() => typeof window.releaseStatus === 'function')
-    await page.getByRole('button', { name: '取消下载' }).click()
-    await page.getByText('下载已取消', { exact: true }).waitFor()
-    await page.evaluate(() => window.releaseStatus())
-    await page.getByText('下载已取消', { exact: true }).waitFor()
-    await page.getByRole('button', { name: '重新下载' }).click()
-    await page.evaluate(() => window.complete())
-    await page.getByText('已安装', { exact: true }).waitFor()
-    const requests = await page.evaluate(() => window.requests.status)
-    await new Promise((resolve) => setTimeout(resolve, 1250))
-    assert.equal(await page.evaluate(() => window.requests.status), requests)
-    await page.evaluate(() => window.corruptManager())
-    await page.getByRole('button', { name: '重新检查', exact: true }).click()
-    await page
-      .getByText('浏览器组件管理程序不可用，请重新安装应用。', { exact: true })
+      .getByRole('heading', { name: '侧边栏浏览器', exact: true })
       .waitFor()
     assert.equal(
       await page
         .getByRole('button', { name: '下载浏览器组件', exact: true })
-        .isDisabled(),
-      true,
+        .count(),
+      0,
     )
+    assert.equal(
+      await page
+        .getByRole('combobox', { name: 'Agent 浏览器来源', exact: true })
+        .count(),
+      0,
+    )
+    assert.equal(
+      await page
+        .getByRole('combobox', { name: 'Agent 浏览器保留方式', exact: true })
+        .count(),
+      0,
+    )
+    await page
+      .getByRole('button', { name: '停止全部浏览器自动化', exact: true })
+      .click()
+    await page
+      .getByText('已停止全部浏览器自动化，侧边栏页面保持打开。', {
+        exact: true,
+      })
+      .waitFor()
+    assert.equal(await page.evaluate(() => window.requests.closed), 1)
+    await page.evaluate(() => window.corruptManager())
+    await page.getByRole('button', { name: '重新检查', exact: true }).click()
+    await page
+      .getByText(
+        '当前应用构建不支持侧边栏自动化，请使用包含 CEF 的桌面版本。',
+        { exact: true },
+      )
+      .waitFor()
     await page.evaluate(() => window.unmount())
-    assert.equal(await page.evaluate(() => window.requests.install), 2)
-    assert.equal(await page.evaluate(() => window.requests.cancel), 1)
+    assert.equal(await page.evaluate(() => window.requests.install), 0)
+    assert.equal(await page.evaluate(() => window.requests.cancel), 0)
   } finally {
     await browser?.close()
     if (server.listening) await new Promise((resolve) => server.close(resolve))

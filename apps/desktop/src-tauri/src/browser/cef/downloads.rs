@@ -13,12 +13,12 @@ wrap_download_handler! {
     pub struct Downloads { app:tauri::AppHandle, tab:u32, policy:Arc<Policy> }
     impl DownloadHandler {
         fn can_download(&self,_browser:Option<&mut Browser>,url:Option<&CefString>,method:Option<&CefString>)->i32 {
-            (self.policy.origin.is_none() && state::snapshot(&self.app).active_tab_id==Some(self.tab)
+            (!super::registry::is_leased(self.tab) && state::snapshot(&self.app).active_tab_id==Some(self.tab)
                 && url.is_some_and(|u|self.policy.allows(&u.to_string(),&method.map(ToString::to_string).unwrap_or_default()))) as i32
         }
         fn on_before_download(&self,_browser:Option<&mut Browser>,item:Option<&mut DownloadItem>,name:Option<&CefString>,callback:Option<&mut BeforeDownloadCallback>)->i32 {
             let (Some(item),Some(callback))=(item,callback) else{return 1;};
-            if self.policy.origin.is_some() || state::snapshot(&self.app).active_tab_id!=Some(self.tab) {return 1;}
+            if super::registry::is_leased(self.tab) || state::snapshot(&self.app).active_tab_id!=Some(self.tab) {return 1;}
             let source=CefString::from(&item.url()).to_string();
             let original=CefString::from(&item.original_url()).to_string();
             let origin=crate::browser::policy::web_url(&original).ok().map(|url|url.origin().ascii_serialization());

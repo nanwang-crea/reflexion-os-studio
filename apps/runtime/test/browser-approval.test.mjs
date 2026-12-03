@@ -15,15 +15,15 @@ import { createRunExecutionState } from '../dist/agent/run/run-state.js'
 import { McpClient } from '../dist/mcp/client.js'
 import { browserWorkerPaths } from '../dist/browser/agent/paths.js'
 
-for (const [policy, override, choice] of [
-  ['ask', 'default', 'deny'],
-  ['ask', 'default', 'allow-once'],
-  ['follow-session', 'default', 'automatic'],
-  ['allow-read-only', 'default', 'automatic'],
-  ['follow-session', 'ask-everything', 'deny'],
-  ['allow-read-only', 'ask-everything', 'deny'],
+for (const [preset, override, choice] of [
+  ['workspace-read', 'default', 'automatic'],
+  ['workspace-write', 'default', 'automatic'],
+  ['workspace-full', 'default', 'automatic'],
+  ['workspace-read', 'ask-everything', 'deny'],
+  ['workspace-write', 'ask-everything', 'allow-once'],
+  ['workspace-full', 'ask-everything', 'deny'],
 ]) {
-  test(`browser execution policy ${policy}, override ${override}, result ${choice}`, async () => {
+  test(`browser execution policy ${preset}, override ${override}, result ${choice}`, async () => {
     const store = new Store(
       mkdtempSync(join(tmpdir(), 'reflexion-browser-approval-')),
     )
@@ -79,11 +79,10 @@ for (const [policy, override, choice] of [
           rootRunId: run.id,
           sandboxProvider: 'seatbelt',
           gate: new PermissionGate({
-            preset: 'workspace-full',
+            preset,
             hasWorkspace: false,
             approvalOverride: override,
             dangerActive: () => true,
-            browserApproval: () => policy,
           }),
         },
         {
@@ -148,52 +147,53 @@ test('managed stdio worker exposes only the adapter and refuses script tools and
   }
 })
 
-test('browser policy matrix is narrow and honors live configuration', async () => {
+test('browser operations share conversation presets and live changes', async () => {
   const { browserDecision } =
     await import('../dist/agent/permissions/browser-policy.js')
-  for (const operation of [
-    'browser.navigate',
-    'browser.read',
-    'browser.close',
+  for (const preset of [
+    'workspace-read',
+    'workspace-write',
+    'workspace-full',
   ]) {
-    for (const preset of [
-      'workspace-read',
-      'workspace-write',
-      'workspace-full',
+    for (const operation of [
+      'browser.navigate',
+      'browser.read',
+      'browser.close',
+      'browser.click',
+      'browser.type',
+      'browser.execute',
     ]) {
+      const write = [
+        'browser.click',
+        'browser.type',
+        'browser.execute',
+      ].includes(operation)
       assert.equal(
-        browserDecision(operation, 'follow-session', preset),
-        preset === 'workspace-full' ? 'automatic' : 'ask',
+        browserDecision(operation, preset),
+        write && preset === 'workspace-read' ? 'ask' : 'automatic',
       )
-      assert.equal(browserDecision(operation, 'ask', preset), 'ask')
-      assert.equal(
-        browserDecision(operation, 'allow-read-only', preset),
-        'automatic',
-      )
-      assert.equal(
-        browserDecision(operation, 'allow-read-only', preset, 'ask-everything'),
-        'ask',
-      )
+      assert.equal(browserDecision(operation, preset, 'ask-everything'), 'ask')
     }
+    assert.equal(browserDecision('server/browser_navigate', preset), 'ask')
+    assert.equal(browserDecision('browser.future_tool', preset), 'ask')
   }
-  for (const name of ['browser.click', 'server/browser_navigate'])
-    assert.equal(
-      browserDecision(name, 'allow-read-only', 'workspace-full'),
-      'ask',
-    )
-  let policy = 'follow-session'
+  let preset = 'workspace-read'
   const gate = new PermissionGate({
-    preset: 'workspace-full',
+    get preset() {
+      return preset
+    },
     hasWorkspace: false,
     approvalOverride: 'default',
     dangerActive: () => false,
-    browserApproval: () => policy,
   })
   const request = {
-    toolName: 'browser.navigate',
+    toolName: 'browser.click',
     subject: { kind: 'browser-page' },
+    escalation: false,
   }
+  assert.equal(gate.decisionFor(request), 'ask')
+  preset = 'workspace-write'
   assert.equal(gate.decisionFor(request), 'automatic')
-  policy = 'ask'
+  preset = 'workspace-read'
   assert.equal(gate.decisionFor(request), 'ask')
 })

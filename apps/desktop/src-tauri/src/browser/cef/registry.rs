@@ -53,14 +53,10 @@ pub fn attach(app: &tauri::AppHandle, lease: Option<Lease>) -> Result<(), String
     let policy = Arc::new(Policy {
         origin: lease.as_ref().map(|lease| lease.origin.clone()),
         locked: AtomicBool::new(lease.is_some()),
-        network_ready: AtomicBool::new(lease.is_none()),
+        network_ready: AtomicBool::new(true),
         dev_url: crate::browser::policy::dev_url(app).cloned(),
     });
-    let mut context = if lease.is_some() {
-        super::contexts::agent(policy.clone())?
-    } else {
-        super::contexts::user(app)?
-    };
+    let mut context = super::contexts::user(app)?;
     let info = super::viewport::window_info(app, id)?;
     let mut client = super::client::GuestClient::new(app.clone(), id, policy.clone());
     let url = lease
@@ -190,7 +186,12 @@ pub fn control(app: &tauri::AppHandle, action: &Action) -> Result<(), String> {
         }
         Action::Print => browser.host().ok_or("page closed")?.print(),
         Action::Takeover | Action::Resume => {
-            if policy.origin.is_none() {
+            if !GUESTS.with(|r| {
+                r.borrow()
+                    .guests
+                    .get(&id)
+                    .is_some_and(|g| g.lease.is_some())
+            }) {
                 return Err("当前标签未由 Agent 控制".into());
             }
             let locked = matches!(action, Action::Resume);
@@ -210,6 +211,14 @@ pub fn control(app: &tauri::AppHandle, action: &Action) -> Result<(), String> {
     }
     Ok(())
 }
+pub fn is_leased(id: u32) -> bool {
+    GUESTS.with(|r| {
+        r.borrow()
+            .guests
+            .get(&id)
+            .is_some_and(|g| g.lease.is_some())
+    })
+}
 pub fn lease_tab(lease: &str) -> Option<(u32, bool, bool)> {
     GUESTS.with(|r| {
         r.borrow()
@@ -224,6 +233,53 @@ pub fn lease_tab(lease: &str) -> Option<(u32, bool, bool)> {
                 )
             })
     })
+}
+
+/// Bind the existing native page without navigation or a separate cookie jar.
+pub fn claim(app: &tauri::AppHandle, id: u32, lease: &str) -> Result<(), String> {
+    let browser = GUESTS.with(|r| {
+        let mut registry = r.borrow_mut();
+        let guest = registry
+            .guests
+            .get_mut(&id)
+            .filter(|g| !g.closing)
+            .ok_or("browser_closed")?;
+        if guest.lease.is_some() {
+            return Err("browser_tab_busy");
+        }
+        guest.lease = Some(lease.to_owned());
+        guest.policy.locked.store(true, Ordering::Release);
+        Ok(guest.browser.clone())
+    })?;
+    let script = format!("Object.defineProperty(globalThis, '__reflexion_lease_{lease}', {{value:true, configurable:true}})");
+    let Some(frame) = browser.main_frame() else {
+        release(app, lease);
+        return Err("browser_closed".into());
+    };
+    frame.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
+    state::update_tab(app, id, |tab| tab.control = "agent".into());
+    Ok(())
+}
+
+/// Ending a Run disconnects automation, not the user's browser tab.
+pub fn release(app: &tauri::AppHandle, lease: &str) {
+    let id = GUESTS.with(|r| {
+        let mut registry = r.borrow_mut();
+        let (id, guest) = registry
+            .guests
+            .iter_mut()
+            .find(|(_, g)| g.lease.as_deref() == Some(lease))?;
+        guest.lease = None;
+        guest.policy.locked.store(false, Ordering::Release);
+        if let Some(frame) = guest.browser.main_frame() {
+            let script = format!("delete globalThis['__reflexion_lease_{lease}']");
+            frame.execute_java_script(Some(&CefString::from(script.as_str())), None, 0);
+        }
+        Some(*id)
+    });
+    if let Some(id) = id {
+        state::update_tab(app, id, |tab| tab.control = "user".into());
+    }
 }
 pub fn native_handle(id: u32) -> Option<usize> {
     GUESTS.with(|r| {
@@ -269,7 +325,7 @@ pub fn reset_user(app: &tauri::AppHandle) {
         r.borrow()
             .guests
             .iter()
-            .filter(|(_, g)| g.lease.is_none())
+            .filter(|(_, g)| !g.closing)
             .map(|(id, _)| *id)
             .collect::<Vec<_>>()
     });
@@ -296,22 +352,19 @@ pub fn active_user(app: &tauri::AppHandle) -> Result<Browser, String> {
         })
         .ok_or_else(|| "此操作仅适用于用户浏览标签，不能访问 Agent 标签".into())
 }
-pub fn close_agents(app: &tauri::AppHandle) {
-    let ids = GUESTS.with(|r| {
+pub fn release_agents(app: &tauri::AppHandle) {
+    let leases = GUESTS.with(|r| {
         r.borrow()
             .guests
-            .iter()
-            .filter(|(_, g)| g.lease.is_some())
-            .map(|(id, _)| *id)
+            .values()
+            .filter_map(|g| g.lease.clone())
             .collect::<Vec<_>>()
     });
-    for id in ids {
-        close(id);
-        state::update(app, |state| {
-            let _ = state.close_tab(id);
-        });
+    for lease in leases {
+        release(app, &lease);
     }
 }
+
 pub fn dispose() {
     GUESTS.with(|r| r.borrow_mut().user_context = None);
     let ids = GUESTS.with(|r| r.borrow().guests.keys().copied().collect::<Vec<_>>());

@@ -1,7 +1,6 @@
 import { browserDecision } from './browser-policy.js'
 import type {
   ApprovalSubject,
-  AgentBrowserApproval,
   PermissionPreset,
   ToolOperation,
 } from '@reflexion-os-studio/contracts'
@@ -150,7 +149,6 @@ export interface PermissionGateOptions {
   /** Danger lease 活跃查询：每次决策实时读取（租约可随时撤销）。 */
   dangerActive: () => boolean
   /** 会话执行模式实时查询；plan 模式优先于 preset/Danger 强制只读。 */
-  browserApproval?: () => AgentBrowserApproval
   executionMode?: () => 'execute' | 'plan'
 }
 
@@ -163,6 +161,8 @@ const PLAN_MODE_ALLOWED_TOOLS = new Set([
   'skill.prepare',
   'agent_team.inspect',
   'task.inspect',
+  'browser.tabs',
+  'browser.attach',
   'browser.navigate',
   'browser.read',
   'browser.close',
@@ -202,14 +202,11 @@ export class PermissionGate {
   /** 当前 ask 是否由“所有操作均询问”把原 automatic 决策提升而来。 */
   approvalOverrideAppliesTo(request: PermissionRequest): boolean {
     if (this.opts.approvalOverride !== 'ask-everything') return false
-    if (request.subject.kind === 'browser-page')
-      return (
-        browserDecision(
-          request.toolName,
-          this.opts.browserApproval?.() ?? 'follow-session',
-          this.opts.preset,
-        ) === 'automatic'
-      )
+    if (
+      request.subject.kind === 'browser-page' ||
+      ['browser.tabs', 'browser.attach'].includes(request.toolName)
+    )
+      return browserDecision(request.toolName, this.opts.preset) === 'automatic'
     if (!isToolOperation(request.toolName)) return false
     if (this.dangerActive || !this.opts.hasWorkspace) return false
     if (request.toolName === 'shell.execute' && request.escalation) return false
@@ -227,10 +224,12 @@ export class PermissionGate {
     ) {
       return 'denied'
     }
-    if (request.subject.kind === 'browser-page')
+    if (
+      request.subject.kind === 'browser-page' ||
+      ['browser.tabs', 'browser.attach'].includes(request.toolName)
+    )
       return browserDecision(
         request.toolName,
-        this.opts.browserApproval?.() ?? 'follow-session',
         this.opts.preset,
         this.opts.approvalOverride,
       )

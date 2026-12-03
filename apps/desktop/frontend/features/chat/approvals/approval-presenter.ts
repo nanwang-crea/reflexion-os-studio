@@ -47,6 +47,9 @@ const OPERATION_LABELS: Record<string, string> = {
   'file.move': '移动文件',
   'file.mkdir': '创建目录',
   'shell.execute': '执行命令',
+  'browser.tabs': '查看侧边栏标签',
+  'browser.attach': '连接侧边栏页面',
+  'browser.evaluate': '执行网页 JavaScript',
   'browser.navigate': '打开浏览器网页',
   'browser.read': '读取渲染页面',
   'browser.click': '点击网页控件',
@@ -102,15 +105,8 @@ function chipsFor(
     chips.push('因“所有操作均询问”而确认')
   }
   if (operation.startsWith('browser.')) {
-    chips.push('隔离 Playwright 浏览器', '本次授权')
-    if (
-      operation === 'browser.click' ||
-      operation === 'browser.type' ||
-      operation === 'browser.execute'
-    )
-      chips.push('网页交互需单独确认', '仅同源 GET/HEAD，禁止跨站与写入请求')
-    if (operation === 'browser.navigate')
-      chips.push('目标来源联网，跨来源请求拒绝')
+    chips.push('共享侧边栏浏览器', '本次授权')
+    if (operation === 'browser.evaluate') chips.push('执行完整网页脚本')
     return chips
   }
   if (context.sandbox === 'read-only') chips.push('批准后沙箱只读')
@@ -285,9 +281,12 @@ export function presentApproval(approval: PendingApproval): ApprovalDisplay {
     fallbackSummary: approval.summary,
     reviewTitle: approval.operation.startsWith('computer.')
       ? '本次桌面操作（含输入内容）'
-      : ['browser.click', 'browser.type', 'browser.execute'].includes(
-            approval.operation,
-          )
+      : [
+            'browser.click',
+            'browser.type',
+            'browser.execute',
+            'browser.evaluate',
+          ].includes(approval.operation)
         ? '本次网页操作（含输入内容）'
         : '本次将保存的配置',
     reviewAlwaysVisible: [
@@ -298,6 +297,7 @@ export function presentApproval(approval: PendingApproval): ApprovalDisplay {
       'browser.click',
       'browser.type',
       'browser.execute',
+      'browser.evaluate',
     ].includes(approval.operation),
   }
 }

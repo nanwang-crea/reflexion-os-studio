@@ -78,3 +78,5 @@ export * from './remote-access.js'
 export * from './workspace-file-mutation.js'
 
 export * from './computer.js'
+
+export * from './browser/evaluate.js'

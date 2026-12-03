@@ -45,7 +45,7 @@ export function scopedContext(
         }
       if (property === 'route') return page.route.bind(page)
       if (property === 'routeWebSocket') return page.routeWebSocket.bind(page)
-      if (property === 'close') return page.close.bind(page)
+      if (property === 'close') return async () => {} // MCP teardown must preserve the native tab.
       if (property === 'on' || property === 'once')
         return (event: string, callback: (...args: unknown[]) => void) => {
           if (event === 'page') return scoped
@@ -69,6 +69,10 @@ export class EmbeddedConnection {
   private marker: string | null = null
   private context: BrowserContext | null = null
   private unsubscribe: (() => void) | null = null
+  private control = new AbortController()
+  get controlSignal(): AbortSignal {
+    return this.control.signal
+  }
   paused = false
   rebound = false
   get hasPage(): boolean {
@@ -85,29 +89,44 @@ export class EmbeddedConnection {
   ) {}
   async open(
     origin: string,
+    tabId?: number,
+    existing = false,
   ): Promise<{ browser: Browser; context: BrowserContext }> {
     const lease = randomUUID()
     this.lease = lease
+    this.control = new AbortController()
     this.paused = false
     this.rebound = false
     this.unsubscribe = this.host.onControl((id, paused) => {
       if (id !== this.lease) return
       this.paused = paused
       if (paused) {
+        this.control.abort()
         const browser = this.browser
         this.browser = null
         this.context = null
         void browser?.close().catch(() => {})
+      } else {
+        this.control = new AbortController()
       }
     })
     try {
       const result = HostBrowserLeaseSchema.parse(
-        await this.host.request({
-          kind: 'open',
-          lease,
-          sessionId: this.sessionId,
-          origin,
-        }),
+        await this.host.request(
+          existing
+            ? {
+                kind: 'attach',
+                lease,
+                sessionId: this.sessionId,
+                ...(tabId ? { tabId } : {}),
+              }
+            : {
+                kind: 'open',
+                lease,
+                sessionId: this.sessionId,
+                origin,
+              },
+        ),
       )
       this.endpoint = result.endpoint
       this.marker = result.marker
@@ -118,14 +137,31 @@ export class EmbeddedConnection {
         noDefaults: true,
         timeout: 10000,
       })
+      if (this.lease !== lease || this.paused) {
+        await browser.close()
+        throw new Error(this.paused ? 'browser_user_control' : 'browser_closed')
+      }
       this.browser = browser
       let page: Page | undefined
       for (let attempt = 0; attempt < 200; attempt++) {
         if (this.paused || this.lease !== lease) break
-        page = browser
+        for (const candidate of browser
           .contexts()
-          .flatMap((context) => context.pages())
-          .find((page) => page.url() === result.marker)
+          .flatMap((context) => context.pages())) {
+          const matches = result.existing
+            ? await candidate
+                .evaluate(
+                  (key) =>
+                    Object.prototype.hasOwnProperty.call(globalThis, key),
+                  `__reflexion_lease_${lease}`,
+                )
+                .catch(() => false)
+            : candidate.url() === result.marker
+          if (matches) {
+            page = candidate
+            break
+          }
+        }
         if (page) break
         await setTimeout(25)
       }
@@ -139,28 +175,38 @@ export class EmbeddedConnection {
       page.on('popup', (popup) => void popup.close().catch(() => {}))
       this.context = scopedContext(page.context(), page)
       await this.host.request({ kind: 'check', lease })
+      if (this.lease !== lease || !this.context)
+        throw new Error('browser_closed')
+      if (this.paused) throw new Error('browser_user_control')
       return { browser, context: this.context }
     } catch (cause) {
       if (this.paused) throw new Error('browser_user_control')
       await this.close()
+      if (cause instanceof Error && /^browser_[a-z_]+$/.test(cause.message))
+        throw cause
       throw new Error('browser_unavailable', { cause })
     }
   }
   async assertControl(): Promise<void> {
-    if (!this.lease) throw new Error('browser_closed')
-    await this.host.request({ kind: 'check', lease: this.lease })
-    if (!this.browser?.isConnected()) {
-      if (!this.endpoint || (!this.targetId && !this.marker))
-        throw new Error('browser_closed')
-      const { chromium } = await import('playwright')
-      const browser = await chromium.connectOverCDP(this.endpoint, {
-        noDefaults: true,
-        timeout: 10000,
-      })
+    const lease = this.lease
+    if (!lease) throw new Error('browser_closed')
+    await this.host.request({ kind: 'check', lease })
+    if (this.lease !== lease) throw new Error('browser_closed')
+    if (this.paused) throw new Error('browser_user_control')
+    if (this.browser?.isConnected()) return
+    if (!this.endpoint || (!this.targetId && !this.marker))
+      throw new Error('browser_closed')
+    const { chromium } = await import('playwright')
+    const browser = await chromium.connectOverCDP(this.endpoint, {
+      noDefaults: true,
+      timeout: 10000,
+    })
+    try {
       let owned: Page | undefined
       for (const page of browser
         .contexts()
         .flatMap((context) => context.pages())) {
+        if (this.lease !== lease || this.paused) break
         const session = await page.context().newCDPSession(page)
         const id = (await session.send('Target.getTargetInfo')).targetInfo
           .targetId
@@ -174,16 +220,18 @@ export class EmbeddedConnection {
           break
         }
       }
-      if (!owned || this.paused) {
-        await browser.close()
-        throw new Error('browser_user_control')
-      }
+      if (this.lease !== lease || !owned) throw new Error('browser_closed')
+      if (this.paused) throw new Error('browser_user_control')
       this.browser = browser
       this.context = scopedContext(owned.context(), owned)
       this.rebound = true
+    } catch (error) {
+      await browser.close().catch(() => {})
+      throw error
     }
   }
   async close(): Promise<void> {
+    this.control.abort()
     this.unsubscribe?.()
     this.unsubscribe = null
     this.targetId = null
@@ -197,7 +245,13 @@ export class EmbeddedConnection {
     // For connectOverCDP, Browser.close disconnects its transport, not the host engine.
     await Promise.allSettled([
       browser?.close(),
-      lease ? this.host.request({ kind: 'close', lease }) : Promise.resolve(),
+      lease ? this.host.request({ kind: 'release', lease }) : Promise.resolve(),
     ])
+  }
+  async closeTab(): Promise<void> {
+    await this.assertControl()
+    if (this.lease)
+      await this.host.request({ kind: 'close', lease: this.lease })
+    await this.close()
   }
 }

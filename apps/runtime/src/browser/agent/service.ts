@@ -2,19 +2,20 @@ import { EmbeddedBrowserClient } from './embedded/client.js'
 import type { HostBrowserTransport } from './embedded/host.js'
 type BrowserClient = Pick<McpClient, 'connect' | 'callTool' | 'disposeAndWait'>
 import { validateExecutionResult } from './automation/validate-result.js'
-import { BrowserRuntimeService } from './runtime/service.js'
+import { EmbeddedBrowserRuntime } from './embedded/runtime.js'
 import {
   AgentBrowserDocumentSchema,
   AgentBrowserPageSchema,
+  BrowserTabsResultSchema,
+  BrowserEvaluateResultSchema,
   type AgentBrowserPage,
   type AgentBrowserDisplay,
 } from '@reflexion-os-studio/contracts'
 import type { Store } from '../../store/index.js'
-import { McpClient } from '../../mcp/client.js'
-import { browserWorkerPaths } from './paths.js'
+import type { McpClient } from '../../mcp/client.js'
 
 export class BrowserAgentService {
-  readonly runtime: BrowserRuntimeService
+  readonly runtime: EmbeddedBrowserRuntime
   private readonly clients = new Map<
     string,
     { sessionId: string; client: BrowserClient; page: AgentBrowserPage | null }
@@ -32,30 +33,16 @@ export class BrowserAgentService {
   constructor(
     private readonly store: Store,
     private readonly createClient = (
-      display: AgentBrowserDisplay,
+      _display: AgentBrowserDisplay,
       sessionId: string,
     ): BrowserClient => {
       if (this.host) return new EmbeddedBrowserClient(this.host, sessionId)
-      const { launch, browsers } = this.runtime.resolveLaunch(
-        this.store.browserSettings.get().agentBrowserSource ?? 'auto',
-      )
-      const paths = browserWorkerPaths()
-      return new McpClient({
-        command: process.execPath,
-        args: [
-          '--disable-warning=ExperimentalWarning',
-          paths.worker,
-          `--display=${display}`,
-          `--launch=${JSON.stringify(launch)}`,
-        ],
-        env: browsers ? { PLAYWRIGHT_BROWSERS_PATH: browsers } : {},
-        managed: true,
-      })
+      throw new Error('browser_unavailable')
     },
-    runtime?: BrowserRuntimeService,
+    runtime?: EmbeddedBrowserRuntime,
     private readonly host?: HostBrowserTransport,
   ) {
-    this.runtime = runtime ?? new BrowserRuntimeService(store.dataDir)
+    this.runtime = runtime ?? new EmbeddedBrowserRuntime(Boolean(host))
     if (host) this.runtime.useEmbedded()
   }
   get enabled(): boolean {
@@ -69,25 +56,42 @@ export class BrowserAgentService {
     signal: AbortSignal,
   ) {
     if (
-      !['navigate', 'read', 'close', 'click', 'type', 'execute'].includes(
-        operation,
-      )
+      ![
+        'tabs',
+        'attach',
+        'navigate',
+        'read',
+        'close',
+        'click',
+        'type',
+        'execute',
+        'evaluate',
+      ].includes(operation)
     )
       throw new Error('browser_operation_failed')
     if (!this.enabled) throw new Error('browser_disabled')
     signal.throwIfAborted()
     const epoch = this.epoch
+    if (operation === 'tabs') {
+      if (!this.host) throw new Error('browser_unavailable')
+      const result = await this.host.request({ kind: 'tabs' })
+      signal.throwIfAborted()
+      if (!this.enabled || epoch !== this.epoch)
+        throw new Error('browser_disabled')
+      return BrowserTabsResultSchema.parse(result)
+    }
     const active = this.clients.get(runId)
     let entry = active ?? this.retained.get(sessionId)
     if (entry && entry.sessionId !== sessionId)
       throw new Error('browser_page_stale')
-    if (operation !== 'navigate' || args.from) {
+    if ((operation !== 'navigate' && operation !== 'attach') || args.from) {
       const page = AgentBrowserPageSchema.parse(
         operation === 'navigate'
           ? args.from
           : operation === 'click' ||
               operation === 'type' ||
-              operation === 'execute'
+              operation === 'execute' ||
+              operation === 'evaluate'
             ? args.page
             : args,
       )
@@ -134,6 +138,7 @@ export class BrowserAgentService {
         throw new Error('browser_disabled')
       signal.throwIfAborted()
       if (operation === 'close') {
+        if (this.host) await current.client.callTool('close', args, signal)
         this.release(runId)
         return { closed: true }
       }
@@ -153,6 +158,8 @@ export class BrowserAgentService {
         this.clients.get(runId) !== current
       )
         throw new Error('browser_disabled')
+      if (operation === 'evaluate')
+        return BrowserEvaluateResultSchema.parse(JSON.parse(raw))
       if (operation === 'execute') {
         const result = validateExecutionResult(args, current.page, raw)
         current.page = result.document?.page ?? current.page
@@ -164,6 +171,7 @@ export class BrowserAgentService {
         throw new Error('browser_response_invalid')
       if (
         operation !== 'navigate' &&
+        operation !== 'attach' &&
         current.page &&
         document.page.tabId !== current.page.tabId
       )
@@ -175,7 +183,11 @@ export class BrowserAgentService {
         document.page.pageVersion === current.page?.pageVersion
       )
         throw new Error('browser_response_invalid')
-      if (operation !== 'read' && document.snapshot !== undefined)
+      if (
+        operation !== 'read' &&
+        operation !== 'attach' &&
+        document.snapshot !== undefined
+      )
         throw new Error('browser_response_invalid')
       current.page = document.page
       return document
@@ -203,6 +215,7 @@ export class BrowserAgentService {
     const entry = this.clients.get(runId)
     if (!entry) return
     if (
+      this.host ||
       cancelled ||
       !this.enabled ||
       this.store.browserSettings.get().agentBrowserLifetime !== 'session'

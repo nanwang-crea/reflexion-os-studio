@@ -3,22 +3,28 @@ import type {
   ToolRegistry,
 } from '@reflexion-os-studio/agent-core'
 import {
+  BrowserAttachSchema,
+  BrowserTabsSchema,
   AgentBrowserNavigateSchema,
   AgentBrowserPageSchema,
   AgentBrowserClickSchema,
   AgentBrowserTypeSchema,
   BrowserExecuteSchema,
+  BrowserEvaluateSchema,
 } from '@reflexion-os-studio/contracts'
 import { compileBrowserExecution } from '../../browser/agent/automation/script.js'
 
 function browserArgumentError(name: string, args: unknown): string | null {
   const schemas = {
+    'browser.tabs': BrowserTabsSchema,
+    'browser.attach': BrowserAttachSchema,
     'browser.navigate': AgentBrowserNavigateSchema,
     'browser.read': AgentBrowserPageSchema,
     'browser.close': AgentBrowserPageSchema,
     'browser.click': AgentBrowserClickSchema,
     'browser.type': AgentBrowserTypeSchema,
     'browser.execute': BrowserExecuteSchema,
+    'browser.evaluate': BrowserEvaluateSchema,
   }
   if (!Object.hasOwn(schemas, name)) return null
   const schema = schemas[name as keyof typeof schemas]

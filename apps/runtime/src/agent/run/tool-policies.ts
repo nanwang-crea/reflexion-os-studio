@@ -7,6 +7,7 @@ import type {
 /** One managed browser per Run; navigation/close invalidate its previous failures. */
 export const FAILURE_TRACKING_POLICY: FailureTrackingPolicy = {
   invalidateToolPrefixes: {
+    'browser.attach': ['browser.'],
     'browser.navigate': ['browser.'],
     'browser.close': ['browser.'],
   },

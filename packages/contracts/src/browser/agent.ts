@@ -71,6 +71,7 @@ export const AgentBrowserOperationSchema = z.enum([
   'browser.click',
   'browser.type',
   'browser.execute',
+  'browser.evaluate',
 ])
 
 export const AgentBrowserPageExample = AgentBrowserPageSchema.parse({

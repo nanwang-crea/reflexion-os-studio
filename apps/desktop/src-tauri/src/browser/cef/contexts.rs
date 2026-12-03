@@ -1,27 +1,6 @@
 //! Context initialization must finish before changing Chromium preferences.
-use super::registry::Policy;
 use crate::browser::state;
 use cef::*;
-use std::sync::{atomic::Ordering, Arc};
-wrap_request_context_handler! {
-    struct AgentContext { policy:Arc<Policy> }
-    impl RequestContextHandler {
-        fn on_request_context_initialized(&self, context:Option<&mut RequestContext>) {
-            let Some(context)=context else{return;};
-            let proxy=serde_json::json!({"mode":"system"});
-            let Some(mut value)=parse_json(Some(&CefString::from(proxy.to_string().as_str())),JsonParserOptions::default()) else{return;};
-            // A default CefString is a null pointer, not a writable output string.
-            let mut error=CefString::from("");
-            let success=context.set_preference(Some(&CefString::from("proxy")),Some(&mut value),Some(&mut error))==1;
-            self.policy.network_ready.store(success,Ordering::Release);
-        }
-    }
-}
-pub fn agent(policy: Arc<Policy>) -> Result<RequestContext, String> {
-    let mut handler = AgentContext::new(policy);
-    request_context_create_context(Some(&RequestContextSettings::default()), Some(&mut handler))
-        .ok_or_else(|| "browser_unavailable".into())
-}
 pub fn user(app: &tauri::AppHandle) -> Result<RequestContext, String> {
     if let Some(context) = super::registry::user_context() {
         return Ok(context);
