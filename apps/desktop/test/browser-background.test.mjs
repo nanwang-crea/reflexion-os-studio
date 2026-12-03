@@ -44,7 +44,7 @@ test('Agent page opens and receives native bounds while animation frames are sus
             const open = useBrowserPanelOpen();
             const { state } = useBrowserSurface(open);
             const ref = useRef(null);
-            useBrowserViewport(ref, open && !navigation.failure, state?.available === true, state?.activeTabId ?? null);
+            useBrowserViewport(ref, open, state?.available === true, state?.activeTabId ?? null);
             return <div data-session={session} data-open={open}>{slot && <div ref={ref} style={{width: 400, height: 300}} />}{navigation.failure && <BrowserNavigationFailure failure={navigation.failure} onDismiss={navigation.dismiss} />}</div>;
           }
           const root = createRoot(document.getElementById('root'));
@@ -305,11 +305,11 @@ test('Agent page opens and receives native bounds while animation frames are sus
     await page.getByRole('heading', { name: '导航被拦截' }).waitFor()
     assert.match(await page.getByRole('alert').innerText(), /example.com/)
     await page.waitForFunction(
-      () => window.layouts.at(-1).visible === false,
+      () => window.layouts.at(-1).visible === true,
       null,
       { polling: 50 },
     )
-    await page.getByRole('button', { name: '返回浏览器' }).click()
+    await page.getByRole('button', { name: '关闭导航提示' }).click()
     await page.evaluate(() => window.closePanel())
     await page.locator('[data-open="false"]').waitFor()
     await page.evaluate((event) => window.emitNavigation(event), failure)

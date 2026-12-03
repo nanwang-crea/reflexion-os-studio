@@ -22,7 +22,7 @@ export function BrowserNavigationFailure({
         <code>{failure.errorCode}</code>
       </details>
       <button type="button" onClick={onDismiss}>
-        返回浏览器
+        关闭导航提示
       </button>
     </div>
   )

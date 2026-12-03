@@ -82,7 +82,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   >(null)
   const [collaborationOpen, setCollaborationOpen] = useState(false)
   const { open: browserOpen } = useBrowserPanelState()
-  const browser = useBrowserSurface(browserOpen && !navigation.failure)
+  const browser = useBrowserSurface(browserOpen)
   const [surfaceExpanded, setSurfaceExpanded] = useState(false)
   const fileNavigationNonce = workspace.panel.openTabs.find(
     (tab) => tabIdOf(tab) === workspace.panel.activeTabId,

@@ -1,28 +1,31 @@
 .browser-navigation-failure {
-  flex: 1;
-  min-height: 0;
+  flex-shrink: 0;
+  max-height: min(180px, 30vh);
   overflow-y: auto;
-  padding: 32px 24px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
   background: var(--bg);
   color: var(--text-secondary);
 }
 .browser-navigation-failure h3 {
   color: var(--text);
-  margin: 0 0 16px;
+  margin: 0 0 4px;
 }
 .browser-navigation-failure p {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  line-height: 1.7;
+  line-height: 1.5;
+  margin: 4px 0;
 }
 .browser-navigation-target {
-  padding: 10px;
+  padding: 4px 6px;
   border-radius: 8px;
   background: var(--bg-inset);
   color: var(--text);
 }
 .browser-navigation-failure code {
   display: block;
-  margin: 16px 0;
+  margin: 4px 0;
   font-size: 12px;
 }
