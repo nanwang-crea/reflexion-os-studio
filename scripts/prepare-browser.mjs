@@ -21,6 +21,17 @@ if (process.argv.includes('--dev')) {
   console.log('Agent Chromium is downloaded on demand from Settings')
   process.exit(0)
 }
+// The desktop build copies installed packages, so a changed lockfile alone
+// does not guarantee that the shipped CDP adapter contains our patch.
+const mcp = createRequire(require.resolve('@playwright/mcp/package.json'))
+const playwright = createRequire(mcp.resolve('playwright/package.json'))
+const core = dirname(playwright.resolve('playwright-core/package.json'))
+const protocol = await readFile(join(core, 'lib/coreBundle.js'), 'utf8')
+if (!protocol.includes('[cef-cdp] event=send-close')) {
+  throw new Error(
+    'Installed playwright-core is missing the Studio CDP patch. Run pnpm install --frozen-lockfile before packaging.',
+  )
+}
 await rm(output, { recursive: true, force: true })
 const modules = join(output, '..', 'node_modules')
 await rm(modules, { recursive: true, force: true })

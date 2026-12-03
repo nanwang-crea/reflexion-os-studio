@@ -175,8 +175,11 @@ export class EmbeddedConnection {
       this.targetId = (
         await session.send('Target.getTargetInfo')
       ).targetInfo.targetId
+      if (/^[a-f0-9]{32}$/i.test(this.targetId))
+        process.stderr.write(
+          `[cef-cdp] event=bound tab=${result.tabId} target=${this.targetId}\n`,
+        )
       await session.detach()
-      page.on('popup', (popup) => void popup.close().catch(() => {}))
       this.context = scopedContext(page.context(), page)
       await this.host.request({ kind: 'check', lease })
       if (this.lease !== lease || !this.context)

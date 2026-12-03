@@ -42,11 +42,22 @@ pub fn control(app: &AppHandle, action: Action) -> Result<Snapshot, String> {
         }
         Action::Newtab { url } => {
             let mut result = Ok(0);
+            let mut previous = None;
             state::update(app, |state| {
+                previous = state.active_tab_id;
                 result = state.add_tab(url);
             });
-            result?;
-            platform::attach(app)?;
+            let id = result?;
+            if let Err(error) = platform::attach(app) {
+                platform::close_tab(id);
+                state::update(app, |state| {
+                    let _ = state.close_tab(id);
+                    if let Some(previous) = previous {
+                        let _ = state.select_tab(previous);
+                    }
+                });
+                return Err(error);
+            }
         }
         Action::Selecttab { tab_id } => {
             let mut result = Ok(());

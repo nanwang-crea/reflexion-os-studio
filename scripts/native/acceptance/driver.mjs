@@ -138,22 +138,30 @@ async function run() {
       initial.page.tabId,
     )
     await first.navigate(origin + '/')
-    const popup = await first.execute({
-      mode: 'actions',
-      page: initial.page,
-      steps: [
-        { action: 'click', target: { role: 'button', name: '脚本新窗口' } },
-        { action: 'wait', milliseconds: 200 },
-        { action: 'read' },
-      ],
-    })
-    assert.equal(popup.error, null)
-    assert.match(popup.document.sourceUrl, /script-popup/)
-    assert.equal(popup.document.page.tabId, initial.page.tabId)
-    await first.navigate(origin + '/')
+    const opener = backend('cef-popup-opener')
+    const destination = backend('cef-popup-destination')
+    try {
+      await opener.navigate(origin + '/')
+      const page = opener.context.pages()[0]
+      await page.getByRole('button', { name: '脚本新窗口' }).click()
+      // Close the actual source target before attaching to the destination.
+      await page.close()
+      let child
+      for (let attempt = 0; attempt < 100 && !child; attempt++) {
+        const { tabs } = await host.request({ kind: 'tabs' })
+        child = tabs.find((tab) => tab.url === origin + '/script-popup')
+        if (!child) await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      assert.ok(child)
+      const attached = await destination.attach(child.tabId)
+      assert.equal((await destination.read(attached.page)).sourceUrl, child.url)
+      await destination.embedded.closeTab()
+    } finally {
+      await Promise.allSettled([opener.close(), destination.close()])
+    }
     checks.livePostSearch = true
     checks.stableTabRead = true
-    checks.popupInOwnedTab = true
+    checks.popupSurvivesOpenerClose = true
     process.stderr.write('[cef-live-probe] passed\n')
   }
   const edited = await first.execute({

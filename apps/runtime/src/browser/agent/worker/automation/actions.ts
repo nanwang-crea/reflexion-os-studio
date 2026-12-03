@@ -8,6 +8,7 @@ export async function runBrowserStep(
   step: BrowserStep,
   navigate: (url: string) => Promise<unknown>,
   timeout: number,
+  preservePageTargets: boolean,
 ) {
   if (step.action === 'goto') {
     await navigate(step.url)
@@ -40,17 +41,19 @@ export async function runBrowserStep(
   const target = await automationTarget(page, step.target)
   switch (step.action) {
     case 'click':
-      // Keep links in the visible session-owned tab instead of losing popup ownership.
-      await target.evaluate(
-        (element) => {
-          const link = element.closest('a')
-          if (link?.hasAttribute('target')) link.setAttribute('target', '_self')
-          const form = element.closest('form')
-          if (form?.hasAttribute('target')) form.setAttribute('target', '_self')
-        },
-        undefined,
-        { timeout },
-      )
+      // Standalone workers own a single page. Sidebar popups belong to CEF.
+      if (!preservePageTargets) {
+        await target.evaluate(
+          (element) => {
+            const link = element.closest('a')
+            if (link?.hasAttribute('target')) link.setAttribute('target', '_self')
+            const form = element.closest('form')
+            if (form?.hasAttribute('target')) form.setAttribute('target', '_self')
+          },
+          undefined,
+          { timeout },
+        )
+      }
       await target.click({
         button: step.button,
         clickCount: step.count,

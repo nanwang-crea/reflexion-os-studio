@@ -304,19 +304,20 @@ pub fn native_handle(id: u32) -> Option<usize> {
     })
 }
 pub fn mark_closing(id: u32) {
-    GUESTS.with(|r| {
-        if let Some(guest) = r.borrow_mut().guests.get_mut(&id) {
-            guest.closing = true;
-        }
+    let unexpected = GUESTS.with(|r| {
+        let mut registry = r.borrow_mut();
+        let Some(guest) = registry.guests.get_mut(&id) else {
+            return false;
+        };
+        !std::mem::replace(&mut guest.closing, true)
     });
-}
-pub fn popup_allowed(id: u32) -> bool {
-    GUESTS.with(|r| {
-        r.borrow()
-            .guests
-            .get(&id)
-            .is_some_and(|g| !g.closing && g.lease.is_none())
-    })
+    if unexpected {
+        // Capture before the deferred view teardown loses the native callback stack.
+        let stack = std::backtrace::Backtrace::force_capture();
+        crate::logging::write(&format!(
+            "[cef-tab] id={id} event=unrequested-close\n{stack}"
+        ));
+    }
 }
 pub fn close(id: u32, source: CloseSource) {
     let browser = GUESTS.with(|r| {

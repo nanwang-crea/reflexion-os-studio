@@ -65,7 +65,7 @@ export class PlaywrightBackend {
     const reusable =
       (this.embedded?.hasPage || this.browser?.isConnected()) &&
       this.context?.pages().some((page) => !page.isClosed()) &&
-      this.client
+      this.tabId
     if (!reusable) await this.close()
     const generation = this.generation
     try {
@@ -142,12 +142,23 @@ export class PlaywrightBackend {
       this.context = connection.context
       if (generation !== this.generation) throw new Error('browser_closed')
       this.tabId = randomUUID()
-      this.output = await mkdtemp(join(tmpdir(), 'reflexion-playwright-'))
-      const mcp = await connectBrowserMcp(this.context, this.output)
-      this.client = mcp.client
-      this.server = mcp.server
-      if (generation !== this.generation) throw new Error('browser_closed')
-      return await this.capture()
+      const page = this.context.pages()[0]
+      if (!page || page.isClosed()) throw new Error('browser_closed')
+      const sourceUrl = page.url()
+      if (!isSafeAgentBrowserUrl(sourceUrl))
+        throw new Error('browser_page_unavailable')
+      // Binding returns a handle. Only an observation can publish actionable refs.
+      return {
+        page: {
+          tabId: this.tabId,
+          origin: new URL(sourceUrl).origin,
+          pageVersion: randomUUID(),
+        },
+        sourceUrl,
+        title: '',
+        truncated: false,
+        injectionWarning: false,
+      }
     } catch (error) {
       await this.close()
       throw error
@@ -215,6 +226,7 @@ export class PlaywrightBackend {
       throw new Error('browser_page_stale')
     const generation = this.generation
     return executeBrowserPlan(plan, {
+      preservePageTargets: Boolean(this.embedded),
       page: () => this.context?.pages()[0],
       capture: () => this.capture(),
       navigate: (url) => this.navigate(url),
@@ -286,6 +298,27 @@ export class PlaywrightBackend {
   private async capture(): Promise<AgentBrowserDocument> {
     await this.embedded?.assertControl()
     const generation = this.generation
+    if (!this.client && this.context && this.tabId) {
+      const context = this.context
+      const output = await mkdtemp(join(tmpdir(), 'reflexion-playwright-'))
+      try {
+        const mcp = await connectBrowserMcp(context, output)
+        if (
+          generation !== this.generation ||
+          this.context !== context ||
+          this.client
+        ) {
+          await Promise.allSettled([mcp.client.close(), mcp.server.close()])
+          throw new Error('browser_page_stale')
+        }
+        this.output = output
+        this.client = mcp.client
+        this.server = mcp.server
+      } catch (error) {
+        await rm(output, { recursive: true, force: true })
+        throw error
+      }
+    }
     const document = await observeBrowserPage(
       this.context,
       (name, args) => this.call(name, args),

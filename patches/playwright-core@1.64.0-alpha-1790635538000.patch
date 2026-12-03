@@ -2,7 +2,20 @@ diff --git a/lib/coreBundle.js b/lib/coreBundle.js
 index 3d050d3f66703342cead4d35b900e1027c5af8df..3b4d04a9590fa0781bc74ab13efdf0db9fb177dd 100644
 --- a/lib/coreBundle.js
 +++ b/lib/coreBundle.js
-@@ -39688,7 +39688,9 @@ var init_crBrowser = __esm({
+@@ -36180,6 +36180,12 @@
+         const message = { id, method, params: params2 };
+         if (sessionId)
+           message.sessionId = sessionId;
++        // Record only destructive protocol commands. The full protocol contains page data.
++        if (method === "Target.closeTarget" || method === "Page.close" || method === "Browser.close") {
++          const target = /^[a-f0-9]{32}$/i.test(params2?.targetId) ? params2.targetId : "-";
++          const session = /^[a-f0-9]{32}$/i.test(sessionId) ? sessionId : "-";
++          process.stderr.write(`[cef-cdp] event=send-close method=${method} target=${target} session=${session}\n`);
++        }
+         this._protocolLogger("send", message);
+         this._transport.send(message);
+         return id;
+@@ -39688,7 +39694,9 @@ var init_crBrowser = __esm({
          if (targetInfo.type === "browser")
            return;
          const session2 = this._session.createChildSession(sessionId);

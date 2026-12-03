@@ -34,7 +34,7 @@ export function browserTools(
     [
       'attach',
       BrowserAttachSchema,
-      '连接侧边栏已有标签，省略 tabId 时连接用户当前标签。共享当前页面和登录态，不刷新页面；返回最新页面身份与快照。每轮继续用户页面时先调用此工具。',
+      '连接侧边栏已有标签，省略 tabId 时连接用户当前标签。共享当前页面和登录态，不刷新页面；仅返回页面身份。需要正文或控件时，用返回的 page 调用 browser.read。',
     ],
     [
       'click',

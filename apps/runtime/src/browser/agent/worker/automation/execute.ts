@@ -9,6 +9,7 @@ import { runBrowserStep } from './actions.js'
 import { browserFailure } from '../errors.js'
 
 export interface AutomationContext {
+  preservePageTargets: boolean
   page: () => Page | undefined
   capture: () => Promise<AgentBrowserDocument>
   navigate: (url: string) => Promise<unknown>
@@ -65,6 +66,7 @@ export async function executeBrowserPlan(
         step,
         context.navigate,
         Math.min(5000, deadline - Date.now()),
+        context.preservePageTargets,
       )
       completed++
       failurePhase = 'after-action'
