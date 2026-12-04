@@ -80,6 +80,7 @@ export function ReadyApp(props: ReadyAppProps): React.JSX.Element {
       main={{
         view: props.view,
         activeSessionId: props.activeSessionId,
+        mediaSettings: props.mediaSettings,
         notice: props.notice,
         onDismissNotice: () => props.setNotice(null),
         topBar: {

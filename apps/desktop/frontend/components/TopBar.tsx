@@ -13,6 +13,8 @@ export const STATUS_LABELS: Record<string, string> = {
 
 export interface TopBarProps {
   sessionId?: string | null
+  mediaSettingsOpen?: boolean
+  onToggleMediaSettings?: () => void
   collaborationOpen?: boolean
   onToggleCollaboration?: () => void
   browserOpen: boolean

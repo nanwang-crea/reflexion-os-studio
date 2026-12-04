@@ -138,6 +138,9 @@ export class QueueService {
       imageAssetIds: entry.params.imageAssetIds,
       providerId: entry.params.providerId ?? null,
       model: entry.params.model ?? null,
+      ...(entry.params.mediaOptions
+        ? { mediaOptions: entry.params.mediaOptions }
+        : {}),
       // 发送时固化的档位快照（入队即解析；badge 与实际执行一致）。
       permissionPreset: resolveInputPreset(entry.params),
       skillId: entry.params.skillId ?? null,

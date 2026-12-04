@@ -3,6 +3,7 @@ import type { RequestAttemptTracker } from './request-attempt.js'
 import type { ProviderContinuation } from '@reflexion-os-studio/contracts'
 import type {
   ProviderHeader,
+  MediaOptions,
   ReasoningEffort,
   ToolSpec,
   Usage,
@@ -21,6 +22,7 @@ export interface StreamedToolCall {
 
 export interface StreamChatOptions {
   baseUrl: string
+  endpointMode?: import('@reflexion-os-studio/contracts').ProviderEndpointMode
   apiKey: string
   model: string
   /** 用户配置的非鉴权附加请求头。 */
@@ -48,6 +50,7 @@ export interface StreamChatOptions {
   /** Agent 侧 canonical 工具声明；适配层投影为各 API 方言格式。 */
   tools?: ToolSpec[]
   generateImage?: boolean
+  mediaOptions?: MediaOptions
   /** Physical request lifecycle; diagnostics contain no request payload. */
   onAttempt?: (attempt: ProviderRequestAttempt) => void
   /** Internal transport instrumentation, created once by streamChat. */
@@ -68,4 +71,5 @@ export interface StreamChatResult {
   usage?: Usage
   toolCalls: StreamedToolCall[]
   generatedImages?: string[]
+  generatedVideo?: Buffer
 }

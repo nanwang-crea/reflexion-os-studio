@@ -64,6 +64,7 @@ export interface ReadyAppProps {
   dangerDialogOpen: boolean
   setDangerDialogOpen: (open: boolean) => void
   modelOptions: MainProps['chat']['modelOptions']
+  mediaSettings?: MainProps['mediaSettings']
   reasoningSelection: MainProps['chat']['reasoningSelection']
   selectedModelKey: MainProps['chat']['selectedModelKey']
   setSelectedModelKey: MainProps['chat']['onModelChange']

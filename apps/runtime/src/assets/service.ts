@@ -1,6 +1,7 @@
 import { uploadDocumentAsset } from './documents/upload.js'
 import {
   DocumentExtractionSchema,
+  MAX_GENERATED_VIDEO_BYTES,
   type DocumentUpload,
 } from '@reflexion-os-studio/contracts'
 import { readAssetContent } from './content.js'
@@ -251,7 +252,7 @@ export class AssetService {
     return this.store.assetStore.list(projectId)
   }
 
-  /** 读取内容:文本直返,图片返回 base64,其余 kind 不返回内容。 */
+  /** 文本直接返回，支持预览的媒体返回 base64。 */
   async read(
     assetId: string,
   ): Promise<{ asset: AssetRef; text: string | null; base64: string | null }> {
@@ -272,7 +273,15 @@ export class AssetService {
     if (asset.preview !== 'ready' || asset.kind === 'file') {
       return { asset, text: null, base64: null }
     }
-    const limit = asset.kind === 'image' ? MAX_IMAGE_BYTES : MAX_TEXT_BYTES
+    const isGeneratedVideo =
+      asset.kind === 'video' && asset.metadata.type === 'generated-video'
+    if (asset.kind === 'video' && !isGeneratedVideo)
+      return { asset, text: null, base64: null }
+    const limit = isGeneratedVideo
+      ? MAX_GENERATED_VIDEO_BYTES
+      : asset.kind === 'image'
+        ? MAX_IMAGE_BYTES
+        : MAX_TEXT_BYTES
     const content = await readAssetContent(
       this.dataDir,
       this.contentPath(asset),
@@ -285,6 +294,8 @@ export class AssetService {
         base64: null,
       }
     }
+    if (isGeneratedVideo)
+      return { asset, text: null, base64: content.toString('base64') }
     if (asset.kind === 'image') {
       if (content.byteLength > MAX_IMAGE_BYTES) {
         return { asset, text: null, base64: null }

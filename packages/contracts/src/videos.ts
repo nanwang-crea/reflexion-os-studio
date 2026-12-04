@@ -1,0 +1,2 @@
+export const VIDEO_GENERATION_COMMAND = '/video'
+export const MAX_GENERATED_VIDEO_BYTES = 16 * 1024 * 1024

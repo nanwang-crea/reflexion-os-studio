@@ -102,6 +102,7 @@ export async function summarizeCheckpointFrames(
       streamChat(
         {
           baseUrl: provider.baseUrl,
+          endpointMode: provider.endpointMode,
           apiKey: provider.apiKey,
           model: provider.model,
           headers: provider.headers,

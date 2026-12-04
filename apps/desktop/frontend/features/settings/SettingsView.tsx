@@ -68,9 +68,7 @@ export function SettingsView(props: SettingsViewProps): React.JSX.Element {
               <>
                 <div className="settings-panel-head settings-page-heading">
                   <h3 className="settings-panel-title">模型供应商</h3>
-                  <p className="hint">
-                    管理自定义模型供应商，配置后可在聊天时选择使用。
-                  </p>
+                  <p className="hint">配置模型的连接、默认参数和单模型覆盖。</p>
                 </div>
                 <div className="provider-manager">
                   <ProviderList
@@ -82,9 +80,9 @@ export function SettingsView(props: SettingsViewProps): React.JSX.Element {
                   />
                   <section className="provider-detail">
                     <ProviderEditor
+                      key={selectedKey ?? 'empty'}
                       profile={selected}
                       isNew={selectedKey === 'new'}
-                      profiles={props.profiles}
                       onSaved={props.onSaved}
                       onCreated={(id) => setSelectedKey(id)}
                       onDeleted={() => setSelectedKey(null)}

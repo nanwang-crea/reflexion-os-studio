@@ -8,7 +8,7 @@ import { BrowserIcon } from './BrowserIcon'
 export interface SurfaceTab {
   id: string
   title: string
-  icon: 'terminal' | 'folder' | 'chat'
+  icon: 'terminal' | 'folder' | 'chat' | 'settings'
   select: () => void
   close: () => void
 }

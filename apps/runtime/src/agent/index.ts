@@ -1,3 +1,4 @@
+import { resolveMediaOptions } from './run/media-options.js'
 import { updateQueuedMessage } from './session/update-queue.js'
 import type { BrowserAgentService } from '../browser/agent/service.js'
 import {
@@ -135,11 +136,16 @@ export class ChatAgent {
       this.skills,
       session.projectId,
     )
-    resolveProvider(
+    const { profile, model } = resolveProvider(
       this.store,
       params.providerId,
       params.model,
       params.reasoningEffort,
+    )
+    const mediaOptions = resolveMediaOptions(
+      profile,
+      model,
+      params.mediaOptions,
     )
     if (this.store.runs.activeForSession(params.sessionId) === null) {
       const started = this.startSend(params)
@@ -148,9 +154,10 @@ export class ChatAgent {
     const rest: Omit<ChatCommand, 'requestId' | 'sessionId'> = {
       content: params.content,
       attachmentAssetIds: messageAttachmentIds(params),
-      providerId: params.providerId,
-      model: params.model,
+      providerId: mediaOptions ? profile.id : params.providerId,
+      model: mediaOptions ? model : params.model,
       reasoningEffort: params.reasoningEffort,
+      mediaOptions,
       // 入队即固化解析后的档位快照（legacy 字段不再入队）。
       permissionPreset: resolveInputPreset(params),
       agentTemplateId: params.agentTemplateId,
@@ -274,6 +281,11 @@ export class ChatAgent {
       params.reasoningEffort,
     )
     const sampling = resolveSampling(profile)
+    const mediaOptions = resolveMediaOptions(
+      profile,
+      model,
+      params.mediaOptions,
+    )
     requireIdleSession(this.store, params.sessionId)
 
     const parts = userContentParts(
@@ -293,6 +305,7 @@ export class ChatAgent {
           sessionId: params.sessionId,
           providerId: profile.id,
           model,
+          mediaOptions,
           skillId: skill?.manifest.id ?? null,
           agentTemplateId: params.agentTemplateId ?? null,
         })

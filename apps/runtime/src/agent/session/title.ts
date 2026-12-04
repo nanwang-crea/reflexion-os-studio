@@ -1,5 +1,9 @@
 import type { ProviderProfile } from '@reflexion-os-studio/contracts'
-import { streamChatCompletion } from '../../provider.js'
+import {
+  streamChat,
+  streamChatCompletion,
+  type StreamChatOptions,
+} from '../../provider.js'
 import { TITLE_SYSTEM_PROMPT } from '../prompts/index.js'
 import type { Usage } from '@reflexion-os-studio/contracts'
 
@@ -32,24 +36,26 @@ export async function generateSessionTitle(
   const truncated = content.trim().replace(/\s+/g, ' ').slice(0, 500)
   if (truncated === '') return null
 
-  const result = await streamChatCompletion(
-    {
-      baseUrl: provider.profile.baseUrl,
-      apiKey: provider.apiKey,
-      model: provider.model,
-      headers: provider.profile.headers,
-      messages: [
-        { role: 'system', content: TITLE_SYSTEM_PROMPT },
-        { role: 'user', content: truncated },
-      ],
-      signal: provider.signal,
-      timeoutMs: 15_000,
-      maxRetries: 0,
-      temperature: 0,
-      maxTokens: 64,
-    },
-    () => {},
-  )
+  const options: StreamChatOptions = {
+    baseUrl: provider.profile.baseUrl,
+    endpointMode: provider.profile.endpointMode,
+    apiKey: provider.apiKey,
+    model: provider.model,
+    headers: provider.profile.headers,
+    messages: [
+      { role: 'system', content: TITLE_SYSTEM_PROMPT },
+      { role: 'user', content: truncated },
+    ],
+    signal: provider.signal,
+    timeoutMs: 15_000,
+    maxRetries: 0,
+    temperature: 0,
+    maxTokens: 64,
+  }
+  const result =
+    options.endpointMode === 'exact'
+      ? await streamChat(options, provider.profile.apiFormat, () => {})
+      : await streamChatCompletion(options, () => {})
   provider.onUsage?.(result.usage)
   const cleaned = result.content
     .trim()

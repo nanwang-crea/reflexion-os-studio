@@ -64,12 +64,12 @@ export function ProviderModelsPanel({
 }): React.JSX.Element {
   const [configs, setConfigs] = useState<ProviderModel[]>([])
   const [model, setModel] = useState(profile.models[0] ?? '')
-  const [draft, setDraft] = useState<ModelDraft>(draftFor())
+  const [drafts, setDrafts] = useState(() => new Map<string, ModelDraft>())
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [savedModel, setSavedModel] = useState<string | null>(null)
   const onSavedRef = useRef(onSaved)
   onSavedRef.current = onSaved
   const providerId = profile.id
@@ -83,13 +83,11 @@ export function ProviderModelsPanel({
   useEffect(() => {
     let active = true
     setLoaded(false)
-    void listProviderModels(providerId, true)
-      .then(async ({ models, warning }) => {
+    void listProviderModels(providerId)
+      .then(({ models }) => {
         if (!active) return
         setConfigs(models)
-        setWarning(warning ?? null)
         setLoaded(true)
-        await onSavedRef.current()
       })
       .catch((caught) => {
         if (active)
@@ -104,13 +102,21 @@ export function ProviderModelsPanel({
     if (!models.includes(model)) setModel(models[0] ?? '')
   }, [models, model])
 
-  useEffect(() => {
-    setDraft(draftFor(configs.find((config) => config.model === model)))
-  }, [configs, model])
-
-  useEffect(() => {
-    setSaved(false)
-  }, [model])
+  const config = configs.find((item) => item.model === model)
+  const baseline = draftFor(config)
+  const draft = drafts.get(model) ?? baseline
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const disabled = busy || !loaded || !model || !profile.models.includes(model)
+  const updateDraft = (patch: Partial<ModelDraft>) => {
+    setDrafts((current) =>
+      new Map(current).set(model, {
+        ...(current.get(model) ?? baseline),
+        ...patch,
+      }),
+    )
+    setSavedModel(null)
+    setError(null)
+  }
 
   const reasoningOptions = draft.reasoningOptionsText
     .split('\n')
@@ -151,14 +157,19 @@ export function ProviderModelsPanel({
     }
     setBusy(true)
     setError(null)
-    setSaved(false)
+    setSavedModel(null)
     try {
       if (reset) await deleteProviderModel(providerId, model)
       else await configureProviderModel(payload)
       const result = await listProviderModels(providerId)
       setConfigs(result.models)
-      await onSaved()
-      setSaved(true)
+      setDrafts((current) => {
+        const next = new Map(current)
+        next.delete(model)
+        return next
+      })
+      await onSavedRef.current()
+      setSavedModel(model)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
@@ -173,7 +184,8 @@ export function ProviderModelsPanel({
       const result = await listProviderModels(providerId, true)
       setConfigs(result.models)
       setWarning(result.warning ?? null)
-      await onSaved()
+      setLoaded(true)
+      await onSavedRef.current()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
@@ -182,70 +194,75 @@ export function ProviderModelsPanel({
   }
 
   return (
-    <section>
-      <h4>模型独立配置</h4>
-      <p className="field-hint">
-        自动识别模型能力；无法确认时保留未知。参数留空继承供应商默认，手动覆盖优先于自动识别。
-      </p>
-      <label className="field">
-        模型
-        <Select
-          aria-label="配置模型"
-          value={model}
+    <section className="provider-page-stack">
+      <div className="provider-section">
+        <label className="field">
+          模型
+          <Select
+            aria-label="配置模型"
+            value={model}
+            disabled={busy || !loaded}
+            onValueChange={(value) => {
+              setModel(value)
+              setError(null)
+            }}
+          >
+            {models.map((item) => (
+              <option key={item} value={item}>
+                {item}
+                {profile.models.includes(item) ? '' : '（已移出模型列表）'}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <p className="field-hint">修改仅应用于所选模型。</p>
+      </div>
+      <details className="provider-disclosure">
+        <summary>思考能力</summary>
+        <ModelCapabilitiesFields
+          profile={profile}
+          config={config}
+          draft={draft}
           disabled={busy || !loaded}
-          onValueChange={setModel}
-        >
-          {models.map((item) => (
-            <option key={item} value={item}>
-              {item}
-              {profile.models.includes(item) ? '' : '（已移出模型列表）'}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <ModelCapabilitiesFields
-        profile={profile}
-        config={configs.find((config) => config.model === model)}
-        draft={draft}
-        disabled={busy || !loaded}
-        warning={warning}
-        onRefresh={() => void refresh()}
-        onChange={(patch) => {
-          setDraft((current) => ({ ...current, ...patch }))
-          setSaved(false)
-        }}
-      />
-      <ProviderParametersFields
-        reasoningOptions={reasoningOptions}
-        draft={draft}
-        inherited
-        disabled={busy || !loaded}
-        reasoningDisabled={
-          !draft.reasoningEffortSupported || profile.apiFormat === 'anthropic'
-        }
-        onChange={(patch) => {
-          setDraft((current) => ({ ...current, ...patch }))
-          setSaved(false)
-        }}
-      />
-      <div className="form-actions">
+          warning={warning}
+          refreshDisabled={busy || (!loaded && error === null)}
+          onRefresh={() => void refresh()}
+          onChange={updateDraft}
+        />
+      </details>
+      <details className="provider-disclosure">
+        <summary>参数覆盖</summary>
+        <ProviderParametersFields
+          reasoningOptions={reasoningOptions}
+          draft={draft}
+          inherited
+          disabled={busy || !loaded}
+          reasoningDisabled={
+            !draft.reasoningEffortSupported || profile.apiFormat === 'anthropic'
+          }
+          onChange={updateDraft}
+        />
+      </details>
+      <div className="form-actions provider-save">
         <button
           className="primary"
-          disabled={
-            busy || !loaded || !model || !profile.models.includes(model)
-          }
+          disabled={disabled || !dirty}
           onClick={() => void persist(false)}
         >
-          保存模型配置
+          保存此模型
         </button>
         <button
           className="ghost"
           disabled={busy || !loaded || !model}
           onClick={() => void persist(true)}
         >
-          恢复默认
+          清除模型覆盖
         </button>
-        {saved && <span className="saved">已保存</span>}
+        {savedModel === model && (
+          <span className="saved" role="status">
+            模型设置已更新
+          </span>
+        )}
         {error && (
           <span className="error" role="alert">
             {error}

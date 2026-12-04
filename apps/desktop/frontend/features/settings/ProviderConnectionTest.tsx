@@ -50,30 +50,36 @@ export function ProviderConnectionTest({
   }
 
   return (
-    <div>
-      <label className="field">
-        测试模型
-        <Select
-          value={model}
-          disabled={busy || testingModel !== null || models.length === 0}
-          aria-label="测试模型"
-          onValueChange={(value) => {
-            setSelectedModel(value)
-            setResult(null)
-          }}
-        >
-          {models.length === 0 && <option value="">请先添加模型</option>}
-          {models.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </Select>
-      </label>
+    <div className="provider-page-stack">
+      {models.length > 1 && (
+        <label className="field">
+          测试模型
+          <Select
+            value={model}
+            disabled={busy || testingModel !== null || models.length === 0}
+            aria-label="测试模型"
+            onValueChange={(value) => {
+              setSelectedModel(value)
+              setResult(null)
+            }}
+          >
+            {models.map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
       <p className="field-hint">
-        使用当前表单配置，仅测试所选模型，无需先保存。
+        {models.length === 0
+          ? '添加模型后即可测试连接。'
+          : draft.apiFormat === 'openai-images' ||
+              draft.apiFormat === 'openai-videos'
+            ? '查询模型元数据以验证连接，无需发起生成任务。'
+            : '使用当前表单配置测试 ' + model + '，无需先保存。'}
       </p>
-      <div className="form-actions" aria-live="polite">
+      <div className="provider-inline-actions" aria-live="polite">
         <button
           className="ghost"
           disabled={busy || testingModel !== null || !model}

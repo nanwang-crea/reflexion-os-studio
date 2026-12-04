@@ -8,7 +8,7 @@ import { responsesStopReason } from './stop-reasons.js'
 import { toResponsesInput } from './openai-responses/projection.js'
 import { ResponsesContinuation } from './openai-responses/continuation.js'
 import { responsesOutputText } from './openai-responses/output-text.js'
-import { responsesEndpoint } from './openai-responses/endpoint.js'
+import { providerEndpoint } from './endpoint.js'
 import {
   generatedResponsesImages,
   MAX_IMAGE_RESPONSE_LINE,
@@ -106,10 +106,15 @@ export async function streamOpenAIResponses(
               }))
             : undefined
         response = await (options.attemptTracker?.fetch ?? fetch)(
-          responsesEndpoint(options.baseUrl, 'responses'),
+          providerEndpoint(options.baseUrl, 'responses', {
+            mode: options.endpointMode,
+            version: 'always',
+          }),
           {
             method: 'POST',
-            ...(options.generateImage ? { redirect: 'error' } : {}),
+            ...(options.generateImage || options.endpointMode === 'exact'
+              ? { redirect: 'error' }
+              : {}),
             headers: {
               ...Object.fromEntries(
                 (options.headers ?? []).map(({ name, value }) => [name, value]),

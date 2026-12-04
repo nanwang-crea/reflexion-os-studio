@@ -1,3 +1,4 @@
+import { MediaOptionsSchema } from '../../providers/media-options.js'
 import { FilePartSchema } from '../../attachments.js'
 import { ProviderRequestAttemptSchema } from '../../providers/request-attempt.js'
 import { z } from 'zod'
@@ -21,6 +22,12 @@ export const ImagePartSchema = z.object({
 })
 export type ImagePart = z.infer<typeof ImagePartSchema>
 
+export const VideoPartSchema = z.object({
+  type: z.literal('video'),
+  assetId: z.string().min(1),
+})
+export type VideoPart = z.infer<typeof VideoPartSchema>
+
 export const ResourceLinkPartSchema = z.object({
   type: z.literal('resource_link'),
   label: z.string().min(1),
@@ -31,6 +38,7 @@ export type ResourceLinkPart = z.infer<typeof ResourceLinkPartSchema>
 export const ContentPartSchema = z.discriminatedUnion('type', [
   TextPartSchema,
   ImagePartSchema,
+  VideoPartSchema,
   FilePartSchema,
   ResourceLinkPartSchema,
 ])
@@ -74,6 +82,7 @@ export const QueueEntrySchema = z.object({
   content: z.string().min(1),
   providerId: z.string().min(1).nullable(),
   model: z.string().min(1).nullable(),
+  mediaOptions: MediaOptionsSchema.optional(),
   // 发送时捕获的权限预设快照；UI badge 与实际执行档位一致。
   permissionPreset: PermissionPresetSchema.nullable(),
   skillId: z.string().min(1).nullable(),

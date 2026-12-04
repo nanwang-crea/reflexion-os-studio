@@ -3,7 +3,7 @@ import type { Store } from '../../store/index.js'
 import { loadSecret } from '../../secrets.js'
 import { effectiveProviderModel, knownCapabilities } from './capabilities.js'
 import { ModelMetadataPageSchema, parseModelMetadata } from './metadata.js'
-import { responsesEndpoint } from '../openai-responses/endpoint.js'
+import { providerEndpoint } from '../endpoint.js'
 
 const MAX_BYTES = 4 * 1024 * 1024
 
@@ -26,6 +26,10 @@ export async function refreshModelCapabilities(
   store: Store,
   profile: ProviderProfile,
 ): Promise<string | undefined> {
+  if (profile.apiFormat === 'dashscope-happyhorse')
+    return 'HappyHorse 模型请在供应商配置中手动添加'
+  if (profile.endpointMode === 'exact')
+    return '完整端点模式下请手动配置模型能力'
   const apiKey = loadSecret(profile.secretRef)
   if (!apiKey) return '缺少供应商密钥，已保留缓存与已知模型信息'
   const snapshot = JSON.stringify(profile)
@@ -33,9 +37,13 @@ export async function refreshModelCapabilities(
   const timer = setTimeout(() => controller.abort(), 10000)
   try {
     const url = new URL(
-      profile.apiFormat === 'openai-responses'
-        ? responsesEndpoint(profile.baseUrl, 'models')
-        : `${profile.baseUrl.replace(/\/$/, '')}${profile.apiFormat === 'anthropic' ? '/v1/models' : '/models'}`,
+      providerEndpoint(profile.baseUrl, 'models', {
+        version:
+          profile.apiFormat === 'openai-responses' ||
+          profile.apiFormat === 'anthropic'
+            ? 'always'
+            : undefined,
+      }),
     )
     const pending = new Map<
       string,

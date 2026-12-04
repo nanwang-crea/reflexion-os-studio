@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MediaOptionsSchema } from '../providers/media-options.js'
 import { MAX_MESSAGE_IMAGES } from '../images.js'
 import { PermissionPresetSchema, ReasoningEffortSchema } from '../entities.js'
 export const RequestIdSchema = z.string().min(1)
@@ -41,6 +42,7 @@ export const MessageSendParamsSchema = z.object({
   model: z.string().min(1).optional(),
   // 当前 UI 请求意图；只参与内存执行，不落 Run/Message。null 表示自动。
   reasoningEffort: ReasoningEffortSchema.nullable().optional(),
+  mediaOptions: MediaOptionsSchema.optional(),
 
   // 本次发送的权限预设快照；缺省 workspace-read（保守回落，不静默扩大写权限）。
   permissionPreset: PermissionPresetSchema.optional(),
@@ -73,6 +75,7 @@ export const MessageEditResendParamsSchema = z.object({
   providerId: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   reasoningEffort: ReasoningEffortSchema.nullable().optional(),
+  mediaOptions: MediaOptionsSchema.optional(),
   permissionPreset: PermissionPresetSchema.optional(),
   skillId: z.string().min(1).optional(),
   agentTemplateId: z.string().min(1).optional(),
@@ -117,6 +120,7 @@ export const RunRetryParamsSchema = z.object({
   providerId: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   reasoningEffort: ReasoningEffortSchema.nullable().optional(),
+  mediaOptions: MediaOptionsSchema.optional(),
   // 重试沿用用户当前档位（选择即生效）；缺省沿用原 Run 记录过的档位，
   // 仅在同进程无记录时才回落最窄日常档（旧调用/跨进程兜底）。
   permissionPreset: PermissionPresetSchema.optional(),

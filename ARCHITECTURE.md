@@ -160,7 +160,7 @@ Runtime 的 SQLite 实现统一收敛在 `apps/runtime/src/store/`：根层负�
 - WorkspaceFile：Workspace 中真实存在的文件实体，使用受保护的 workspace-relative path。
 - Asset：Asset Store 中的内容存储实体，AI 生成媒体或导出内容使用 `AssetRef`。
 - 多模态 Chat 的图片输入复用 Asset Store，并支持会话级资产与独立会话；消息仅持有 image 引用，Provider 调用边界才解析为原生图片块，设计见 [图片对话](docs/MULTIMODAL-CHAT.md)。
-- 图片生成由用户从 Composer 显式触发，Runtime 使用 OpenAI Responses 的原生生成工具。生成结果校验后存入会话 Asset Store；助手消息和事件保存图片引用，桌面与手机共用预览组件。
+- 媒体生成沿用会话 Run 和 Asset Store。模型能力表定义可选参数，Renderer 据此显示控件，Runtime 校验并把参数快照随 Run 保存。独立图片、视频模型由各自的 Provider 适配器负责请求、任务查询和结果解析，保留 Responses 的显式图片生成入口。消息和事件只保存资产引用。
 - Artifact：一次 Run 产生的面向用户的结果语义，可引用 Asset 或 WorkspaceFile。
 - ResourceLink：UI 导航引用，不拥有内容，可指向 WorkspaceFile、Asset 或 ExternalUrl；由 Resource Router 决定查看器、Browser Surface 或系统打开方式。
 - ToolOutput：工具结果的版本化 canonical envelope，同时保存回填模型的 `content`、结构化 `data`、`resourceLinks` 与 `changedFiles`。`tool_calls.result_json` 新记录统一写入该结构；旧任意 JSON 在 Store 读取边界按需包装，不做破坏性迁移。模型上下文与 Artifact UI 必须从同一 ToolOutput 投影，禁止各自猜测工具私有字段。

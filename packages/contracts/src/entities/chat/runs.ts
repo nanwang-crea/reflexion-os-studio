@@ -1,4 +1,5 @@
 import { RunPerformanceSchema } from '../../run-performance.js'
+import { MediaOptionsSchema } from '../../providers/media-options.js'
 import { z } from 'zod'
 import { IsoDateTimeSchema } from '../shared.js'
 import { JsonValueSchema } from '../../json-value.js'
@@ -34,6 +35,7 @@ export const RunSchema = z.object({
   status: RunStatusSchema,
   providerId: z.string().min(1).nullable(),
   model: z.string().min(1).nullable(),
+  mediaOptions: MediaOptionsSchema.optional(),
   startedAt: IsoDateTimeSchema.nullable(),
   completedAt: IsoDateTimeSchema.nullable(),
   errorCode: z.string().nullable(),

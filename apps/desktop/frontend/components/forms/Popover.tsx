@@ -12,6 +12,7 @@ export function Popover(props: {
   label: string
   className: string
   side?: 'top' | 'bottom'
+  hideWhenDetached?: boolean
 }) {
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   return (
@@ -27,6 +28,7 @@ export function Popover(props: {
           sideOffset={4}
           collisionBoundary={getPopoverBoundary(trigger)}
           collisionPadding={8}
+          hideWhenDetached={props.hideWhenDetached}
           aria-label={props.label}
         >
           {props.children}

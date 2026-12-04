@@ -4,6 +4,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import type {
   Project,
+  MediaOptions,
   ReasoningEffort,
 } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
@@ -23,6 +24,8 @@ interface SessionActionsDeps {
   activeProjectId: string | null
   selectedModelKey: string | null
   requestedReasoningEffort?: ReasoningEffort | null
+  mediaOptions?: MediaOptions
+  retryMediaOptions?: MediaOptions
   sessionData: SessionData | null
   /** 三档权限预设快照（随 message.send 传给 Runtime）。 */
   permissionPreset: 'workspace-read' | 'workspace-write' | 'workspace-full'
@@ -204,6 +207,7 @@ export function useSessionActions(deps: SessionActionsDeps): {
           providerId,
           model,
           reasoningEffort: deps.requestedReasoningEffort,
+          mediaOptions: deps.mediaOptions,
           permissionPreset,
           agentTemplateId,
           attachmentAssetIds,
@@ -278,6 +282,7 @@ export function useSessionActions(deps: SessionActionsDeps): {
         providerId:
           modelKey && separator > 0 ? modelKey.slice(0, separator) : undefined,
         reasoningEffort: deps.requestedReasoningEffort,
+        mediaOptions: deps.mediaOptions,
         model:
           modelKey && separator > 0 ? modelKey.slice(separator + 2) : undefined,
         permissionPreset: deps.permissionPreset,
@@ -318,6 +323,7 @@ export function useSessionActions(deps: SessionActionsDeps): {
         providerId:
           modelKey && separator > 0 ? modelKey.slice(0, separator) : undefined,
         reasoningEffort: deps.requestedReasoningEffort,
+        mediaOptions: deps.retryMediaOptions,
         model:
           modelKey && separator > 0 ? modelKey.slice(separator + 2) : undefined,
       })

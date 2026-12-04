@@ -27,11 +27,12 @@ import type { ProviderRuntimeConfig } from '../context/context.js'
 import { ChildLimitError } from '../errors.js'
 import { normalizeContent } from '../context/resource-links.js'
 import type { RunExecutionState, TurnDraft } from './run-state.js'
+import { persistGeneratedVideo } from '../../assets/videos/generated.js'
 import { persistGeneratedImages } from './image-generation.js'
 
 export interface ModelTurnInput {
   streaming?: StreamingReadCoordinator
-  generateImage?: boolean
+  generateMedia?: boolean
   store: Store
   state: RunExecutionState
   run: Run
@@ -70,8 +71,9 @@ export async function executeModelTurn(
   const { store, state, run, provider, registry, emitter } = input
   state.precreatedToolCallRows.clear()
   const reuseFirst = state.lastAssistantMessageId === null
-  const tools = input.generateImage ? [] : registry.specs()
-  checkRequestBudget(messages, provider, tools)
+  const tools = input.generateMedia ? [] : registry.specs()
+  if (!input.generateMedia || provider.apiFormat === 'openai-responses')
+    checkRequestBudget(messages, provider, tools)
   const assistantMessage = reuseFirst
     ? input.firstAssistantMessage
     : store.messages.create({
@@ -121,8 +123,10 @@ export async function executeModelTurn(
     streamChat(
       {
         baseUrl: provider.baseUrl,
+        endpointMode: provider.endpointMode,
         apiKey: provider.apiKey,
         model: provider.model,
+        mediaOptions: run.mediaOptions,
         headers: provider.headers,
         messages: await resolveModelImages(
           store,
@@ -131,9 +135,11 @@ export async function executeModelTurn(
           signal,
         ),
         tools,
-        ...(input.generateImage ? { generateImage: true } : {}),
+        ...(input.generateMedia && provider.apiFormat === 'openai-responses'
+          ? { generateImage: true }
+          : {}),
         onToolCallReady: (call) => {
-          if (input.generateImage) return
+          if (input.generateMedia) return
           // Chat only closes calls at finish, so keep its whole-batch budget admission.
           if (
             provider.apiFormat === 'anthropic' ||
@@ -142,7 +148,7 @@ export async function executeModelTurn(
             input.streaming?.accept(call)
         },
         onToolCallProgress: (call) => {
-          if (input.generateImage) return
+          if (input.generateMedia) return
           markStreaming()
           activity.report(call)
           input.streaming?.observe(call)
@@ -150,10 +156,10 @@ export async function executeModelTurn(
         ...(provider.reasoningEffort !== undefined
           ? { reasoningEffort: provider.reasoningEffort }
           : {}),
-        ...(!input.generateImage && provider.temperature !== undefined
+        ...(!input.generateMedia && provider.temperature !== undefined
           ? { temperature: provider.temperature }
           : {}),
-        ...(!input.generateImage && outputBudget.requestMaxTokens !== undefined
+        ...(!input.generateMedia && outputBudget.requestMaxTokens !== undefined
           ? { maxTokens: outputBudget.requestMaxTokens }
           : {}),
         retryBackoffInitialMs: provider.retryBackoffInitialMs,
@@ -353,6 +359,17 @@ export async function executeModelTurn(
       signal,
       (parts) => {
         normalized.parts.push(...parts)
+        persistMessage()
+      },
+    )
+  } else if (result.generatedVideo) {
+    await persistGeneratedVideo(
+      store,
+      run,
+      result.generatedVideo,
+      signal,
+      (part) => {
+        normalized.parts.push(part)
         persistMessage()
       },
     )

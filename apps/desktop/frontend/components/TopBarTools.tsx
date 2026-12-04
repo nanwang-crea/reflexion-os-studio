@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { FolderIcon, GlobeIcon, TerminalIcon } from '../ui/icons'
+import { FolderIcon, GlobeIcon, GearIcon, TerminalIcon } from '../ui/icons'
 import type { TopBarProps } from './TopBar'
 import './topbar-tools.css'
 
@@ -7,6 +7,20 @@ import './topbar-tools.css'
 export function TopBarTools(props: TopBarProps): React.JSX.Element {
   return (
     <>
+      {props.onToggleMediaSettings && (
+        <button
+          type="button"
+          className={
+            props.mediaSettingsOpen ? 'topbar-toggle active' : 'topbar-toggle'
+          }
+          aria-pressed={props.mediaSettingsOpen}
+          aria-label="生成参数"
+          title="生成参数"
+          onClick={props.onToggleMediaSettings}
+        >
+          <GearIcon />
+        </button>
+      )}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
           <button

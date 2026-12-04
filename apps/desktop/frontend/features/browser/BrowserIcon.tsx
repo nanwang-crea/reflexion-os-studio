@@ -1,3 +1,5 @@
+import { GearIcon } from '../../ui/icons'
+
 export function BrowserIcon({
   name,
 }: {
@@ -15,7 +17,9 @@ export function BrowserIcon({
     | 'expand'
     | 'restore'
     | 'chat'
+    | 'settings'
 }): React.JSX.Element {
+  if (name === 'settings') return <GearIcon size={16} />
   const paths = {
     chat: 'M20 11a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 14-5Z M9 11h6',
     expand: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',

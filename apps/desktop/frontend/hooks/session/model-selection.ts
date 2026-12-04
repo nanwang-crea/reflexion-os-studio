@@ -1,4 +1,7 @@
-import { DEFAULT_REASONING_OPTIONS } from '@reflexion-os-studio/runtime-client'
+import {
+  DEFAULT_REASONING_OPTIONS,
+  mediaKind,
+} from '@reflexion-os-studio/runtime-client'
 import type {
   ProviderModel,
   ProviderProfile,
@@ -6,36 +9,46 @@ import type {
 } from '@reflexion-os-studio/runtime-client'
 import type { ComposerModelOption } from '../../components/composer/ModelSelector'
 
+const isMedia = (profile: ProviderProfile): boolean =>
+  mediaKind(profile.apiFormat) !== undefined
+
 export function modelOptionsFor(
   profiles: ProviderProfile[],
   configs: ProviderModel[],
 ): ComposerModelOption[] {
   return profiles
     .filter((profile) => profile.enabled)
+    .sort((left, right) => Number(isMedia(left)) - Number(isMedia(right)))
     .flatMap((profile) =>
       profile.models.map((model) => {
         const config = configs.find(
           (item) => item.providerId === profile.id && item.model === model,
         )
+        const kind = mediaKind(profile.apiFormat)
         const supported =
+          !isMedia(profile) &&
           profile.apiFormat !== 'anthropic' &&
           config?.reasoningEffortSupported === true
         return {
           key: `${profile.id}::${model}`,
           label: model,
-          group: profile.name,
+          group:
+            profile.name +
+            (kind === 'image' ? ' · 图片' : kind === 'video' ? ' · 视频' : ''),
           reasoningUnavailableReason: supported
             ? undefined
-            : profile.apiFormat === 'anthropic'
-              ? '适配器暂不支持调整'
-              : config?.reasoningCapabilities?.effort === null ||
-                  config?.reasoningCapabilities?.source === 'unknown' ||
-                  !config
-                ? '能力未知'
-                : config.reasoningCapabilities?.effort === true &&
-                    !config.reasoningCapabilities.options
-                  ? '等级未知'
-                  : '不支持调整',
+            : isMedia(profile)
+              ? '媒体生成模型'
+              : profile.apiFormat === 'anthropic'
+                ? '适配器暂不支持调整'
+                : config?.reasoningCapabilities?.effort === null ||
+                    config?.reasoningCapabilities?.source === 'unknown' ||
+                    !config
+                  ? '能力未知'
+                  : config.reasoningCapabilities?.effort === true &&
+                      !config.reasoningCapabilities.options
+                    ? '等级未知'
+                    : '不支持调整',
           reasoningEffortSupported: supported,
           reasoningOptions:
             config?.reasoningOptions ?? DEFAULT_REASONING_OPTIONS,

@@ -21,6 +21,7 @@ export const DEFAULT_CONTEXT_BUDGET_LIMIT = 64_000
 export interface ProviderRuntimeConfig {
   providerId?: string
   baseUrl: string
+  endpointMode?: import('@reflexion-os-studio/contracts').ProviderEndpointMode
   apiKey: string
   model: string
   /** API 协议格式；缺失时向后兼容为 'openai-chat'。 */

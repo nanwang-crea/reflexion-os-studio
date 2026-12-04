@@ -20,7 +20,6 @@ export function ProviderHeadersEditor({
 
   return (
     <div className="provider-headers">
-      <div className="field-label">附加请求头</div>
       {headers.map((header, index) => (
         <div className="provider-header-row" key={index}>
           <input
@@ -54,9 +53,7 @@ export function ProviderHeadersEditor({
         添加请求头
       </button>
       <p className="field-hint">
-        用于兼容网关或模型服务的特殊标识。Authorization、x-api-key 和
-        Content-Type 由 ReflexionOS 根据 API
-        格式自动设置，不能在这里覆盖；请勿填写 token、Cookie 等机密。
+        只填写网关所需的非敏感请求头。API Key 请填在连接配置中。
       </p>
     </div>
   )

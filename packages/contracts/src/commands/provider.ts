@@ -5,6 +5,8 @@ import {
   ProviderProfileSchema,
   ApiFormatSchema,
   ProviderHeadersSchema,
+  ProviderEndpointModeSchema,
+  ProviderHttpUrlSchema,
   ReasoningEffortSchema,
   ReasoningOptionsSchema,
 } from '../entities.js'
@@ -20,7 +22,8 @@ export const providerCommands = {
       requestId: RequestIdSchema,
       id: z.string().min(1).optional(),
       name: z.string().min(1),
-      baseUrl: z.url(),
+      baseUrl: ProviderHttpUrlSchema,
+      endpointMode: ProviderEndpointModeSchema.optional(),
       models: z.array(z.string().min(1)).min(1),
       // 只写字段：明文 Key 仅在请求中出现一次，runtime 落入本地 secret 存储，
       // profile 只返回 secretRef。任何响应/事件/日志不得包含 secret。
@@ -91,7 +94,8 @@ export const providerCommands = {
   'provider.test': {
     params: z.object({
       requestId: RequestIdSchema,
-      baseUrl: z.url(),
+      baseUrl: ProviderHttpUrlSchema,
+      endpointMode: ProviderEndpointModeSchema.optional(),
       model: z.string().min(1),
       // 测试请求的明文 Key 只在内存中使用一次，不落盘。
       secret: z.string().min(1).optional(),

@@ -182,6 +182,7 @@ export class RunLauncher {
       const provider: ProviderRuntimeConfig = {
         providerId: profile.id,
         baseUrl: profile.baseUrl,
+        endpointMode: profile.endpointMode,
         apiKey,
         model,
         apiFormat: profile.apiFormat,

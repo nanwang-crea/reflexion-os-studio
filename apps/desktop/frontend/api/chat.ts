@@ -1,4 +1,7 @@
-import type { ReasoningEffort } from '@reflexion-os-studio/runtime-client'
+import type {
+  MediaOptions,
+  ReasoningEffort,
+} from '@reflexion-os-studio/runtime-client'
 import { request } from './client'
 
 /** 发送结果：会话空闲时立即开始(queued=false)；忙碌时自动入队(queued=true)。 */
@@ -18,6 +21,7 @@ export function sendMessage(input: {
   providerId?: string
   model?: string
   reasoningEffort?: ReasoningEffort | null
+  mediaOptions?: MediaOptions
   /** 本次发送的权限预设快照；缺省 workspace-read（Runtime 侧默认）。 */
   permissionPreset?: 'workspace-read' | 'workspace-write' | 'workspace-full'
   agentTemplateId?: string
@@ -55,6 +59,7 @@ export function retryRun(input: {
   providerId?: string
   model?: string
   reasoningEffort?: ReasoningEffort | null
+  mediaOptions?: MediaOptions
   /** 重试沿用当前档位：选了什么就重试什么，不静默回落。 */
   permissionPreset?: 'workspace-read' | 'workspace-write' | 'workspace-full'
 }): Promise<{
@@ -76,6 +81,7 @@ export function editResendMessage(input: {
   providerId?: string
   model?: string
   reasoningEffort?: ReasoningEffort | null
+  mediaOptions?: MediaOptions
   permissionPreset?: 'workspace-read' | 'workspace-write' | 'workspace-full'
   skillId?: string
 }): Promise<SendMessageResult> {

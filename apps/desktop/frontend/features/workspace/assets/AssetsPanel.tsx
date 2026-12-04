@@ -233,6 +233,16 @@ export function AssetsPanel(props: AssetsPanelProps): React.JSX.Element {
             <div className="asset-hint">加载中…</div>
           ) : preview.error !== null ? (
             <div className="asset-hint asset-hint-error">{preview.error}</div>
+          ) : preview.base64 !== null && preview.asset.kind === 'video' ? (
+            <video
+              controls
+              playsInline
+              src={
+                'data:' + preview.asset.mimeType + ';base64,' + preview.base64
+              }
+              aria-label={preview.asset.fileName}
+              style={{ maxWidth: '100%' }}
+            />
           ) : preview.base64 !== null ? (
             <button
               type="button"

@@ -23,6 +23,7 @@ import {
 } from '../dist/agent/context/context-frames.js'
 import { QueueService } from '../dist/agent/session/queue.js'
 import { streamChat } from '../dist/provider.js'
+import { resolveMediaOptions } from '../dist/agent/run/media-options.js'
 import { RunRunner } from '../dist/agent/run/runner.js'
 import { RunEventEmitter } from '../dist/events.js'
 import {
@@ -352,12 +353,15 @@ test('queue edits retain attachments and snapshots contain references only', () 
     requestId: 'test',
     sessionId: 's',
     content: 'describe',
+    mediaOptions: { size: '1024x1024' },
     imageAssetIds: ['image'],
   })
   const entry = queue.enqueue('s', params)
   assert.deepEqual(queue.list('s')[0].imageAssetIds, ['image'])
   queue.update('s', entry.id, { ...entry.params, content: 'edited' })
-  assert.deepEqual(queue.dequeue('s').params.imageAssetIds, ['image'])
+  const queued = queue.dequeue('s').params
+  assert.deepEqual(queued.imageAssetIds, ['image'])
+  assert.deepEqual(queued.mediaOptions, { size: '1024x1024' })
   assert.ok(!JSON.stringify(events).includes('base64'))
 })
 
@@ -599,4 +603,315 @@ test('uploaded screenshots remain readable when Store uses the configured data d
     if (previous === undefined) delete process.env.REFLEXION_DATA_DIR
     else process.env.REFLEXION_DATA_DIR = previous
   }
+})
+
+test('dedicated image models send prompt and image edits to the appropriate endpoints', async (t) => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push({ url: String(url), body: init.body })
+    return Response.json({ data: [{ b64_json: png }] })
+  })
+  const text = { role: 'user', content: 'A falling star' }
+  const config = {
+    ...options,
+    baseUrl: 'https://mock.invalid/v1',
+    signal: new AbortController().signal,
+  }
+  const result = await streamChat(
+    { ...config, messages: [text] },
+    'openai-images',
+    () => {},
+  )
+  assert.deepEqual(result.generatedImages, [png])
+  assert.equal(requests[0].url, 'https://mock.invalid/v1/images/generations')
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    model: options.model,
+    prompt: text.content,
+  })
+  const images = [{ assetId: 'test-image', mimeType: 'image/png', base64: png }]
+  await streamChat(
+    {
+      ...config,
+      mediaOptions: { quality: 'high', count: '2', outputFormat: 'webp' },
+      messages: [{ ...text, images }],
+    },
+    'openai-images',
+    () => {},
+  )
+  assert.equal(requests[1].url, 'https://mock.invalid/v1/images/edits')
+  assert.equal(requests[1].body.get('image[]').type, 'image/png')
+  assert.equal(requests[1].body.get('quality'), 'high')
+  assert.equal(requests[1].body.get('n'), '2')
+  assert.equal(requests[1].body.get('output_format'), 'webp')
+  const baseUrl = 'https://mock.invalid/custom/edit?api-version=1'
+  await streamChat(
+    {
+      ...config,
+      baseUrl,
+      endpointMode: 'exact',
+      messages: [{ ...text, images }],
+    },
+    'openai-images',
+    () => {},
+  )
+  assert.equal(requests[2].url, baseUrl)
+})
+
+test('video generation polls the configured endpoint and persists an MP4 reference', async (t) => {
+  const f = fixture(t)
+  const reference = await f.assets.uploadImage(upload(f.session.id))
+  const provider = f.store.providers.upsert({
+    name: 'Video',
+    apiFormat: 'openai-videos',
+    endpointMode: 'exact',
+    baseUrl: 'https://mock.invalid/custom/clip?api-version=2',
+    models: ['video-model'],
+    secretRef: 'synthetic',
+    enabled: true,
+  })
+  const run = f.store.runs.create({
+    sessionId: f.session.id,
+    providerId: provider.id,
+    model: provider.models[0],
+    mediaOptions: { size: '720x1280', seconds: '8' },
+  })
+  const prompt = '/video Stars move across the sky'
+  f.store.messages.create({
+    sessionId: f.session.id,
+    runId: run.id,
+    role: 'user',
+    content: prompt,
+    parts: userContentParts(f.store, f.session.id, prompt, [reference.assetId]),
+    status: 'completed',
+  })
+  const assistant = f.store.messages.create({
+    sessionId: f.session.id,
+    runId: run.id,
+    role: 'assistant',
+    content: '',
+    status: 'pending',
+  })
+  const mp4 = Buffer.from('000000186674797069736f6d00000000', 'hex')
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push({ url: String(url), method: init.method, body: init.body })
+    if (requests.length === 1)
+      return Response.json({ id: 'job_1', status: 'queued' })
+    if (requests.length === 2)
+      return Response.json({ id: 'job_1', status: 'completed' })
+    if (requests.length === 3)
+      return new Response(null, {
+        status: 302,
+        headers: { location: '/media/clip.mp4' },
+      })
+    return new Response(mp4)
+  })
+  const notifications = []
+  await new RunRunner(f.store).execute({
+    run,
+    provider: { ...provider, apiKey: 'test', model: provider.models[0] },
+    buildHistory: async () =>
+      assert.fail('video generation must not use chat history'),
+    registry: new ToolRegistry(),
+    workspaceRoot: null,
+    gate: new PermissionGate({
+      preset: 'workspace-read',
+      hasWorkspace: false,
+      approvalOverride: 'default',
+      dangerActive: () => false,
+    }),
+    approvals: new ApprovalGateway(),
+    settings: { maxTurns: 2 },
+    controller: new AbortController(),
+    emitter: new RunEventEmitter(run.id, (event) => notifications.push(event)),
+    firstAssistantMessage: assistant,
+  })
+  assert.deepEqual(
+    requests.map(({ url, method }) => [url, method]),
+    [
+      ['https://mock.invalid/custom/clip?api-version=2', 'POST'],
+      ['https://mock.invalid/custom/clip/job_1?api-version=2', 'GET'],
+      ['https://mock.invalid/custom/clip/job_1/content?api-version=2', 'GET'],
+      ['https://mock.invalid/media/clip.mp4', 'GET'],
+    ],
+  )
+  assert.deepEqual(JSON.parse(requests[0].body), {
+    model: 'video-model',
+    prompt: 'Stars move across the sky',
+    size: '720x1280',
+    seconds: '8',
+    input_reference: { image_url: 'data:image/png;base64,' + png },
+  })
+  assert.equal(f.store.runs.get(run.id).status, 'completed')
+  const [part] = f.store.messages.get(assistant.id).parts
+  assert.equal(part.type, 'video')
+  assert.equal(
+    (await f.assets.read(part.assetId)).base64,
+    mp4.toString('base64'),
+  )
+  assert.match(JSON.stringify(notifications), new RegExp(part.assetId))
+  await assert.rejects(f.assets.delete(part.assetId), /不能删除/)
+  assert.equal(f.store.providers.get(provider.id).endpointMode, 'exact')
+  const persisted = f.store.runs.get(run.id)
+  assert.deepEqual(persisted.mediaOptions, run.mediaOptions)
+  assert.deepEqual(
+    resolveMediaOptions(provider, run.model, undefined, persisted),
+    run.mediaOptions,
+  )
+  assert.equal(
+    resolveMediaOptions(provider, 'a different model', undefined, persisted),
+    undefined,
+  )
+  assert.deepEqual(resolveMediaOptions(provider, run.model, {}, persisted), {})
+})
+
+for (const [format, event] of [
+  [
+    'openai-chat',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+  ],
+  [
+    'openai-responses',
+    'data: {"type":"response.completed","item":{"status":"completed"}}\n\n',
+  ],
+  [
+    'anthropic',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\ndata: {"type":"message_stop"}\n\n',
+  ],
+]) {
+  test(format + ' uses the exact custom request endpoint', async (t) => {
+    const baseUrl = 'https://mock.invalid/custom/chat?api-version=2'
+    const fetch = t.mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(event),
+    )
+    await streamChat(
+      {
+        ...options,
+        baseUrl,
+        endpointMode: 'exact',
+        messages: [{ role: 'user', content: 'ping' }],
+        signal: new AbortController().signal,
+      },
+      format,
+      () => {},
+    )
+    assert.equal(fetch.mock.calls.length, 1)
+    assert.equal(fetch.mock.calls[0].arguments[0], baseUrl)
+  })
+}
+
+test('an old provider profile keeps base URL semantics after migrating', (t) => {
+  const f = fixture(t)
+  const original = f.store.providers.upsert({
+    name: 'Existing',
+    baseUrl: 'https://mock.invalid/v1',
+    models: ['text'],
+    secretRef: 'synthetic',
+    enabled: true,
+  })
+  const db = new DatabaseSync(join(f.dir, 'reflexion.db'))
+  db.exec(
+    'ALTER TABLE provider_profiles DROP COLUMN endpoint_mode; ALTER TABLE runs DROP COLUMN media_options_json; PRAGMA user_version = 54',
+  )
+  db.close()
+  const upgraded = new Store(f.dir)
+  try {
+    assert.deepEqual(upgraded.providers.get(original.id), original)
+    const run = upgraded.runs.create({
+      sessionId: f.session.id,
+      providerId: original.id,
+      model: 'test',
+      mediaOptions: { size: '1024x1024' },
+    })
+    assert.deepEqual(upgraded.runs.get(run.id).mediaOptions, {
+      size: '1024x1024',
+    })
+  } finally {
+    upgraded.close()
+  }
+})
+
+test('HappyHorse uses the native async task endpoint and model-specific video fields', async (t) => {
+  const baseUrl = 'https://workspace.cn-beijing.maas.aliyuncs.com'
+  const videoUrl = baseUrl + '/generated.mp4'
+  const bytes = Buffer.from('000000186674797069736f6d00000000', 'hex')
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    requests.push({ url, init })
+    if (url === videoUrl) return new Response(bytes)
+    if (requests.length === 1)
+      return Response.json({
+        output: { task_id: 'abc', task_status: 'PENDING' },
+      })
+    return Response.json({
+      output: { task_id: 'abc', task_status: 'SUCCEEDED', video_url: videoUrl },
+    })
+  })
+  const text = { role: 'user', content: 'A street at dawn' }
+  const signal = new AbortController().signal
+  const video = await streamChat(
+    {
+      ...options,
+      baseUrl,
+      signal,
+      model: 'happyhorse-1.1-t2v',
+      messages: [text],
+      mediaOptions: { seconds: '6', resolution: '720P', ratio: '9:16' },
+    },
+    'dashscope-happyhorse',
+    () => {},
+  )
+  assert.deepEqual(video.generatedVideo, bytes)
+  assert.equal(
+    requests[0].url,
+    baseUrl + '/api/v1/services/aigc/video-generation/video-synthesis',
+  )
+  assert.equal(requests[1].url, baseUrl + '/api/v1/tasks/abc')
+  assert.equal(requests[0].init.headers.get('x-dashscope-async'), 'enable')
+  assert.equal(requests[1].init.headers.get('x-dashscope-async'), null)
+  assert.deepEqual(JSON.parse(requests[0].init.body), {
+    model: 'happyhorse-1.1-t2v',
+    input: { prompt: text.content },
+    parameters: { duration: 6, resolution: '720P', ratio: '9:16' },
+  })
+  const image = { assetId: 'reference', mimeType: 'image/png', base64: png }
+  const imageRequest = {
+    ...options,
+    baseUrl,
+    signal,
+    model: 'happyhorse-1.0-i2v',
+    messages: [{ ...text, images: [image] }],
+  }
+  await streamChat(
+    { ...imageRequest, mediaOptions: { seconds: '5' } },
+    'dashscope-happyhorse',
+    () => {},
+  )
+  assert.deepEqual(JSON.parse(requests[3].init.body), {
+    model: 'happyhorse-1.0-i2v',
+    input: {
+      prompt: text.content,
+      media: [{ type: 'first_frame', url: 'data:image/png;base64,' + png }],
+    },
+    parameters: { duration: 5 },
+  })
+  await assert.rejects(
+    streamChat(
+      { ...imageRequest, mediaOptions: { ratio: '9:16' } },
+      'dashscope-happyhorse',
+      () => {},
+    ),
+    /不支持/,
+  )
+  await assert.rejects(
+    streamChat(
+      { ...imageRequest, messages: [text] },
+      'dashscope-happyhorse',
+      () => {},
+    ),
+    /首帧图片/,
+  )
+  assert.equal(requests.length, 5)
 })

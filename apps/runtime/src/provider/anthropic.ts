@@ -1,3 +1,4 @@
+import { providerEndpoint } from './endpoint.js'
 import { describeTransportFailure } from './transport-error.js'
 import { reportToolProgress, reportToolReady } from './tool-progress.js'
 import { ProviderRequestTimeout } from './request-timeout.js'
@@ -94,9 +95,13 @@ export async function streamAnthropic(
               }))
             : undefined
         response = await (options.attemptTracker?.fetch ?? fetch)(
-          `${options.baseUrl.replace(/\/$/, '')}/v1/messages`,
+          providerEndpoint(options.baseUrl, 'messages', {
+            mode: options.endpointMode,
+            version: 'always',
+          }),
           {
             method: 'POST',
+            ...(options.endpointMode === 'exact' ? { redirect: 'error' } : {}),
             headers: {
               ...Object.fromEntries(
                 (options.headers ?? []).map(({ name, value }) => [name, value]),

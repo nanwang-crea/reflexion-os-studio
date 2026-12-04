@@ -1,0 +1,40 @@
+.media-settings {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px;
+}
+
+.media-settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+}
+
+.media-settings-header > div {
+  min-width: 0;
+}
+
+.media-settings-header h2 {
+  font-size: 15px;
+  margin: 0;
+}
+
+.media-settings-header p {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.media-settings-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.media-settings-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}

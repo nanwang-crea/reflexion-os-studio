@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import {
+  ApiFormatSchema,
+  mediaKind,
   ProviderCapabilitySchema,
+  type ProviderEndpointMode,
   type ApiFormat,
   type ProviderCapability,
   type ProviderHeader,
@@ -27,7 +30,7 @@ export class ProviderStore {
   getEnabled(): ProviderProfile | null {
     const row = this.db
       .prepare(
-        'SELECT * FROM provider_profiles WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 1',
+        "SELECT * FROM provider_profiles WHERE enabled = 1 ORDER BY (api_format IN ('openai-images', 'openai-videos', 'dashscope-happyhorse')), updated_at DESC LIMIT 1",
       )
       .get()
     return row ? this.toProviderProfile(row as Row) : null
@@ -49,6 +52,7 @@ export class ProviderStore {
     secretRef: string
     enabled: boolean
     apiFormat?: ApiFormat
+    endpointMode?: ProviderEndpointMode
     headers?: ProviderHeader[]
     /** 省略=保留原值，null=清空回未配置。 */
     temperature?: number | null
@@ -58,21 +62,16 @@ export class ProviderStore {
     reasoningEffort?: ReasoningEffort | null
   }): ProviderProfile {
     const id = input.id ?? randomUUID()
-    // capabilities 省略时：编辑保留原值，新建缺省 ['chat']。
-    let capabilities = input.capabilities
-    if (capabilities === undefined) {
-      capabilities = input.id
-        ? (this.get(id)?.capabilities ?? ['chat'])
-        : ['chat']
-    }
-    // apiFormat 省略时：编辑保留原值，新建缺省 'openai-chat'。
-    const apiFormat: ApiFormat =
-      input.apiFormat ??
-      (input.id ? (this.get(id)?.apiFormat ?? 'openai-chat') : 'openai-chat')
-    const headers =
-      input.headers ?? (input.id ? (this.get(id)?.headers ?? []) : [])
-    // 采样参数：省略保留原值，null 清空为未配置，数字直接赋值。
     const existing = input.id ? this.get(id) : null
+    const apiFormat = input.apiFormat ?? existing?.apiFormat ?? 'openai-chat'
+    const existingIsMedia = mediaKind(existing?.apiFormat)
+    const kind = mediaKind(apiFormat)
+    const capabilities: ProviderCapability[] = kind
+      ? [kind]
+      : (input.capabilities ??
+        (existingIsMedia ? undefined : existing?.capabilities) ?? ['chat'])
+    const endpointMode = input.endpointMode ?? existing?.endpointMode ?? 'base'
+    const headers = input.headers ?? existing?.headers ?? []
     const temperature =
       input.temperature === undefined
         ? (existing?.temperature ?? null)
@@ -96,8 +95,8 @@ export class ProviderStore {
     const updatedAt = nowIso()
     this.db
       .prepare(
-        `INSERT INTO provider_profiles (id, name, base_url, models, capabilities, secret_ref, enabled, api_format, headers_json, temperature, max_tokens, context_window, context_budget, reasoning_effort, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO provider_profiles (id, name, base_url, models, capabilities, secret_ref, enabled, api_format, endpoint_mode, headers_json, temperature, max_tokens, context_window, context_budget, reasoning_effort, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            base_url = excluded.base_url,
@@ -106,6 +105,7 @@ export class ProviderStore {
            secret_ref = excluded.secret_ref,
            enabled = excluded.enabled,
            api_format = excluded.api_format,
+           endpoint_mode = excluded.endpoint_mode,
            headers_json = excluded.headers_json,
            temperature = excluded.temperature,
            max_tokens = excluded.max_tokens,
@@ -123,6 +123,7 @@ export class ProviderStore {
         input.secretRef,
         input.enabled ? 1 : 0,
         apiFormat,
+        endpointMode,
         JSON.stringify(headers),
         temperature,
         maxTokens,
@@ -167,6 +168,9 @@ export class ProviderStore {
       secretRef: String(row.secret_ref),
       enabled: Number(row.enabled) === 1,
       apiFormat: this.parseApiFormat(row.api_format),
+      ...(row.endpoint_mode === 'exact'
+        ? { endpointMode: 'exact' as const }
+        : {}),
       headers: this.parseHeaders(row.headers_json),
       temperature: readProviderNumber('temperature', row.temperature),
       maxTokens: readProviderNumber('maxTokens', row.max_tokens),
@@ -191,10 +195,8 @@ export class ProviderStore {
 
   /** api_format 解析；异常/缺失数据回退为 'openai-chat'。 */
   private parseApiFormat(value: unknown): ApiFormat {
-    const valid: ApiFormat[] = ['openai-chat', 'openai-responses', 'anthropic']
-    const raw = String(value ?? '')
-    if (valid.includes(raw as ApiFormat)) return raw as ApiFormat
-    return 'openai-chat'
+    const parsed = ApiFormatSchema.safeParse(value)
+    return parsed.success ? parsed.data : 'openai-chat'
   }
 
   private parseReasoningEffort(value: unknown): ReasoningEffort | null {

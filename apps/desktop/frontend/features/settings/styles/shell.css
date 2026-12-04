@@ -24,8 +24,8 @@
   padding: 24px 14px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
-  border-right: 1px solid transparent;
+  gap: 18px;
+  border-right: 1px solid var(--settings-border);
   background: var(--bg-sidebar);
   overflow-y: auto;
 }
@@ -77,7 +77,7 @@
 .settings-nav-groups {
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
 .settings-nav-group {
   display: flex;
@@ -146,7 +146,7 @@
   min-width: 0;
 }
 .settings-page-heading {
-  margin-bottom: 28px;
+  margin-bottom: 22px;
 }
 .settings-panel-title {
   margin: 0 0 10px;

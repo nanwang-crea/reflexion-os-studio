@@ -1,6 +1,7 @@
 import type {
   ApiFormat,
   ProviderHeader,
+  ProviderEndpointMode,
   ProviderProfile,
   ProviderModel,
   ReasoningEffort,
@@ -17,6 +18,7 @@ export interface ConfigureProviderPayload {
   id?: string
   name: string
   baseUrl: string
+  endpointMode?: ProviderEndpointMode
   models: string[]
   /** 新明文 Key 只在此处出现一次；留空表示沿用已保存密钥。 */
   secret?: string
@@ -53,6 +55,7 @@ export interface ProviderTestResult {
 
 export function testProvider(input: {
   baseUrl: string
+  endpointMode?: ProviderEndpointMode
   model: string
   secret?: string
   secretRef?: string

@@ -1,12 +1,12 @@
 import type {
   ApiFormat,
   ProviderHeader,
+  ProviderEndpointMode,
   ProviderProfile,
   ReasoningEffort,
 } from '@reflexion-os-studio/runtime-client'
 import {
   checkAbsoluteUrl,
-  contractRangeHint,
   formatFieldFeedbacks,
   validateCommandParams,
 } from '@reflexion-os-studio/runtime-client'
@@ -30,6 +30,7 @@ export interface Draft {
   enabled: boolean
   /** API 协议格式。 */
   apiFormat: ApiFormat
+  endpointMode: ProviderEndpointMode
   headers: ProviderHeader[]
   /** 采样参数；空串表示未配置（服务端默认）。 */
   temperature: string
@@ -50,6 +51,7 @@ export const EMPTY_DRAFT: Draft = {
   secretRef: null,
   enabled: true,
   apiFormat: 'openai-chat',
+  endpointMode: 'base',
   headers: [],
   temperature: '',
   maxTokens: '',
@@ -68,6 +70,7 @@ export function draftFromProfile(profile: ProviderProfile): Draft {
     secretRef: profile.secretRef,
     enabled: profile.enabled,
     apiFormat: profile.apiFormat ?? 'openai-chat',
+    endpointMode: profile.endpointMode ?? 'base',
     headers: profile.headers.map((header) => ({ ...header })),
     temperature: profile.temperature == null ? '' : String(profile.temperature),
     maxTokens: profile.maxTokens == null ? '' : String(profile.maxTokens),
@@ -77,25 +80,6 @@ export function draftFromProfile(profile: ProviderProfile): Draft {
       profile.contextBudget == null ? '' : String(profile.contextBudget),
     reasoningEffort: profile.reasoningEffort ?? '',
   }
-}
-
-/**
- * 数值字段的合法范围直接派生自 provider.configure 的 zod 契约，
- * 避免"前端 max=2 / 后端 max(2)"两处漂移。取不到时（契约未标注）
- * hint 为 undefined，UI 退回静态文案。
- */
-const RANGE_HINTS: Record<string, string | undefined> = {
-  temperature: contractRangeHint('provider.configure', 'temperature'),
-  maxTokens: contractRangeHint('provider.configure', 'maxTokens'),
-  contextWindow: contractRangeHint('provider.configure', 'contextWindow'),
-  contextBudget: contractRangeHint('provider.configure', 'contextBudget'),
-}
-
-export type SamplingKey = keyof typeof RANGE_HINTS
-
-export function samplingHint(key: SamplingKey, fallback: string): string {
-  const range = RANGE_HINTS[key]
-  return range ? `${range}；${fallback}` : fallback
 }
 
 /** 表单数字解析：空串/非法输入返回 null（= 清空回未配置）；integer 时取整。 */
@@ -154,6 +138,7 @@ export function preflightProviderSave(
     secretRef,
     enabled: draft.enabled,
     apiFormat: draft.apiFormat,
+    endpointMode: draft.endpointMode,
     headers: draft.headers
       .map(({ name, value }) => ({ name: name.trim(), value: value.trim() }))
       .filter(({ name, value }) => name !== '' || value !== ''),
@@ -225,6 +210,7 @@ export function preflightProviderTest(draft: Draft): Preflight<{
   model: string
   secret?: string
   secretRef?: string
+  endpointMode?: ProviderEndpointMode
   apiFormat?: ApiFormat
 }> {
   const model = draft.models.map((item) => item.trim()).find(Boolean)
@@ -242,6 +228,7 @@ export function preflightProviderTest(draft: Draft): Preflight<{
     secret: hasNewSecret ? draft.secret.trim() : undefined,
     secretRef: hasNewSecret ? undefined : normalizeSecretRef(draft.secretRef),
     apiFormat: draft.apiFormat,
+    endpointMode: draft.endpointMode,
     headers: draft.headers
       .map(({ name, value }) => ({ name: name.trim(), value: value.trim() }))
       .filter(({ name, value }) => name !== '' || value !== ''),

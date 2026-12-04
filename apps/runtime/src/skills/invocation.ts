@@ -1,5 +1,8 @@
 import type { SkillDefinition } from './types.js'
-import { IMAGE_GENERATION_COMMAND } from '@reflexion-os-studio/contracts'
+import {
+  IMAGE_GENERATION_COMMAND,
+  VIDEO_GENERATION_COMMAND,
+} from '@reflexion-os-studio/contracts'
 
 const SKILL_INVOCATION_RE = /^([/$])([a-z0-9][a-z0-9-]*)(?:\s|$)/
 const MAX_DESCRIPTION_CHARS = 250
@@ -34,7 +37,9 @@ export function resolveInvocation(
   const invocation = SKILL_INVOCATION_RE.exec(content.trimStart())
   if (
     invocation &&
-    `${invocation[1]}${invocation[2]}` !== IMAGE_GENERATION_COMMAND
+    ![IMAGE_GENERATION_COMMAND, VIDEO_GENERATION_COMMAND].includes(
+      invocation[1] + invocation[2],
+    )
   ) {
     const skill = registry.get(invocation[2], projectId)
     if (skill) {

@@ -15,6 +15,21 @@ export {
   MAX_MESSAGE_IMAGES,
   ImageUploadSchema,
 } from '@reflexion-os-studio/contracts'
+export {
+  mediaControls,
+  mediaKind,
+  happyHorseMode,
+} from '@reflexion-os-studio/contracts'
+export type {
+  MediaOptions,
+  MediaOptionKey,
+  MediaControl,
+} from '@reflexion-os-studio/contracts'
+export { VIDEO_GENERATION_COMMAND } from '@reflexion-os-studio/contracts'
+export type {
+  ProviderEndpointMode,
+  VideoPart,
+} from '@reflexion-os-studio/contracts'
 export type { ImageUpload, ImagePart } from '@reflexion-os-studio/contracts'
 export { PlanSnapshotSchema } from '@reflexion-os-studio/contracts'
 

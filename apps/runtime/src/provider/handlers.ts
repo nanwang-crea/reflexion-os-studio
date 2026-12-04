@@ -1,8 +1,12 @@
+import { mediaKind } from '@reflexion-os-studio/contracts'
+import { providerEndpoint } from './endpoint.js'
+import { requestMedia } from './media/transport.js'
 import { providerModelCommandHandlers } from './model-handlers.js'
 import type {
   ApiFormat,
   ProviderCapability,
   ProviderHeader,
+  ProviderEndpointMode,
   ReasoningEffort,
 } from '@reflexion-os-studio/contracts'
 import { CommandError } from '../agent/errors.js'
@@ -57,6 +61,7 @@ export const providerCommandHandlers: Record<string, CommandHandler> = {
         typeof p.apiFormat === 'string'
           ? (p.apiFormat as ApiFormat)
           : undefined,
+      endpointMode: p.endpointMode as ProviderEndpointMode | undefined,
       headers: Array.isArray(p.headers)
         ? (p.headers as ProviderHeader[])
         : undefined,
@@ -71,6 +76,7 @@ export const providerCommandHandlers: Record<string, CommandHandler> = {
       existing &&
       (existing.baseUrl !== profile.baseUrl ||
         existing.apiFormat !== profile.apiFormat ||
+        existing.endpointMode !== profile.endpointMode ||
         existing.secretRef !== profile.secretRef ||
         JSON.stringify(existing.headers) !== JSON.stringify(profile.headers))
     )
@@ -126,22 +132,44 @@ export async function testProviderConnection(
     : undefined
   const startedAt = Date.now()
   try {
-    await streamChat(
-      {
+    if (apiFormat === 'dashscope-happyhorse')
+      throw new CommandError('invalid_request', 'HappyHorse 请通过会话验证生成')
+    if (mediaKind(apiFormat)) {
+      if (params.endpointMode === 'exact')
+        throw new CommandError(
+          'invalid_request',
+          '完整媒体端点请通过会话验证生成',
+        )
+      const signal = AbortSignal.timeout(15_000)
+      const endpoint = providerEndpoint(
         baseUrl,
-        apiKey,
-        model,
-        headers,
-        messages: [{ role: 'user', content: 'ping' }],
-        maxTokens: 1,
-        timeoutMs: 15_000,
-        // 连接测试要快速给出结论,不做限流/网络重试。
-        maxRetries: 0,
-        signal: new AbortController().signal,
-      },
-      apiFormat,
-      () => {},
-    )
+        'models/' + encodeURIComponent(model),
+        { version: 'root' },
+      )
+      const response = await requestMedia(
+        { baseUrl, model, headers, apiKey, signal, messages: [] },
+        signal,
+        endpoint,
+      )
+      await response.body?.cancel()
+    } else
+      await streamChat(
+        {
+          baseUrl,
+          endpointMode: params.endpointMode as ProviderEndpointMode | undefined,
+          apiKey,
+          model,
+          headers,
+          messages: [{ role: 'user', content: 'ping' }],
+          maxTokens: 1,
+          timeoutMs: 15_000,
+          // 连接测试要快速给出结论,不做限流/网络重试。
+          maxRetries: 0,
+          signal: new AbortController().signal,
+        },
+        apiFormat,
+        () => {},
+      )
     return { ok: true, latencyMs: Date.now() - startedAt, model, error: null }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

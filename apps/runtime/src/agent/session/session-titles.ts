@@ -1,4 +1,4 @@
-import type { ProviderProfile } from '@reflexion-os-studio/contracts'
+import { mediaKind, type ProviderProfile } from '@reflexion-os-studio/contracts'
 import { EmitterRegistry, type EventNotifier } from '../../events.js'
 import { DEFAULT_SESSION_TITLE, type Store } from '../../store/index.js'
 import { generateSessionTitle } from './title.js'
@@ -29,7 +29,8 @@ export class SessionTitleService {
     apiKey: string
     model: string
   }): void {
-    if (this.jobs.has(input.sessionId)) return
+    if (this.jobs.has(input.sessionId) || mediaKind(input.profile.apiFormat))
+      return
     this.attempted.add(input.sessionId)
     const controller = new AbortController()
     this.jobs.set(input.sessionId, controller)

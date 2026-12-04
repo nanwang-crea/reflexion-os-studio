@@ -1,3 +1,4 @@
+import { useMediaOptions } from './features/chat/media/useMediaOptions'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ProviderProfile,
@@ -114,6 +115,12 @@ export default function App() {
     reasoningSelection,
     requestedReasoningEffort,
   } = useModelSelection(profiles, sessionData, activeSessionId)
+  const mediaSettings = useMediaOptions(
+    profiles,
+    selectedModelKey,
+    activeSessionId,
+    sessionData,
+  )
 
   const {
     refreshSessionData,
@@ -276,6 +283,10 @@ export default function App() {
     activeProjectId,
     selectedModelKey,
     requestedReasoningEffort,
+    mediaOptions: mediaSettings?.options,
+    retryMediaOptions: mediaSettings?.isDraft
+      ? mediaSettings.options
+      : undefined,
     sessionData,
     permissionPreset,
     activeSessionRef,
@@ -415,6 +426,7 @@ export default function App() {
       dangerDialogOpen={dangerDialogOpen}
       setDangerDialogOpen={setDangerDialogOpen}
       modelOptions={modelOptions}
+      mediaSettings={mediaSettings}
       reasoningSelection={reasoningSelection}
       selectedModelKey={selectedModelKey}
       setSelectedModelKey={setSelectedModelKey}

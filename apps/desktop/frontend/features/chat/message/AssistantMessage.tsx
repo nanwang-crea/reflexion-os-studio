@@ -1,3 +1,4 @@
+import { MessageVideo } from '../videos/MessageVideo'
 import { MessageImage } from '../images/MessageImage'
 import { memo, useMemo } from 'react'
 import type {
@@ -151,6 +152,11 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
           ))}
       </div>
       <div className="assistant-main">
+        {parts
+          .filter((part) => part.type === 'video')
+          .map((part) => (
+            <MessageVideo key={part.assetId} assetId={part.assetId} />
+          ))}
         {reasoningText !== '' && !props.hideReasoning && (
           <ReasoningBlock
             text={reasoningText}

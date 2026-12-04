@@ -1,10 +1,14 @@
 import { EmptyState } from '../../components/feedback/EmptyState'
-import { useEffect, useMemo, useState } from 'react'
-import type { ProviderProfile } from '@reflexion-os-studio/runtime-client'
+import { useState } from 'react'
+import {
+  mediaKind,
+  type ProviderProfile,
+} from '@reflexion-os-studio/runtime-client'
 import { configureProvider, deleteProvider } from '../../api/providers'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
-import { ProviderBasicFields } from './providers/ProviderBasicFields'
-import { ProviderAdvancedFields } from './providers/ProviderAdvancedFields'
+import { ProviderConnectionFields } from './providers/ProviderConnectionFields'
+import { ProviderModelsPanel } from './providers/ProviderModelsPanel'
+import { ProviderParametersFields } from './providers/ProviderParametersFields'
 import {
   draftFromProfile,
   EMPTY_DRAFT,
@@ -17,7 +21,6 @@ interface ProviderEditorProps {
   /** 当前选中供应商；isNew 时必为 null。 */
   profile: ProviderProfile | null
   isNew: boolean
-  profiles: ProviderProfile[]
   onSaved: () => Promise<void>
   onCreated: (id: string) => void
   onDeleted: () => void
@@ -30,77 +33,39 @@ interface ProviderEditorProps {
  * 校验规则与预检逻辑在 `provider-form.ts`，此处只负责视图与状态编排。
  */
 export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
-  const [draft, setDraft] = useState<Draft | null>(
+  const [draft, setDraft] = useState<Draft>(() =>
     props.profile ? draftFromProfile(props.profile) : EMPTY_DRAFT,
   )
+  const [section, setSection] = useState<'connection' | 'defaults' | 'model'>(
+    'connection',
+  )
+  const [modelVisited, setModelVisited] = useState(false)
   const [showSecret, setShowSecret] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [savedAt, setSavedAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const { profile, isNew } = props
-  const advancedCount =
-    draft === null
-      ? 0
-      : [
-          draft.apiFormat !== 'openai-chat',
-          draft.headers.length > 0,
-          draft.reasoningEffort !== '',
-          draft.temperature !== '',
-          draft.maxTokens !== '',
-          draft.contextWindow !== '',
-          draft.contextBudget !== '',
-        ].filter(Boolean).length
-
-  // 草稿模板只跟随"选中哪个"变化:profile 对象引用变化(保存后外部刷新)
-  // 不重建,避免把用户的未保存编辑冲掉。
-  const snapshot = useMemo(() => {
-    return profile ? draftFromProfile(profile) : null
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 有意只依赖 id
-  }, [profile?.id])
-
-  useEffect(() => {
-    if (isNew) {
-      setDraft({ ...EMPTY_DRAFT, models: [''] })
-      setSavedAt(null)
-      return
-    }
-    setDraft(snapshot === null ? null : { ...snapshot })
-  }, [isNew, snapshot])
+  const chatParameters = !mediaKind(draft.apiFormat)
+  const hasModelOverrides =
+    chatParameters && profile !== null && !mediaKind(profile.apiFormat)
+  const visibleSection =
+    (section === 'model' && !hasModelOverrides) ||
+    (section === 'defaults' && !chatParameters)
+      ? 'connection'
+      : section
+  const dirty =
+    JSON.stringify(draft) !==
+    JSON.stringify(profile ? draftFromProfile(profile) : EMPTY_DRAFT)
 
   const updateDraft = (patch: Partial<Draft>): void => {
-    setDraft((current) => (current ? { ...current, ...patch } : current))
+    setSavedAt(null)
+    setError(null)
+    setDraft((current) => ({ ...current, ...patch }))
   }
 
-  const dirty =
-    draft !== null &&
-    (profile
-      ? draft.name !== profile.name ||
-        draft.baseUrl !== profile.baseUrl ||
-        draft.models.join('\u0000') !== profile.models.join('\u0000') ||
-        JSON.stringify(draft.headers) !== JSON.stringify(profile.headers) ||
-        draft.secret.trim() !== '' ||
-        draft.enabled !== profile.enabled ||
-        draft.apiFormat !== profile.apiFormat ||
-        draft.reasoningEffort !== (profile.reasoningEffort ?? '') ||
-        draft.temperature !==
-          (profile.temperature == null ? '' : String(profile.temperature)) ||
-        draft.maxTokens !==
-          (profile.maxTokens == null ? '' : String(profile.maxTokens)) ||
-        draft.contextWindow !==
-          (profile.contextWindow == null
-            ? ''
-            : String(profile.contextWindow)) ||
-        draft.contextBudget !==
-          (profile.contextBudget == null ? '' : String(profile.contextBudget))
-      : draft.name.trim() !== '' ||
-        draft.baseUrl.trim() !== '' ||
-        draft.secret.trim() !== '' ||
-        draft.models.some((model) => model.trim() !== ''))
-
   const saveDraft = async (): Promise<void> => {
-    if (!draft || busy) return
+    if (busy) return
     const preflight = preflightProviderSave(draft)
     if (!preflight.ok) {
       setError(preflight.error)
@@ -110,12 +75,11 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
     setError(null)
     try {
       const result = await configureProvider(preflight.payload)
-      // 新建后外层选中创建出的供应商，避免停留在空白的新建表单。
-      if (!draft.id) props.onCreated(result.profile.id)
-      setDraft((current) => (current ? { ...current, secret: '' } : current))
+      setDraft(draftFromProfile(result.profile))
       setSavedAt(new Date().toLocaleTimeString())
       setShowSecret(false)
       await props.onSaved()
+      if (!draft.id) props.onCreated(result.profile.id)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
     } finally {
@@ -133,7 +97,8 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
     setBusy(true)
     setError(null)
     try {
-      await configureProvider(preflight.payload)
+      const result = await configureProvider(preflight.payload)
+      setDraft((current) => ({ ...current, enabled: result.profile.enabled }))
       await props.onSaved()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught))
@@ -165,7 +130,7 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
     }
   }
 
-  if (!(draft && (profile || isNew))) {
+  if (!profile && !isNew) {
     return (
       <div className="provider-empty">
         <EmptyState
@@ -179,16 +144,24 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
   return (
     <div className="detail-form">
       <div className="detail-head">
-        <input
-          className="detail-name"
-          value={draft.name}
-          placeholder="供应商名称"
-          onChange={(event) => updateDraft({ name: event.target.value })}
-        />
+        {visibleSection === 'connection' ? (
+          <input
+            className="detail-name"
+            aria-label="供应商名称"
+            disabled={busy}
+            value={draft.name}
+            placeholder="供应商名称"
+            onChange={(event) => updateDraft({ name: event.target.value })}
+          />
+        ) : (
+          <h4 className="provider-current-name">
+            {profile?.name ?? (draft.name || '新供应商')}
+          </h4>
+        )}
         <span className={`badge-state${draft.enabled ? ' on' : ''}`}>
           {draft.enabled ? '已启用' : '已禁用'}
         </span>
-        {profile && (
+        {profile && visibleSection === 'connection' && (
           <>
             <button
               className="ghost"
@@ -208,49 +181,99 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
         )}
       </div>
 
-      <ProviderBasicFields
-        draft={draft}
-        profile={profile}
-        showSecret={showSecret}
-        onToggleSecret={() => setShowSecret((current) => !current)}
-        onChange={updateDraft}
-      />
-
-      <details
-        className="provider-advanced"
-        open={advancedOpen}
-        onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
-      >
-        <summary>
-          <span className="provider-advanced-title">高级设置</span>
-          <span className="field-hint">
-            API 格式、请求头、默认参数、模型单独配置与连接测试
-          </span>
-          {advancedCount > 0 && (
-            <span className="provider-advanced-count">
-              {advancedCount} 项已自定义
-            </span>
+      {chatParameters && (
+        <div
+          className="provider-pages"
+          role="group"
+          aria-label="供应商配置范围"
+        >
+          <button
+            type="button"
+            aria-pressed={visibleSection === 'connection'}
+            onClick={() => setSection('connection')}
+          >
+            连接与模型
+          </button>
+          <button
+            type="button"
+            aria-pressed={visibleSection === 'defaults'}
+            onClick={() => setSection('defaults')}
+          >
+            供应商默认值
+          </button>
+          {hasModelOverrides && (
+            <button
+              type="button"
+              aria-pressed={visibleSection === 'model'}
+              onClick={() => {
+                setModelVisited(true)
+                setSection('model')
+              }}
+            >
+              单模型覆盖
+            </button>
           )}
-        </summary>
-        <ProviderAdvancedFields
+        </div>
+      )}
+
+      <fieldset
+        className="provider-fields"
+        disabled={busy}
+        hidden={visibleSection !== 'connection'}
+      >
+        <ProviderConnectionFields
           draft={draft}
           profile={profile}
           busy={busy}
-          onSaved={props.onSaved}
+          showSecret={showSecret}
+          onToggleSecret={() => setShowSecret((current) => !current)}
           onChange={updateDraft}
         />
-      </details>
+      </fieldset>
 
-      <div className="form-actions">
+      {chatParameters && (
+        <section
+          className="provider-section"
+          hidden={visibleSection !== 'defaults'}
+        >
+          <p className="field-hint">应用于该供应商下沿用默认值的模型。</p>
+          <ProviderParametersFields
+            draft={draft}
+            apiFormat={draft.apiFormat}
+            onChange={updateDraft}
+            disabled={busy}
+            reasoningDisabled={draft.apiFormat === 'anthropic'}
+          />
+        </section>
+      )}
+
+      {profile && !mediaKind(profile.apiFormat) && modelVisited && (
+        <div hidden={visibleSection !== 'model'}>
+          <ProviderModelsPanel profile={profile} onSaved={props.onSaved} />
+        </div>
+      )}
+
+      <div
+        className="form-actions provider-save"
+        hidden={visibleSection === 'model'}
+      >
         <button
           className="primary"
           disabled={busy || !dirty}
           onClick={() => void saveDraft()}
         >
-          {busy ? '保存中…' : profile ? '保存修改' : '创建供应商'}
+          {busy ? '保存中…' : profile ? '保存供应商' : '创建供应商'}
         </button>
-        {savedAt && <span className="saved">已保存 {savedAt}</span>}
-        {error && <span className="error">{error}</span>}
+        {savedAt && (
+          <span className="saved" role="status">
+            已保存 {savedAt}
+          </span>
+        )}
+        {error && (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        )}
       </div>
     </div>
   )

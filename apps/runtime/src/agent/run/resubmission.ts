@@ -1,3 +1,4 @@
+import { resolveMediaOptions } from './media-options.js'
 import type {
   ContentPart,
   MessageEditResendParams,
@@ -62,6 +63,12 @@ export class RunResubmissionService {
       params.reasoningEffort,
     )
     requireIdleSession(this.store, original.sessionId)
+    const mediaOptions = resolveMediaOptions(
+      profile,
+      model,
+      params.mediaOptions,
+      original,
+    )
 
     const { run, assistantMessage } = this.store.transaction(() => {
       const run = this.store.runs.replaceWithRetry(
@@ -70,6 +77,7 @@ export class RunResubmissionService {
           sessionId: original.sessionId,
           providerId: profile.id,
           model,
+          mediaOptions,
           skillId: original.skillId,
           agentTemplateId: original.agentTemplateId,
           planId: original.planId,
@@ -154,7 +162,9 @@ export class RunResubmissionService {
     let replacedRun = lastUserMessage.runId
       ? this.store.runs.get(lastUserMessage.runId)
       : null
+    let latestRun = replacedRun
     while (replacedRun) {
+      latestRun = replacedRun
       replacedRunIds.push(replacedRun.id)
       replacedRun = replacedRun.supersededByRunId
         ? this.store.runs.get(replacedRun.supersededByRunId)
@@ -173,12 +183,19 @@ export class RunResubmissionService {
       params.reasoningEffort,
     )
     const sampling = resolveSampling(profile)
+    const mediaOptions = resolveMediaOptions(
+      profile,
+      model,
+      params.mediaOptions,
+      latestRun,
+    )
     const { newRun, newUserMessage, newAssistantMessage } =
       this.store.transaction(() => {
         const newRun = this.store.runs.create({
           sessionId: params.sessionId,
           providerId: profile.id,
           model,
+          mediaOptions,
           skillId: skill?.manifest.id ?? null,
           agentTemplateId: params.agentTemplateId ?? null,
         })

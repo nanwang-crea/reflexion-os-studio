@@ -1,3 +1,4 @@
+import { providerEndpoint } from './endpoint.js'
 import { describeTransportFailure } from './transport-error.js'
 import { ProviderRequestTimeout } from './request-timeout.js'
 import { streamReaderCleanup } from './stream-reader.js'
@@ -79,9 +80,12 @@ export async function streamOpenAIChat(
       )
       try {
         response = await (options.attemptTracker?.fetch ?? fetch)(
-          `${options.baseUrl.replace(/\/$/, '')}/chat/completions`,
+          providerEndpoint(options.baseUrl, 'chat/completions', {
+            mode: options.endpointMode,
+          }),
           {
             method: 'POST',
+            ...(options.endpointMode === 'exact' ? { redirect: 'error' } : {}),
             headers: {
               ...Object.fromEntries(
                 (options.headers ?? []).map(({ name, value }) => [name, value]),

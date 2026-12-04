@@ -1,5 +1,7 @@
 import {
   RunPerformanceSchema,
+  MediaOptionsSchema,
+  type MediaOptions,
   type RunPerformance,
 } from '@reflexion-os-studio/contracts'
 import { randomUUID } from 'node:crypto'
@@ -25,6 +27,7 @@ export class RunStore {
     sessionId: string
     providerId: string | null
     model: string | null
+    mediaOptions?: MediaOptions
     retryOfRunId?: string | null
     agentId?: string | null
     parentRunId?: string | null
@@ -40,6 +43,7 @@ export class RunStore {
       status: 'running',
       providerId: input.providerId,
       model: input.model,
+      ...(input.mediaOptions ? { mediaOptions: input.mediaOptions } : {}),
       startedAt: nowIso(),
       completedAt: null,
       errorCode: null,
@@ -56,7 +60,7 @@ export class RunStore {
     }
     this.db
       .prepare(
-        'INSERT INTO runs (id, session_id, status, provider_id, model, started_at, completed_at, error_code, retry_of_run_id, superseded_by_run_id, agent_id, parent_run_id, delegation_id, skill_id, agent_template_id, plan_id, plan_step_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO runs (id, session_id, status, provider_id, model, started_at, completed_at, error_code, retry_of_run_id, superseded_by_run_id, agent_id, parent_run_id, delegation_id, skill_id, agent_template_id, plan_id, plan_step_id, media_options_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         run.id,
@@ -76,6 +80,7 @@ export class RunStore {
         run.agentTemplateId,
         run.planId,
         run.planStepId,
+        run.mediaOptions ? JSON.stringify(run.mediaOptions) : null,
       )
     return run
   }
@@ -198,6 +203,7 @@ export class RunStore {
       sessionId: string
       providerId: string | null
       model: string | null
+      mediaOptions?: MediaOptions
       skillId: string | null
       agentTemplateId: string | null
       planId: string | null
@@ -221,6 +227,7 @@ export class RunStore {
       sessionId: input.sessionId,
       providerId: input.providerId,
       model: input.model,
+      mediaOptions: input.mediaOptions,
       retryOfRunId: originalId,
       skillId: input.skillId,
       agentTemplateId: input.agentTemplateId,
@@ -241,6 +248,9 @@ export class RunStore {
       status: String(row.status) as RunStatus,
       providerId: row.provider_id == null ? null : String(row.provider_id),
       model: row.model == null ? null : String(row.model),
+      ...(row.media_options_json == null
+        ? {}
+        : { mediaOptions: parseMediaOptions(row.media_options_json) }),
       startedAt: row.started_at == null ? null : String(row.started_at),
       completedAt: row.completed_at == null ? null : String(row.completed_at),
       errorCode: row.error_code == null ? null : String(row.error_code),
@@ -298,5 +308,13 @@ function parsePerformance(value: unknown): RunPerformance | null {
     return parsed.success ? parsed.data : null
   } catch {
     return null
+  }
+}
+
+function parseMediaOptions(value: unknown): MediaOptions | undefined {
+  try {
+    return MediaOptionsSchema.parse(JSON.parse(String(value)))
+  } catch {
+    return undefined
   }
 }

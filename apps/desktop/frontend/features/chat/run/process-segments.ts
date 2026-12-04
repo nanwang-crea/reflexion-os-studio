@@ -19,6 +19,7 @@ export function hasReplyContent(
     (message.parts?.some(
       (part) =>
         part.type === 'image' ||
+        part.type === 'video' ||
         (text === undefined && part.type === 'resource_link'),
     ) ??
       false)

@@ -20,8 +20,21 @@ export const ApiFormatSchema = z.enum([
   'openai-chat',
   'openai-responses',
   'anthropic',
+  'openai-images',
+  'openai-videos',
+  'dashscope-happyhorse',
 ])
 export type ApiFormat = z.infer<typeof ApiFormatSchema>
+
+export const ProviderEndpointModeSchema = z.enum(['base', 'exact'])
+export type ProviderEndpointMode = z.infer<typeof ProviderEndpointModeSchema>
+
+export const ProviderHttpUrlSchema = z
+  .url({ protocol: /^https?$/ })
+  .refine((value) => {
+    const url = new URL(value)
+    return !url.username && !url.password && !url.hash
+  }, '请输入不含用户名、密码或片段的 HTTP(S) 地址')
 
 const HTTP_HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 const RESERVED_PROVIDER_HEADERS = new Set([
@@ -77,6 +90,7 @@ export const ProviderProfileSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   baseUrl: z.url(),
+  endpointMode: ProviderEndpointModeSchema.optional(),
   // 该供应商下可选的模型列表；对话时可指定其中一个。
   models: z.array(z.string().min(1)).min(1),
   // 供应商提供的能力类型；决定该 Provider 可参与的负载（对话/向量/生图/生视频）。

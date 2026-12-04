@@ -1,8 +1,9 @@
 import { createRequestAttemptTracker } from './request-attempt.js'
 import { StreamCallbackError } from './shared.js'
-import type { ApiFormat } from '@reflexion-os-studio/contracts'
+import { mediaKind, type ApiFormat } from '@reflexion-os-studio/contracts'
 import { streamOpenAIChat } from './openai-chat.js'
 import { streamOpenAIResponses } from './openai-responses.js'
+import { generateMedia } from './media/generation.js'
 import { streamAnthropic } from './anthropic.js'
 import type { StreamChatOptions, StreamChatResult } from './types.js'
 
@@ -26,6 +27,8 @@ export async function streamChat(
   const tracker = createRequestAttemptTracker(options)
   const instrumented = { ...options, attemptTracker: tracker }
   try {
+    if (apiFormat && mediaKind(apiFormat))
+      return await generateMedia(instrumented, apiFormat)
     const adapter =
       apiFormat === 'anthropic'
         ? streamAnthropic

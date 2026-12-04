@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS runs (
   agent_template_id TEXT,
   usage_json TEXT,
   performance_json TEXT,
+  media_options_json TEXT,
   plan_id TEXT REFERENCES plans(id) ON DELETE SET NULL,
   plan_step_id TEXT REFERENCES plan_steps(id) ON DELETE SET NULL
 );
@@ -171,6 +172,7 @@ CREATE TABLE IF NOT EXISTS provider_profiles (
   capabilities TEXT NOT NULL DEFAULT '["chat"]',
   secret_ref TEXT NOT NULL,
   enabled INTEGER NOT NULL,
+  endpoint_mode TEXT NOT NULL DEFAULT 'base',
   api_format TEXT NOT NULL DEFAULT 'openai-chat',
   headers_json TEXT NOT NULL DEFAULT '[]',
   temperature REAL,
@@ -346,4 +348,4 @@ ${DEVELOPER_SCHEMA}
 `
 
 /** 当前 schema 版本；递增时必须在 runMigrations 中补充对应升级路径。 */
-export const LATEST_SCHEMA_VERSION = 54
+export const LATEST_SCHEMA_VERSION = 56

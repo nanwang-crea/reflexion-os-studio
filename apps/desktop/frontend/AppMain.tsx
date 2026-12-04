@@ -1,3 +1,5 @@
+import { MediaSettingsPanel } from './features/chat/media/MediaSettingsPanel'
+import { mediaKind } from '@reflexion-os-studio/runtime-client'
 import { useBrowserNavigationFailure } from './features/browser/useBrowserNavigationFailure'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BrowserSurfacePanel } from './features/browser/BrowserSurfacePanel'
@@ -32,9 +34,14 @@ import { tabIdOf } from './features/workspace/types'
 export interface AppMainProps {
   view: ViewName
   activeSessionId: string | null
+  mediaSettings?: ComponentProps<typeof MediaSettingsPanel> & {
+    modelKey: string
+  }
   /** TopBar 全部 props（contextTitle / 面板开关除外，本组件内推导）。 */
   topBar: Omit<
     ComponentProps<typeof TopBar>,
+    | 'mediaSettingsOpen'
+    | 'onToggleMediaSettings'
     | 'browserOpen'
     | 'onToggleBrowser'
     | 'contextTitle'
@@ -78,9 +85,11 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const navigation = useBrowserNavigationFailure(activeSessionId)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const [activeTool, setActiveTool] = useState<
-    'files' | 'terminal' | 'collaboration' | null
+    'files' | 'terminal' | 'collaboration' | 'media' | null
   >(null)
   const [collaborationOpen, setCollaborationOpen] = useState(false)
+  const [mediaClosed, setMediaClosed] = useState(false)
+  const mediaModelKey = props.mediaSettings?.modelKey
   const { open: browserOpen } = useBrowserPanelState()
   const browser = useBrowserSurface(browserOpen)
   const [surfaceExpanded, setSurfaceExpanded] = useState(false)
@@ -98,27 +107,48 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   useEffect(() => {
     setSurfaceExpanded(false)
   }, [activeSessionId])
+  useEffect(() => {
+    setMediaClosed(false)
+    if (!mediaModelKey) return
+    setActiveTool('media')
+    setBrowserPanelOpen(false)
+  }, [mediaModelKey])
   const tools: SurfaceTab[] = []
   const showTerminal = !isTerminalEntryDisabled() || terminal.open
-  const selectTool = (tool: 'files' | 'terminal' | 'collaboration') => {
+  const selectTool = (
+    tool: 'files' | 'terminal' | 'collaboration' | 'media',
+  ) => {
     setActiveTool(tool)
     setBrowserPanelOpen(false)
+    if (tool === 'media') setMediaClosed(false)
     if (tool === 'files') workspace.setOpen(true)
     if (tool === 'terminal' && !terminal.open) terminal.onToggle()
     if (tool === 'collaboration') setCollaborationOpen(true)
   }
   const showBrowser = () => setBrowserPanelOpen(true)
   const closeTool = (id: string) => {
+    if (id === 'media') setMediaClosed(true)
     if (id === 'files') workspace.setOpen(false)
     if (id === 'terminal' && terminal.open) terminal.onToggle()
     if (id === 'collaboration') setCollaborationOpen(false)
     if (visibleTool === id) {
       const next = tools.find((tab) => tab.id !== id)
       if (next) next.select()
-      else showBrowser()
+      else if (id !== 'media') showBrowser()
     }
   }
   if (view === 'chat') {
+    if (props.mediaSettings && !mediaClosed)
+      tools.push({
+        id: 'media',
+        title:
+          mediaKind(props.mediaSettings.format) === 'image'
+            ? '图片参数'
+            : '视频参数',
+        icon: 'settings',
+        select: () => selectTool('media'),
+        close: () => closeTool('media'),
+      })
     if (terminal.open)
       tools.push({
         id: 'terminal',
@@ -158,6 +188,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
     setActiveTool(null)
     workspace.setOpen(false)
     setCollaborationOpen(false)
+    setMediaClosed(true)
     if (terminal.open) terminal.onToggle()
   }
   const contextTitle =
@@ -187,6 +218,15 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         <TopBar
           {...props.topBar}
           sessionId={activeSessionId}
+          mediaSettingsOpen={visibleTool === 'media'}
+          onToggleMediaSettings={
+            view === 'chat' && props.mediaSettings
+              ? () =>
+                  visibleTool === 'media'
+                    ? closeTool('media')
+                    : selectTool('media')
+              : undefined
+          }
           collaborationOpen={visibleTool === 'collaboration'}
           onToggleCollaboration={
             view === 'chat' ? () => selectTool('collaboration') : undefined
@@ -277,6 +317,9 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           >
             <FileViewerPanel {...workspace.panel} />
           </div>
+          {visibleTool === 'media' && props.mediaSettings && (
+            <MediaSettingsPanel {...props.mediaSettings} />
+          )}
           {visibleTool === 'terminal' && (
             <TerminalPanel
               activeProjectId={terminal.activeProjectId}

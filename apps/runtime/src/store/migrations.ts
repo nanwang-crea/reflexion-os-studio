@@ -475,6 +475,22 @@ export function runMigrations(db: DatabaseSync, dir: string): void {
       db.exec(CHECKPOINT_INVALIDATION_SCHEMA)
     }
     if (version < 54) migrateDeveloper(db)
+    if (
+      version < 55 &&
+      !tableColumns(db, 'provider_profiles').some(
+        (column) => column.name === 'endpoint_mode',
+      )
+    )
+      db.exec(
+        "ALTER TABLE provider_profiles ADD COLUMN endpoint_mode TEXT NOT NULL DEFAULT 'base'",
+      )
+    if (
+      version < 56 &&
+      !tableColumns(db, 'runs').some(
+        (column) => column.name === 'media_options_json',
+      )
+    )
+      db.exec('ALTER TABLE runs ADD COLUMN media_options_json TEXT')
     db.exec('COMMIT')
     // 迁移全部执行完毕才推进版本号；否则下次启动会重复进入迁移分支。
     version = LATEST_SCHEMA_VERSION

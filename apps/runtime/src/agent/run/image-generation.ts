@@ -1,11 +1,8 @@
 import {
-  IMAGE_GENERATION_COMMAND,
   ImageMimeTypeSchema,
   type ImagePart,
   type Run,
 } from '@reflexion-os-studio/contracts'
-import type { ModelMessage } from '@reflexion-os-studio/agent-core'
-import type { ProviderRuntimeConfig } from '../context/budget.js'
 import { CommandError } from '../errors.js'
 import { ProviderError } from '../../provider.js'
 import {
@@ -14,45 +11,6 @@ import {
 } from '../../assets/images/upload.js'
 import { AssetService } from '../../assets/service.js'
 import type { Store } from '../../store/index.js'
-
-export function imageGenerationInput(
-  store: Store,
-  run: Run,
-  provider: ProviderRuntimeConfig,
-): ModelMessage[] | undefined {
-  if (run.parentRunId !== null) return
-  let original = run
-  const seen = new Set([run.id])
-  while (original.retryOfRunId !== null) {
-    const previous = store.runs.get(original.retryOfRunId)
-    if (
-      !previous ||
-      previous.sessionId !== run.sessionId ||
-      seen.has(previous.id)
-    )
-      return
-    seen.add(previous.id)
-    original = previous
-  }
-  const user = store.messages.findUserByRun(run.sessionId, original.id)
-  if (!user) return
-  const [command] = user.content.trimStart().split(/\s+/, 1)
-  if (command !== IMAGE_GENERATION_COMMAND) return
-  const prompt = user.content.trimStart().slice(command.length).trim()
-  if (!prompt)
-    throw new CommandError('invalid_request', '请输入图片描述或修改要求')
-  if (provider.apiFormat !== 'openai-responses')
-    throw new CommandError(
-      'invalid_request',
-      '生成图片需要选择支持图片生成的 OpenAI Responses 模型',
-    )
-  if (user.parts.some((part) => part.type === 'file'))
-    throw new CommandError('invalid_request', '生成图片只支持图片作为附件')
-  const images = user.parts.filter((part) => part.type === 'image')
-  return [
-    { role: 'user', content: prompt, ...(images.length ? { images } : {}) },
-  ]
-}
 
 export async function persistGeneratedImages(
   store: Store,

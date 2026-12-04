@@ -381,3 +381,29 @@ test('queued documents survive text edits and are validated again when sent', as
   assert.equal(user.parts[1].assetId, file.assetId)
   assert.equal(user.parts[1].extraction.text, '1: queued contents')
 })
+
+test('edit resend inherits media options from the latest retry of the user message', (t) => {
+  const f = fixture(t)
+  const profile = f.store.providers.upsert({
+    ...f.providers[0],
+    apiFormat: 'openai-videos',
+  })
+  const retry = f.agent.startRetry({
+    requestId: 'retry-video',
+    runId: f.original.id,
+    mediaOptions: { size: '720x1280', seconds: '8' },
+  })
+  f.store.runs.finalize(retry.runId, 'failed')
+  const edited = f.agent.startEditResend({
+    requestId: 'edit-video',
+    sessionId: f.session.id,
+    messageId: f.user.id,
+    providerId: profile.id,
+    model: 'old-model',
+    content: 'revised clip',
+  })
+  assert.deepEqual(f.store.runs.get(edited.runId).mediaOptions, {
+    size: '720x1280',
+    seconds: '8',
+  })
+})
