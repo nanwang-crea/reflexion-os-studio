@@ -101,6 +101,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
     [structuredParts, props.message.content],
   )
   const replyText = structuredParts.length > 0 ? structuredText : contentText
+  const hasReplyText = replyText.trim() !== ''
   const reasoningText = props.streamingReasoning ?? props.message.reasoning
   // Run 统一展示阶段状态时，正文光标只在当前作答阶段出现。
   const answerStreaming =
@@ -171,7 +172,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             <span />
           </div>
         )}
-        {replyText !== '' && (
+        {hasReplyText && (
           <div className="assistant-content">
             <MarkdownCore
               text={replyText}
@@ -209,7 +210,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
           </div>
         )}
         {props.message.status === 'completed' &&
-          replyText !== '' &&
+          hasReplyText &&
           props.runUsage !== null && (
             <div className="assistant-usage">
               {props.runUsage.promptTokens} 输入 ·{' '}
@@ -219,7 +220,7 @@ function AssistantMessageView(props: AssistantMessageProps): React.JSX.Element {
             </div>
           )}
       </div>
-      {replyText !== '' && (
+      {hasReplyText && (
         <div className="assistant-actions">
           <CopyButton text={replyText} />
         </div>

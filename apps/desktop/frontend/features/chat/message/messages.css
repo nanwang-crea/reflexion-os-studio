@@ -45,9 +45,14 @@
   display: none;
 }
 
-.run-reply .msg-assistant {
+.run-reply .msg-assistant:has(> .assistant-actions) {
   padding-bottom: 21px;
   margin-bottom: -6px;
+}
+
+.run-reply .msg-assistant:not(:has(> .assistant-actions)) {
+  padding-bottom: 0;
+  margin-bottom: 0;
 }
 
 .run-reply .assistant-actions {

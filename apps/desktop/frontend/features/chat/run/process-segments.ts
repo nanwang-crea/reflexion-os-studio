@@ -15,7 +15,7 @@ export function hasReplyContent(
 ): boolean {
   const text = replyStreamingText(message, streaming)
   return (
-    (text ?? message.content ?? '') !== '' ||
+    (text ?? message.content ?? '').trim() !== '' ||
     (message.parts?.some(
       (part) =>
         part.type === 'image' ||

@@ -126,3 +126,21 @@ test('no process content yields no groups', () => {
   )
   assert.deepEqual(splitProcessSegments([]), [])
 })
+
+test('blank saved and streamed replies do not add rows or split tool groups', () => {
+  const segments = splitProcessSegments(
+    [
+      { message: msg('saved', ' \n\t'), toolCalls: [call('first')] },
+      { message: msg('streamed'), toolCalls: [call('second')] },
+    ],
+    { streamed: '\n  ' },
+  )
+  assert.deepEqual(
+    segments.map((segment) => segment.kind),
+    ['group'],
+  )
+  assert.deepEqual(
+    segments[0].items.map((item) => item.message.id),
+    ['saved', 'streamed'],
+  )
+})

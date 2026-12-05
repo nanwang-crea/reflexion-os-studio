@@ -46,9 +46,11 @@ export async function runBrowserStep(
         await target.evaluate(
           (element) => {
             const link = element.closest('a')
-            if (link?.hasAttribute('target')) link.setAttribute('target', '_self')
+            if (link?.hasAttribute('target'))
+              link.setAttribute('target', '_self')
             const form = element.closest('form')
-            if (form?.hasAttribute('target')) form.setAttribute('target', '_self')
+            if (form?.hasAttribute('target'))
+              form.setAttribute('target', '_self')
           },
           undefined,
           { timeout },
