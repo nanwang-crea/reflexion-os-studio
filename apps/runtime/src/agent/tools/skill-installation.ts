@@ -6,6 +6,7 @@ import {
   type JsonValue,
 } from '@reflexion-os-studio/contracts'
 import type { ToolDefinition } from '@reflexion-os-studio/agent-core'
+import { SkillUpdateVersionError } from '../../plugins/update-version-error.js'
 import type { ToolContext } from './shared.js'
 
 export function createSkillInstallTool(
@@ -52,29 +53,45 @@ export function createSkillInstallTool(
         const data = {
           manifest: result.manifest,
           installed: result.installed !== null,
+          installedVersion: result.installed?.version ?? null,
           scope: input.scope,
         }
         return { content: JSON.stringify(data), data, isError: false }
       }
-      const plugin = update
-        ? await ctx.skillTools.updateLocal(
-            SkillLocalUpdateInputSchema.parse(args),
-            ctx.projectId,
-            signal,
-          )
-        : await ctx.skillTools.installLocal(
-            SkillLocalInstallInputSchema.parse(args),
-            ctx.projectId,
-            signal,
-          )
-      const data = {
-        id: plugin.id,
-        version: plugin.version,
-        scope: plugin.scope,
-        projectId: plugin.projectId,
-        enabled: plugin.enabled,
+      try {
+        const plugin = update
+          ? await ctx.skillTools.updateLocal(
+              SkillLocalUpdateInputSchema.parse(args),
+              ctx.projectId,
+              signal,
+            )
+          : await ctx.skillTools.installLocal(
+              SkillLocalInstallInputSchema.parse(args),
+              ctx.projectId,
+              signal,
+            )
+        const data = {
+          id: plugin.id,
+          version: plugin.version,
+          scope: plugin.scope,
+          projectId: plugin.projectId,
+          enabled: plugin.enabled,
+        }
+        return { content: JSON.stringify(data), data, isError: false }
+      } catch (error) {
+        if (!(error instanceof SkillUpdateVersionError)) throw error
+        signal.throwIfAborted()
+        return {
+          isError: true,
+          code: 'tool_error',
+          content: error.message,
+          data: {
+            reason: 'version_conflict',
+            candidateVersion: error.candidateVersion,
+            installedVersion: error.installedVersion,
+          },
+        }
       }
-      return { content: JSON.stringify(data), data, isError: false }
     },
   }
 }

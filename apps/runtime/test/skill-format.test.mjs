@@ -136,7 +136,7 @@ test('explicit extension manifests retain their fields and strict version lifecy
       { source: 'local', path: first.installPath },
       {},
     ),
-    /must be newer/,
+    /高于/,
   )
 })
 

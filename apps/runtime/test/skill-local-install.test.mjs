@@ -307,3 +307,41 @@ test('chat update replaces the full same-version package and preserves scope and
   )
   assert.equal(f.service.registry.get(original.id, f.project.id), null)
 })
+
+test('model receives the version conflict and can update after correcting the source', async (t) => {
+  const f = setup(t)
+  const entry = join(f.path, 'SKILL.md')
+  const unversioned = readFileSync(entry, 'utf8')
+  const versioned = (version) =>
+    unversioned.replace(
+      'name: local-helper',
+      `name: local-helper\nmetadata:\n  version: '${version}'`,
+    )
+  writeFileSync(entry, versioned('1.0.1'))
+  const source = { path: 'local-helper', scope: 'project' }
+  const installed = await f.service.installLocal(source, f.project.id, signal())
+  writeFileSync(entry, unversioned)
+  const registry = createToolRegistry(f.ctx)
+  const call = (name, args) =>
+    registry.call({ id: name, name, arguments: JSON.stringify(args) }, signal())
+  const preview = await call('skill.preview_install', source)
+  assert.equal(preview.data.installedVersion, '1.0.1')
+  const args = { ...source, id: installed.id }
+  const conflict = await call('skill.update', args)
+  assert.equal(conflict.isError, true)
+  assert.equal(conflict.code, 'tool_error')
+  assert.match(conflict.content, /1\.0\.0.*1\.0\.1.*未声明 metadata\.version/)
+  assert.deepEqual(conflict.data, {
+    reason: 'version_conflict',
+    candidateVersion: '1.0.0',
+    installedVersion: '1.0.1',
+  })
+  assert.equal(
+    readFileSync(join(installed.installPath, 'SKILL.md'), 'utf8'),
+    versioned('1.0.1'),
+  )
+  writeFileSync(entry, versioned('1.0.2'))
+  const updated = await call('skill.update', args)
+  assert.equal(updated.isError, false)
+  assert.equal(updated.data.version, '1.0.2')
+})

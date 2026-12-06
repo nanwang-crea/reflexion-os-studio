@@ -1,4 +1,5 @@
 import { cleanupTemporaryBestEffort } from './cleanup.js'
+import { SkillUpdateVersionError } from './update-version-error.js'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -220,8 +221,11 @@ export class PluginPackageInstaller {
       compareVersions(manifest.version, updating.version) <=
       (standardSkill ? -1 : 0)
     ) {
-      throw new Error(
-        `update version ${manifest.version} must be newer than ${updating.version}`,
+      throw new SkillUpdateVersionError(
+        manifest.version,
+        updating.version,
+        standardSkill,
+        standardSkill && manifest.skill?.metadata.version === undefined,
       )
     }
   }

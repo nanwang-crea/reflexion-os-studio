@@ -280,7 +280,7 @@ test('update requires a newer version and keeps disabled state', async () => {
 
   const unchanged = await waitForTask(service, service.update('update-test'))
   assert.equal(unchanged.status, 'failed')
-  assert.match(unchanged.error, /must be newer/)
+  assert.match(unchanged.error, /高于/)
   writePackage(source, 'update-test', {
     version: '1.1.0',
     instructions: '# Updated instructions',
