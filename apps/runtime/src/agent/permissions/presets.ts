@@ -1,3 +1,8 @@
+import {
+  applicationToolAllowedInPlan,
+  isApplicationTool,
+  type ApplicationAccess,
+} from './application-tools.js'
 import { browserDecision } from './browser-policy.js'
 import type {
   ApprovalSubject,
@@ -137,6 +142,7 @@ export interface PermissionRequest {
   subject: ApprovalSubject
   /** shell 显式提权标志（无工作区会话唯一可审批入口）。 */
   escalation: boolean
+  application?: ApplicationAccess
   /** 单次解除沙箱必须用户审批，Danger 不能旁路。 */
   unsandboxed?: boolean
 }
@@ -153,7 +159,6 @@ export interface PermissionGateOptions {
 }
 
 const PLAN_MODE_ALLOWED_TOOLS = new Set([
-  'skill.preview_install',
   'computer.status',
   'computer.windows',
   'computer.observe',
@@ -207,6 +212,7 @@ export class PermissionGate {
       ['browser.tabs', 'browser.attach'].includes(request.toolName)
     )
       return browserDecision(request.toolName, this.opts.preset) === 'automatic'
+    if (request.application) return true
     if (!isToolOperation(request.toolName)) return false
     if (this.dangerActive || !this.opts.hasWorkspace) return false
     if (request.toolName === 'shell.execute' && request.escalation) return false
@@ -217,10 +223,23 @@ export class PermissionGate {
     return this.opts.dangerActive()
   }
 
+  private applicationDecision(access: ApplicationAccess): DecisionMode {
+    const tier = {
+      read: 'file.read',
+      write: 'file.write',
+      delete: 'file.delete',
+    } as const
+    return access.policy === 'ask'
+      ? 'ask'
+      : POLICY[this.opts.preset][tier[access.policy]]
+  }
+
   decisionFor(request: PermissionRequest): DecisionMode {
     if (
       this.opts.executionMode?.() === 'plan' &&
-      !PLAN_MODE_ALLOWED_TOOLS.has(request.toolName)
+      !(isApplicationTool(request.toolName)
+        ? applicationToolAllowedInPlan(request.toolName)
+        : PLAN_MODE_ALLOWED_TOOLS.has(request.toolName))
     ) {
       return 'denied'
     }
@@ -233,6 +252,10 @@ export class PermissionGate {
         this.opts.preset,
         this.opts.approvalOverride,
       )
+    if (request.application)
+      return this.opts.approvalOverride === 'ask-everything'
+        ? 'ask'
+        : this.applicationDecision(request.application)
     if (!isToolOperation(request.toolName)) {
       // MCP 与其它未知工具默认 ask（需用户审批），内置纯计算工具白名单放行。
       // Danger lease 不旁路 MCP：系统范围访问经 shell 承担，工具审批语义不变。

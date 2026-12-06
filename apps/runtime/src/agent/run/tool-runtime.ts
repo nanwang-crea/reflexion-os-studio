@@ -38,8 +38,13 @@ export function createRunToolRuntime(
       return input.resolvePermissions?.().permissionPreset ?? preset
     },
     hasWorkspace: workspaceRoot !== null,
-    approvalOverride:
-      input.approvalOverride ?? deps.approvals.approvalOverrideFor(sessionId),
+    get approvalOverride() {
+      if (input.approvalOverride) return input.approvalOverride
+      const domainId = input.permissionDomainId ?? sessionId
+      return deps.approvals.approvalOverrideFor(domainId) === 'ask-everything'
+        ? 'ask-everything'
+        : deps.approvals.approvalOverrideFor(sessionId)
+    },
     dangerActive: () => deps.danger.isActive(sessionId),
     executionMode: () =>
       deps.store.sessions.get(sessionId)?.executionMode ?? 'execute',

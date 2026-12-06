@@ -1,7 +1,10 @@
+import { applicationAccess } from '../dist/agent/permissions/application-tools.js'
+import { fixture } from './fixtures/skill-packages.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   PermissionGate,
+  buildApprovalSubject,
   resolveInputPreset,
   DEFAULT_PRESET,
 } from '../dist/agent/permissions/index.js'
@@ -402,4 +405,90 @@ test('工作区外提权不因 workspace-full / workspace-write 自动放行（�
     }),
     'automatic',
   )
+})
+
+test('session presets distinguish project reads, writes, deletions and external sources', (t) => {
+  const f = fixture(t)
+  for (const [name, args, expected] of [
+    [
+      'history.query',
+      { scope: 'current_session' },
+      ['automatic', 'automatic', 'automatic'],
+    ],
+    ['history.query', { scope: 'project' }, ['ask', 'ask', 'ask']],
+    [
+      'skill.preview_install',
+      { scope: 'project', path: f.workspace },
+      ['automatic', 'automatic', 'automatic'],
+    ],
+    ...[
+      'skill.install',
+      'skill.update',
+      'skill.save',
+      'agent_team.create',
+      'agent_team.update',
+    ].map((name) => [
+      name,
+      { scope: 'project', path: f.workspace },
+      ['ask', 'automatic', 'automatic'],
+    ]),
+    ['agent_team.delete', { scope: 'project' }, ['ask', 'ask', 'automatic']],
+    [
+      'agent_team.update',
+      { scope: 'project', removeRoleIds: ['r'] },
+      ['ask', 'ask', 'automatic'],
+    ],
+    [
+      'skill.update',
+      { scope: 'global', path: f.workspace },
+      ['ask', 'ask', 'ask'],
+    ],
+    [
+      'skill.install',
+      { scope: 'project', path: f.root },
+      ['ask', 'ask', 'ask'],
+    ],
+  ]) {
+    for (const [i, preset] of [
+      'workspace-read',
+      'workspace-write',
+      'workspace-full',
+    ].entries()) {
+      const request = {
+        toolName: name,
+        ...buildApprovalSubject(name, args),
+        escalation: false,
+        application: applicationAccess(name, args, f.workspace, f.project.id),
+      }
+      const opts = {
+        preset,
+        hasWorkspace: true,
+        approvalOverride: 'default',
+        dangerActive: () => false,
+      }
+      assert.equal(
+        new PermissionGate(opts).decisionFor(request),
+        expected[i],
+        name,
+      )
+      assert.equal(
+        new PermissionGate({
+          ...opts,
+          approvalOverride: 'ask-everything',
+        }).decisionFor(request),
+        'ask',
+        name,
+      )
+      assert.equal(
+        new PermissionGate({
+          ...opts,
+          executionMode: () => 'plan',
+        }).decisionFor(request),
+        ['history.query', 'skill.preview_install'].includes(name)
+          ? expected[i]
+          : 'denied',
+        name,
+      )
+    }
+  }
 })

@@ -18,6 +18,7 @@ export async function invokeAdmittedTool(
   rowId: string,
   projectId: string | null,
   admittedPreset: PermissionPreset = input.gate.preset,
+  sourceUnchanged?: () => boolean,
 ): Promise<ToolResult> {
   const { store, state, emitter, run } = input
   const invoke = () => {
@@ -26,6 +27,12 @@ export async function invokeAdmittedTool(
       return Promise.resolve({
         content:
           '角色权限已变更，本次调用未执行；请根据当前权限重新发起并完成审批',
+        isError: true,
+        code: 'permission_changed',
+      })
+    if (sourceUnchanged && !sourceUnchanged())
+      return Promise.resolve({
+        content: '技能来源路径已变化，请重新发起调用',
         isError: true,
         code: 'permission_changed',
       })

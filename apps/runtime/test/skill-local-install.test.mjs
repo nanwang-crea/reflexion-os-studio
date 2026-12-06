@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   mkdirSync,
+  realpathSync,
   writeFileSync,
   readFileSync,
   existsSync,
@@ -153,7 +154,7 @@ test('hard-linked skill entry cannot import content from outside the package', a
   assert.equal(f.store.plugins.get('local-helper'), null)
 })
 
-test('installation tools require one-time approval even with Danger, bind all arguments and respect plan mode', () => {
+test('unclassified installation requests fail closed, bind arguments and respect plan mode', () => {
   for (const name of [
     'skill.install',
     'skill.preview_install',
@@ -214,7 +215,7 @@ for (const choice of ['cancel', 'deny', 'allow-once'])
         state: createRunExecutionState(),
         run: f.run,
         gate: new PermissionGate({
-          preset: 'workspace-full',
+          preset: 'workspace-read',
           hasWorkspace: true,
           approvalOverride: 'default',
           dangerActive: () => true,
@@ -344,4 +345,93 @@ test('model receives the version conflict and can update after correcting the so
   const updated = await call('skill.update', args)
   assert.equal(updated.isError, false)
   assert.equal(updated.data.version, '1.0.2')
+})
+
+test('global skill update approval is reusable only for the same session, operation and target', async (t) => {
+  const f = setup(t)
+  const args = { scope: 'global', path: 'local-helper', id: 'local-helper' }
+  const approvals = new ApprovalGateway()
+  let approvalOverride = 'default'
+  const events = []
+  const emitter = new RunEventEmitter(f.run.id, (event) => {
+    if (event.type !== 'approval.required') return
+    events.push(event)
+    queueMicrotask(() =>
+      approvals.resolveChoice(
+        event.toolCallId,
+        events.length === 1 ? 'session:operation' : 'deny',
+      ),
+    )
+  })
+  const registry = createToolRegistry(f.ctx)
+  const gate = new PermissionGate({
+    preset: 'workspace-full',
+    hasWorkspace: true,
+    get approvalOverride() {
+      return approvalOverride
+    },
+    dangerActive: () => false,
+  })
+  await f.service.installLocal(args, f.project.id, signal())
+  const call = (id, name, params, domain = f.session.id) =>
+    executeToolCall(
+      {
+        store: f.store,
+        state: createRunExecutionState(),
+        run: f.run,
+        gate,
+        approvals,
+        workspaceRoot: f.workspace,
+        registry,
+        emitter,
+        sandboxProvider: null,
+        permissionDomainId: domain,
+        rootRunId: f.run.id,
+      },
+      { id, name, arguments: JSON.stringify(params) },
+      signal(),
+    )
+  assert.equal((await call('1', 'skill.update', args)).isError, false)
+  assert.equal((await call('2', 'skill.update', args)).isError, false)
+  assert.equal(events.length, 1)
+  assert.ok(
+    events[0].context.review.includes(JSON.stringify(realpathSync(f.path))),
+  )
+  assert.equal(
+    (await call('3', 'skill.update', { ...args, id: 'other' })).code,
+    'permission_denied',
+  )
+  assert.equal(
+    (
+      await call('4', 'skill.preview_install', {
+        path: f.path,
+        scope: 'global',
+      })
+    ).code,
+    'permission_denied',
+  )
+  assert.equal(
+    (await call('5', 'skill.update', args, 'another-session')).code,
+    'permission_denied',
+  )
+  assert.equal(
+    (await call('6', 'skill.update', { ...args, path: f.workspace })).code,
+    'permission_denied',
+  )
+  approvalOverride = 'ask-everything'
+  assert.equal(
+    (await call('7', 'skill.update', args)).code,
+    'permission_denied',
+  )
+  assert.equal(events.length, 6)
+  assert.equal(events.at(-1).context.approvalReason, 'ask-everything')
+  assert.ok(
+    events.at(-1).choices.every((choice) => choice.id !== 'session:operation'),
+  )
+  approvalOverride = 'default'
+  approvals.clearSession(f.session.id)
+  assert.equal(
+    (await call('8', 'skill.update', args)).code,
+    'permission_denied',
+  )
 })

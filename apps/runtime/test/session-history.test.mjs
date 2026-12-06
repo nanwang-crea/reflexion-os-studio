@@ -8,6 +8,119 @@ import { Store } from '../dist/store/index.js'
 import { dispatchCommand } from '../dist/handlers.js'
 import { CommandSchemaRegistry } from '@reflexion-os-studio/contracts'
 
+import { RunEventEmitter } from '../dist/events.js'
+import { createRunToolRuntime } from '../dist/agent/run/tool-runtime.js'
+import { ApprovalGateway } from '../dist/agent/permissions/index.js'
+import { executeToolCall } from '../dist/agent/run/tool-executor.js'
+import { createRunExecutionState } from '../dist/agent/run/run-state.js'
+
+test('history query requires project approval and child runs inherit the session override', async (t) => {
+  const { store, dir, session: unscoped } = setup(t)
+  const project = store.projects.create({ name: 'Project', folderPath: dir })
+  const session = store.sessions.create(project.id)
+  const sibling = store.sessions.create(project.id)
+  round(store, session.id, 1, 0)
+  round(store, sibling.id, 2, 0)
+  round(store, unscoped.id, 3, 0)
+  const run = store.runs.create({
+    sessionId: session.id,
+    providerId: null,
+    model: null,
+  })
+  const child = store.sessions.create(project.id)
+  const childRun = store.runs.create({
+    sessionId: child.id,
+    providerId: null,
+    model: null,
+    parentRunId: run.id,
+  })
+  const approvals = new ApprovalGateway()
+  const cards = []
+  let choice = 'deny'
+  const executor = (activeSession, activeRun) => {
+    const emitter = new RunEventEmitter(activeRun.id, (event) => {
+      if (event.type !== 'approval.required') return
+      cards.push(event)
+      queueMicrotask(() => approvals.resolveChoice(event.toolCallId, choice))
+    })
+    const runtime = createRunToolRuntime(
+      {
+        store,
+        approvals,
+        danger: { isActive: () => false },
+        system: null,
+        mcp: null,
+      },
+      {
+        run: activeRun,
+        session: activeSession,
+        assistantMessage: { id: 'unused' },
+        emitter,
+        permissionDomainId: session.id,
+      },
+      'workspace-read',
+    )
+    return (id, scope) =>
+      executeToolCall(
+        {
+          ...runtime,
+          store,
+          run: activeRun,
+          approvals,
+          emitter,
+          state: createRunExecutionState(),
+          sandboxProvider: null,
+          permissionDomainId: session.id,
+          rootRunId: run.id,
+        },
+        {
+          id,
+          name: 'history.query',
+          arguments: JSON.stringify({
+            scope,
+            sql: "SELECT content FROM messages WHERE role = 'user' ORDER BY content",
+          }),
+        },
+        new AbortController().signal,
+      )
+  }
+  const call = executor(session, run)
+  const callChild = executor(child, childRun)
+  assert.deepEqual((await call('current', 'current_session')).data.rows, [
+    { content: 'question 1' },
+  ])
+  assert.equal(cards.length, 0)
+  assert.equal(
+    (await call('deny-project', 'project')).code,
+    'permission_denied',
+  )
+
+  choice = 'session:operation'
+  const projectRows = [{ content: 'question 1' }, { content: 'question 2' }]
+  assert.deepEqual(
+    (await call('approve-project', 'project')).data.rows,
+    projectRows,
+  )
+  assert.deepEqual(
+    (await call('reuse-project', 'project')).data.rows,
+    projectRows,
+  )
+  assert.equal(cards.length, 2)
+
+  choice = 'deny'
+  approvals.setApprovalOverride(session.id, 'ask-everything')
+  assert.equal(
+    (await call('override-project', 'project')).code,
+    'permission_denied',
+  )
+  assert.equal(
+    (await callChild('child-current', 'current_session')).code,
+    'permission_denied',
+  )
+  assert.equal(cards.length, 4)
+  assert.equal(cards.at(-1).context.approvalReason, 'ask-everything')
+})
+
 function setup(t) {
   const dir = mkdtempSync(join(tmpdir(), 'history-page-'))
   const store = new Store(dir)
@@ -18,7 +131,7 @@ function setup(t) {
     rmSync(dir, { recursive: true, force: true })
   })
   const session = store.sessions.create(null)
-  return { store, db, session }
+  return { store, db, dir, session }
 }
 
 function round(store, sessionId, number, steps = 3) {

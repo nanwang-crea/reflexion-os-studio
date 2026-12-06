@@ -1,3 +1,7 @@
+import {
+  isApplicationTool,
+  type ApplicationAccess,
+} from './application-tools.js'
 import type {
   ApprovalSubject,
   SandboxPolicy,
@@ -25,6 +29,7 @@ const PATH_RULE_LABELS: Partial<Record<ToolOperation, string>> = {
  * read+edit 原子组合规则；简单 Shell 提供 prefix 规则（含约束说明）。
  */
 export function buildApprovalChoices(input: {
+  application?: ApplicationAccess
   toolName: string
   subject: ApprovalSubject
   sandbox: SandboxPolicy
@@ -150,13 +155,22 @@ export function buildApprovalChoices(input: {
         },
       })
     }
+  } else if (input.application) {
+    const rule = input.application.rule
+    if (rule)
+      choices.push({
+        choice: {
+          id: 'session:operation',
+          decision: 'approved',
+          presentation: 'session-menu',
+          label: '本会话允许此操作',
+          description: `仅限 ${rule.label}，重启后失效`,
+        },
+        effect: { kind: 'session-operation', operation: rule.key },
+      })
   } else if (
     input.subject.kind === 'operation' &&
-    !input.subject.operation.startsWith('agent_team.') &&
-    input.subject.operation !== 'skill.save' &&
-    input.subject.operation !== 'skill.preview_install' &&
-    input.subject.operation !== 'skill.install' &&
-    input.subject.operation !== 'skill.update' &&
+    !isApplicationTool(input.subject.operation) &&
     !input.escalation &&
     // file.move 等内置操作走一次性审批语义，不给 operation 级会话授权。
     !isToolOperation(input.toolName)

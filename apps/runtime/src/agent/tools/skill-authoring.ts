@@ -35,7 +35,7 @@ export function createSkillSaveTool(ctx: ToolContext): ToolDefinition {
   return {
     name: 'skill.save',
     description:
-      '经一次审批保存标准 Skill 和文本 scripts/references/assets。scope 为当前项目或全局；更新必须传 mode=update 和 expectedVersion，保留未提供的资源。不会执行资源脚本或修改内置 Skill。',
+      '按会话权限保存标准 Skill 和文本 scripts/references/assets。scope 为当前项目或全局；更新必须传 mode=update 和 expectedVersion，保留未提供的资源。不会执行资源脚本或修改内置 Skill。',
     parameters: skillAuthoringParameters.save as JsonValue,
     argumentSchema: SkillAuthorInputSchema,
     execution: { effect: 'state', idempotent: false },

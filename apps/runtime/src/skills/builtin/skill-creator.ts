@@ -32,7 +32,7 @@ name 使用最多 64 字符的小写英文、数字和连字符；description �
 
 ## 创建与更新
 调用 skill.save，传 scope=project/global、id、description、instructions；instructions 只写正文，工具生成 frontmatter。可选 resources 为 [{path:"scripts/example.mjs",content:"..."}] 等文本文件。
-默认当前项目；无项目或用户要求跨项目复用时全局。保存会展示完整内容并沿用正式审批，不额外重复询问。拒绝后不绕过审批。
+默认当前项目；无项目或用户要求跨项目复用时全局。保存遵循会话权限，需要审批时展示完整内容，不额外重复询问。拒绝后不绕过审批。
 更新时先 skill.prepare 读取现有包与 version，理解原有约定和调用者；传 mode=update、expectedVersion，保持 id 和作用范围。未提供的旧资源保留，同路径资源替换；不能覆盖内置 Skill，也不改名创建重复技能来规避更新。二进制资源通过工作区文件工具准备完整包，再使用既有安装入口。
 
 ## 脚本执行与验证

@@ -66,6 +66,7 @@ const OPERATION_LABELS: Record<string, string> = {
   'agent_team.update': '修改团队角色',
   'agent_team.delete': '删除团队',
   'agent_team.create': '保存团队角色',
+  'history.query': '查询对话历史',
   'skill.save': '保存技能',
   'skill.preview_install': '预览本地技能包',
   'skill.install': '安装本地技能包',
@@ -110,6 +111,12 @@ function chipsFor(
     if (operation === 'browser.evaluate') chips.push('执行完整网页脚本')
     return chips
   }
+  if (
+    operation === 'history.query' ||
+    operation.startsWith('skill.') ||
+    operation.startsWith('agent_team.')
+  )
+    return chips
   if (context.sandbox === 'read-only') chips.push('批准后沙箱只读')
   else if (context.sandbox === 'workspace-write') chips.push('批准后工作区可写')
   else if (context.sandbox === 'escalated') chips.push('提权：工作区外路径')

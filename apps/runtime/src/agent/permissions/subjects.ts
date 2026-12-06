@@ -1,3 +1,4 @@
+import { isApplicationTool } from './application-tools.js'
 import {
   AgentBrowserNavigateSchema,
   BrowserExecuteSchema,
@@ -245,13 +246,6 @@ export function buildApprovalSubject(
         digest: shellDigest(shell),
       }
     }
-    case 'agent_team.update':
-    case 'agent_team.delete':
-    case 'agent_team.create':
-    case 'skill.save':
-    case 'skill.preview_install':
-    case 'skill.install':
-    case 'skill.update':
     case 'browser.tabs':
     case 'browser.attach':
     case 'computer.windows':
@@ -267,7 +261,10 @@ export function buildApprovalSubject(
       // MCP / 其它动态工具：保持 operation 级审批，本期不扩展资源语义。
       return {
         subject: { kind: 'operation', operation: toolName },
-        digest: canonicalDigest(toolName, []),
+        digest: canonicalDigest(
+          toolName,
+          isApplicationTool(toolName) ? [JSON.stringify(args)] : [],
+        ),
       }
     }
   }

@@ -1,4 +1,8 @@
-import { compileBrowserExecution } from '../../browser/agent/automation/script.js'
+import {
+  applicationAccess,
+  isApplicationTool,
+} from '../permissions/application-tools.js'
+import { addApprovalReview } from './approval-review.js'
 import { validateToolAdmission } from './browser-admission.js'
 import {
   type ToolCallRequest,
@@ -40,8 +44,6 @@ import {
 } from './tool-execution-context.js'
 import { invokeAdmittedTool } from './tool-invocation.js'
 import { agentContextForRun } from './agent-context.js'
-import { teamApprovalReview } from '../tools/team/review.js'
-import { skillSaveReview } from '../tools/skill-authoring.js'
 
 export type { ToolExecutorInput } from './tool-executor-types.js'
 import type { ToolExecutorInput } from './tool-executor-types.js'
@@ -127,7 +129,20 @@ export async function executeToolCall(
     ? shellSandbox
     : fileSandboxFor(request.name)
 
+  const resolveApplicationAccess = () =>
+    applicationAccess(
+      request.name,
+      record,
+      projectId === null
+        ? null
+        : store.projects.get(projectId)?.folderPath || null,
+      projectId,
+    )
+  const application = isApplicationTool(request.name)
+    ? resolveApplicationAccess()
+    : undefined
   const permissionRequest = {
+    application,
     toolName: request.name,
     subject: built.subject,
     escalation,
@@ -206,8 +221,16 @@ export async function executeToolCall(
     sessionId: input.permissionDomainId,
     workspaceRoot: input.workspaceRoot,
   }
+  const forceApplicationApproval =
+    application !== undefined &&
+    input.gate.approvalOverride === 'ask-everything'
   let sessionRuleHit = false
-  if (decision === 'ask' && !dangerActive && !unsandboxed) {
+  if (
+    decision === 'ask' &&
+    (!dangerActive || application?.rule) &&
+    !forceApplicationApproval &&
+    !unsandboxed
+  ) {
     if (shellInput && built.subject.kind === 'shell-command') {
       sessionRuleHit =
         input.approvals.matchShellPrefixRule(scope, {
@@ -225,12 +248,13 @@ export async function executeToolCall(
         built.subject.path,
       )
     } else if (
+      (application === undefined || application.rule !== undefined) &&
       !isToolOperation(request.name) &&
       !request.name.startsWith('computer.') &&
       built.subject.kind !== 'browser-page'
     ) {
       sessionRuleHit = input.approvals.hasSessionOperationGrant(
-        request.name,
+        application?.rule?.key ?? request.name,
         scope,
       )
     }
@@ -258,7 +282,7 @@ export async function executeToolCall(
       ? 'escalation'
       : input.gate.approvalOverrideAppliesTo(permissionRequest)
         ? 'ask-everything'
-        : isToolOperation(request.name)
+        : application || isToolOperation(request.name)
           ? 'preset-policy'
           : 'dynamic-tool',
     sandbox,
@@ -284,41 +308,15 @@ export async function executeToolCall(
         : undefined,
     agent: agentContextForRun(store, run, input.rootRunId),
   })
-  if (
-    request.name.startsWith('agent_team.') &&
-    request.name !== 'agent_team.inspect'
-  ) {
-    context.review = teamApprovalReview(args, request.name, {
+  if (askNeeded)
+    addApprovalReview(
+      context,
+      request.name,
+      args,
       store,
       projectId,
-    })
-  }
-  if (
-    ['browser.click', 'browser.type', 'browser.evaluate'].includes(request.name)
-  )
-    context.review = JSON.stringify(args, null, 2)
-  if (request.name === 'browser.execute')
-    context.review = JSON.stringify(
-      { ...(args as object), compiledPlan: compileBrowserExecution(args) },
-      null,
-      2,
+      application?.source,
     )
-  if (request.name.startsWith('computer.'))
-    context.review =
-      '本机桌面操作，不受工作区文件沙箱限制。观察屏幕时截图会发送给当前视觉模型。观察/输入批准后有3秒供您切回目标窗口；窗口列表和焦点切换没有该延迟。指定窗口的观察与输入会校验焦点，请保持界面与截图一致。停止按钮可终止后续操作。\n' +
-      JSON.stringify(args, null, 2)
-  if (request.name === 'skill.save')
-    context.review = skillSaveReview({ store, projectId }, args)
-  if (
-    ['skill.install', 'skill.update', 'skill.preview_install'].includes(
-      request.name,
-    )
-  )
-    context.review =
-      (request.name === 'skill.update'
-        ? '从指定本机完整目录替换同 ID、同范围的已安装 Skill 包，旧包中源目录未包含的文件将被移除，不执行脚本。\n'
-        : '本机 Skill 包操作，可访问指定的工作区外来源；单文件仅导入 SKILL.md，目录保留支持的资源。安装不运行脚本、不覆盖已有技能。\n') +
-      JSON.stringify({ ...(args as object), projectId }, null, 2)
 
   const requestApprovalWith = (
     toolCallId: string,
@@ -356,6 +354,7 @@ export async function executeToolCall(
       risk,
       buildApprovalChoices({
         toolName: operation,
+        application: forceApplicationApproval ? { policy: 'ask' } : application,
         subject,
         sandbox,
         network: networkRequested,
@@ -488,6 +487,15 @@ export async function executeToolCall(
     row.id,
     projectId,
     admittedPreset,
+    application?.source === undefined
+      ? undefined
+      : () => {
+          const current = resolveApplicationAccess()
+          return (
+            current?.source === application.source &&
+            current?.policy === application.policy
+          )
+        },
   )
 }
 
