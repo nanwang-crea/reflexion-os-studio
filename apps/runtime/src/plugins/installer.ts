@@ -1,3 +1,4 @@
+import { PluginPackageError } from './package-error.js'
 import { cleanupTemporaryBestEffort } from './cleanup.js'
 import { SkillUpdateVersionError } from './update-version-error.js'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
@@ -207,15 +208,24 @@ export class PluginPackageInstaller {
     standardSkill: boolean,
   ): void {
     if (this.builtinIds.has(manifest.id)) {
-      throw new Error(`plugin id conflicts with builtin: ${manifest.id}`)
+      throw new PluginPackageError(
+        'id_conflict',
+        `plugin id conflicts with builtin: ${manifest.id}`,
+      )
     }
     const existing = this.store.plugins.get(manifest.id)
     if (updating === null && existing !== null) {
-      throw new Error(`plugin id is already installed: ${manifest.id}`)
+      throw new PluginPackageError(
+        'id_conflict',
+        `plugin id is already installed: ${manifest.id}，请使用更新入口`,
+      )
     }
     if (updating === null) return
     if (manifest.id !== updating.id) {
-      throw new Error('updated package id does not match installed plugin')
+      throw new PluginPackageError(
+        'id_conflict',
+        '候选包的技能 ID 与已安装技能不一致，请选择同一技能的源码目录',
+      )
     }
     if (
       compareVersions(manifest.version, updating.version) <=

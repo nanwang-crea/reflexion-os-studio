@@ -1,3 +1,4 @@
+import { PluginPackageError } from '../plugins/package-error.js'
 import { materializeBuiltinSkills } from './builtin/packages.js'
 import { saveAuthoredSkill } from './authoring/save.js'
 import { SkillResourceStager } from './resources/stager.js'
@@ -152,10 +153,12 @@ export class SkillPluginService {
     signal: AbortSignal,
   ) {
     signal.throwIfAborted()
-    return this.installer.preview(
+    const warnings = new Set<string>()
+    const result = await this.installer.preview(
       localInstallSource(this.store, input, projectId),
-      { signal },
+      { signal, onWarning: (warning) => warnings.add(warning) },
     )
+    return { ...result, warnings: [...warnings] }
   }
 
   async installLocal(
@@ -186,7 +189,10 @@ export class SkillPluginService {
       current.scope !== input.scope ||
       current.projectId !== targetProjectId
     )
-      throw new Error('指定范围内没有可更新的已安装 Skill')
+      throw new PluginPackageError(
+        'invalid_update_target',
+        '指定范围内没有可更新的已安装 Skill，请核对已安装技能的 ID 和作用范围',
+      )
     const source = localInstallSource(this.store, input, projectId, true)
     const plugin = await this.installer.updateFromSource(input.id, source, {
       signal,

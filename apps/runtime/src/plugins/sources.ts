@@ -2,7 +2,6 @@ import {
   copyFileSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   realpathSync,
   rmSync,
 } from 'node:fs'
@@ -10,11 +9,9 @@ import { spawn } from 'node:child_process'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { PluginInstallSource } from '@reflexion-os-studio/contracts'
 import type { Store } from '../store/index.js'
-import {
-  isIgnoredRootMetadataFile,
-  isSupportedPluginRootEntry,
-  resolvePackageDirectory,
-} from './package.js'
+import { resolvePackageDirectory } from './package.js'
+import { assertRegularPackageFile, walkPackageTree } from './package-tree.js'
+import { PluginPackageError, packageSourceError } from './package-error.js'
 
 export interface SourceResolutionOptions {
   signal?: AbortSignal
@@ -44,20 +41,34 @@ export async function resolveInstallSource(
     if (!isAbsolute(source.path))
       throw new Error('local plugin path must be absolute')
     const sourcePath = resolve(source.path)
-    const sourceInfo = lstatSync(sourcePath)
-    if (sourceInfo.isSymbolicLink()) throw new Error('symlinks are not allowed')
+    let sourceInfo
+    try {
+      sourceInfo = lstatSync(sourcePath)
+    } catch (error) {
+      packageSourceError(error)
+    }
+    if (sourceInfo.isSymbolicLink())
+      throw new PluginPackageError(
+        'symbolic_link',
+        'symlinks are not allowed，请选择实际技能来源',
+      )
     if (sourceInfo.isFile()) {
       if (basename(sourcePath) !== 'SKILL.md') {
-        throw new Error(
+        throw new PluginPackageError(
+          'invalid_source',
           'local plugin file must be SKILL.md; select the plugin directory for plugin.json packages',
         )
       }
+      assertRegularPackageFile(sourcePath, 'SKILL.md')
       mkdirSync(temporary)
       copyFileSync(sourcePath, join(temporary, 'SKILL.md'))
       return { directory: temporary, sourceRef: sourcePath }
     }
     if (!sourceInfo.isDirectory()) {
-      throw new Error('local plugin source must be a file or directory')
+      throw new PluginPackageError(
+        'invalid_source',
+        '请选择技能目录或 SKILL.md',
+      )
     }
     return {
       directory: sourcePath,
@@ -93,27 +104,15 @@ export function sourceForUpdate(
   throw new Error('builtin plugins cannot be updated')
 }
 
-export function copyPackage(
-  source: string,
-  target: string,
-  isPackageRoot = true,
-): void {
+export function copyPackage(source: string, target: string): void {
   mkdirSync(target)
-  for (const entry of readdirSync(source, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) throw new Error('symlinks are not allowed')
-    if (
-      isPackageRoot &&
-      (isIgnoredRootMetadataFile(entry.name, entry.isFile()) ||
-        !isSupportedPluginRootEntry(entry.name))
-    ) {
-      continue
-    }
-    const sourcePath = join(source, entry.name)
-    const targetPath = join(target, entry.name)
-    if (entry.isDirectory()) copyPackage(sourcePath, targetPath, false)
-    else if (entry.isFile()) copyFileSync(sourcePath, targetPath)
-    else throw new Error(`unsupported plugin entry: ${entry.name}`)
-  }
+  walkPackageTree(source, {
+    onEntry(path, parts, directory) {
+      const destination = join(target, ...parts)
+      if (directory) mkdirSync(destination)
+      else copyFileSync(path, destination)
+    },
+  })
 }
 
 export function cleanupTemporary(path: string): void {

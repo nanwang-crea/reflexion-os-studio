@@ -17,6 +17,7 @@ export interface SkillToolServices {
   ): Promise<{
     manifest: PluginPackageManifest
     installed: PluginRecord | null
+    warnings: string[]
   }>
   installLocal(
     input: SkillLocalInstallInput,

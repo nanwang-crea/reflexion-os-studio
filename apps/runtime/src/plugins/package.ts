@@ -1,11 +1,8 @@
-import {
-  existsSync,
-  lstatSync,
-  readFileSync,
-  readdirSync,
-  statSync,
-} from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { PluginPackageError, packageSourceError } from './package-error.js'
+import { assertRegularPackageFile, walkPackageTree } from './package-tree.js'
+export { isSupportedPluginRootEntry } from './package-tree.js'
+import { join, resolve } from 'node:path'
 import {
   PluginPackageManifestSchema,
   PROTOCOL_VERSION,
@@ -16,26 +13,7 @@ import {
 import type { SkillDefinition } from '../skills/types.js'
 import { manifestFromStandardSkill } from './standard-skill.js'
 
-const MAX_PACKAGE_FILES = 1_000
-const MAX_PACKAGE_BYTES = 16 * 1024 * 1024
 const MAX_SKILL_INSTRUCTION_BYTES = 100 * 1024
-const ALLOWED_ROOT_ENTRIES = new Set([
-  'plugin.json',
-  'SKILL.md',
-  'assets',
-  'references',
-  'scripts',
-])
-const IGNORED_ROOT_METADATA_FILES = new Set(['.gitattributes', '.gitignore'])
-const FORBIDDEN_NAMES = new Set([
-  '.env',
-  '.git',
-  '.gnupg',
-  '.ssh',
-  'credentials.json',
-  'secrets.json',
-  'id_token',
-])
 
 export interface LoadedSkillPackage {
   manifest: PluginPackageManifest
@@ -44,42 +22,74 @@ export interface LoadedSkillPackage {
 
 export function resolvePackageDirectory(path: string): string {
   const absolute = resolve(path)
-  const info = lstatSync(absolute)
-  if (info.isSymbolicLink()) throw new Error('symlinks are not allowed')
-  if (info.isDirectory()) return absolute
-  throw new Error('workspace plugin source must be a directory')
+  try {
+    const info = lstatSync(absolute)
+    if (info.isSymbolicLink())
+      throw new PluginPackageError(
+        'symbolic_link',
+        'symlinks are not allowed，请选择实际技能目录',
+      )
+    if (info.isDirectory()) return absolute
+    throw new PluginPackageError('invalid_source', '请选择完整技能目录')
+  } catch (error) {
+    packageSourceError(error)
+  }
 }
 
 export function inspectPackage(
   directory: string,
   onWarning?: (warning: string) => void,
 ): PluginPackageManifest {
-  assertPackageTree(directory, onWarning)
   const manifestPath = join(directory, 'plugin.json')
   const skillPath = join(directory, 'SKILL.md')
-  if (!existsSync(manifestPath) && !existsSync(skillPath)) {
-    throw new Error('SKILL.md is missing')
-  }
-  const manifest = existsSync(manifestPath)
-    ? PluginPackageManifestSchema.parse(
-        JSON.parse(readFileSync(manifestPath, 'utf8')),
+  try {
+    walkPackageTree(directory, { onWarning })
+    if (!existsSync(skillPath))
+      throw new PluginPackageError(
+        'missing_entry',
+        'SKILL.md is missing，请在技能包根目录添加 SKILL.md',
+        'SKILL.md',
       )
-    : manifestFromStandardSkill(directory, onWarning)
-  assertCompatible(manifest.compatibility.protocol)
-  if (manifest.type !== 'skill') {
-    throw new Error(`plugin type ${manifest.type} is not loadable yet`)
+    const manifest = existsSync(manifestPath)
+      ? parsePackageManifest(manifestPath)
+      : manifestFromStandardSkill(directory, onWarning)
+    assertCompatible(manifest.compatibility.protocol)
+    if (manifest.type !== 'skill')
+      throw new PluginPackageError(
+        'invalid_manifest',
+        '当前仅支持安装 Skill 类型的包',
+        'plugin.json',
+      )
+    assertRegularPackageFile(skillPath, 'SKILL.md')
+    parseSkillInstructions(readFileSync(skillPath, 'utf8'), onWarning)
+    return manifest
+  } catch (error) {
+    packageSourceError(error)
   }
-  const entry = resolve(directory, manifest.entry)
-  const relativeEntry = relative(resolve(directory), entry)
-  if (
-    relativeEntry.startsWith('..') ||
-    lstatSync(entry).isSymbolicLink() ||
-    !lstatSync(entry).isFile()
-  ) {
-    throw new Error('plugin entry must be a regular file inside the package')
+}
+
+function parsePackageManifest(path: string): PluginPackageManifest {
+  assertRegularPackageFile(path, 'plugin.json')
+  const source = readFileSync(path, 'utf8')
+  let data: unknown
+  try {
+    data = JSON.parse(source)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    throw new PluginPackageError(
+      'invalid_manifest',
+      '请修复 JSON 格式后重新预览',
+      'plugin.json',
+    )
   }
-  parseSkillInstructions(readFileSync(entry, 'utf8'), onWarning)
-  return manifest
+  const result = PluginPackageManifestSchema.safeParse(data)
+  if (!result.success)
+    throw new PluginPackageError(
+      'invalid_manifest',
+      '请核对 plugin.json 的标识、版本、入口和其他必填字段',
+      'plugin.json',
+    )
+  return result.data
 }
 
 export function loadSkillPackage(directory: string): LoadedSkillPackage {
@@ -144,74 +154,20 @@ export function packageManifestForBuiltin(
 
 export const compareVersions = compareSemVer
 
-export function isIgnoredRootMetadataFile(
-  name: string,
-  isFile: boolean,
-): boolean {
-  return isFile && IGNORED_ROOT_METADATA_FILES.has(name)
-}
-
-export function isSupportedPluginRootEntry(name: string): boolean {
-  return ALLOWED_ROOT_ENTRIES.has(name)
-}
-
-function assertPackageTree(
-  directory: string,
-  onWarning?: (warning: string) => void,
-): void {
-  const root = resolve(directory)
-  if (lstatSync(root).isSymbolicLink())
-    throw new Error('symlinks are not allowed')
-  let files = 0
-  let bytes = 0
-  const walk = (current: string): void => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const normalized = entry.name.toLowerCase()
-      if (entry.isSymbolicLink()) throw new Error('symlinks are not allowed')
-      if (
-        current === root &&
-        isIgnoredRootMetadataFile(entry.name, entry.isFile())
-      ) {
-        onWarning?.(`Skipped repository metadata: ${entry.name}`)
-        continue
-      }
-      if (
-        entry.name.startsWith('.') ||
-        FORBIDDEN_NAMES.has(normalized) ||
-        normalized.endsWith('.key') ||
-        normalized.endsWith('.pem') ||
-        normalized.endsWith('.token')
-      ) {
-        throw new Error(`forbidden plugin package entry: ${entry.name}`)
-      }
-      if (current === root && !isSupportedPluginRootEntry(entry.name)) {
-        onWarning?.(`Skipped unsupported plugin root entry: ${entry.name}`)
-        continue
-      }
-      const path = join(current, entry.name)
-      if (entry.isDirectory()) walk(path)
-      else if (entry.isFile()) {
-        files += 1
-        bytes += statSync(path).size
-        if (files > MAX_PACKAGE_FILES || bytes > MAX_PACKAGE_BYTES) {
-          throw new Error('plugin package exceeds size limits')
-        }
-      } else {
-        throw new Error(`unsupported plugin entry: ${entry.name}`)
-      }
-    }
-  }
-  walk(root)
-}
-
 function parseSkillInstructions(
   source: string,
   onWarning?: (warning: string) => void,
 ): string {
-  const frontmatter = /^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/.exec(source)
-  const instructions = (frontmatter?.[1] ?? source).trim()
+  const frontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n([\s\S]*)|$)/.exec(
+    source,
+  )
+  const instructions = (frontmatter ? (frontmatter[1] ?? '') : source).trim()
   if (instructions === '')
-    throw new Error('skill instructions must not be empty')
+    throw new PluginPackageError(
+      'invalid_instructions',
+      'skill instructions must not be empty，请补齐技能正文',
+      'SKILL.md',
+    )
   if (Buffer.byteLength(instructions, 'utf8') <= MAX_SKILL_INSTRUCTION_BYTES) {
     return instructions
   }
@@ -249,7 +205,8 @@ function assertCompatible(range: string): void {
     return difference === 0
   })
   if (!compatible) {
-    throw new Error(
+    throw new PluginPackageError(
+      'incompatible_protocol',
       `requires protocol ${range}; runtime is ${PROTOCOL_VERSION}`,
     )
   }

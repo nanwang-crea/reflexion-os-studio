@@ -14,6 +14,7 @@ import {
   readdirSync,
   renameSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -471,12 +472,17 @@ test(
       service.install({ source: 'local', path: unsafe }),
     )
     assert.match(symlink.error, /symlinks are not allowed/)
-    writeFileSync(join(unsafe, '.hidden'), 'forbidden hidden package entry')
+    unlinkSync(join(unsafe, 'alias.md'))
+    mkdirSync(join(unsafe, '.offline-test-tmp'))
     const hidden = await waitForTask(
       service,
       service.preview({ source: 'local', path: unsafe }),
     )
-    assert.match(hidden.error, /forbidden plugin package entry/)
+    assert.match(
+      hidden.error,
+      /forbidden plugin package entry.*\.offline-test-tmp/,
+    )
+    assert.equal(hidden.manifest, null)
     const credentials = await waitForTask(
       service,
       service.preview({

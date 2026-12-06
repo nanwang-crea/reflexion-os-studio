@@ -6,7 +6,12 @@ import {
   type JsonValue,
   type SkillPrepared,
 } from '@reflexion-os-studio/contracts'
-import type { ToolDefinition } from '@reflexion-os-studio/agent-core'
+import { PluginPackageError } from '../../plugins/package-error.js'
+import { skillLifecycleFailure } from './skill-lifecycle-result.js'
+import type {
+  ToolDefinition,
+  ToolResult,
+} from '@reflexion-os-studio/agent-core'
 import type { ToolContext } from './shared.js'
 import { validateAuthoredSkill } from '../../skills/authoring/validation.js'
 import { MODEL_TOOL_RESULT_MAX_CHARS } from '../run/toolResults.js'
@@ -26,7 +31,8 @@ export function skillSaveReview(
       requestId: 'review',
     })
     return JSON.stringify({ ...input, projectId }, null, 2)
-  } catch {
+  } catch (error) {
+    if (error instanceof PluginPackageError) return error.message
     return 'Skill 配置尚未通过校验，保存工具会返回原因；不会安装或覆盖。'
   }
 }
@@ -39,29 +45,37 @@ export function createSkillSaveTool(ctx: ToolContext): ToolDefinition {
     parameters: skillAuthoringParameters.save as JsonValue,
     argumentSchema: SkillAuthorInputSchema,
     execution: { effect: 'state', idempotent: false },
-    async execute({ args, signal }) {
+    async execute({ args, signal }): Promise<ToolResult> {
       if (ctx.store.runs.get(ctx.runId)?.parentRunId !== null)
         throw new Error('仅主 Agent 可保存技能')
       if (ctx.store.sessions.get(ctx.sessionId)?.executionMode === 'plan')
         throw new Error('计划模式不能保存技能')
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
       if (!ctx.skillTools) throw new Error('Skill 保存服务不可用')
-      const input = SkillAuthorInputSchema.parse(args)
-      if (input.scope === 'project' && ctx.projectId === null)
-        throw new Error('当前会话没有项目')
-      const plugin = await ctx.skillTools.save({
-        ...input,
-        projectId: input.scope === 'project' ? ctx.projectId : null,
-        requestId: randomUUID(),
-      })
-      const data = {
-        id: plugin.id,
-        version: plugin.version,
-        scope: plugin.scope,
-        projectId: plugin.projectId,
-        enabled: plugin.enabled,
+      try {
+        const input = SkillAuthorInputSchema.parse(args)
+        if (input.scope === 'project' && ctx.projectId === null)
+          throw new PluginPackageError(
+            'invalid_skill_configuration',
+            '当前会话没有项目，请调整技能作用范围',
+          )
+        const plugin = await ctx.skillTools.save({
+          ...input,
+          projectId: input.scope === 'project' ? ctx.projectId : null,
+          requestId: randomUUID(),
+        })
+        const data = {
+          id: plugin.id,
+          version: plugin.version,
+          scope: plugin.scope,
+          projectId: plugin.projectId,
+          enabled: plugin.enabled,
+        }
+        return { content: JSON.stringify(data), data, isError: false }
+      } catch (error) {
+        signal.throwIfAborted()
+        return skillLifecycleFailure(error)
       }
-      return { content: JSON.stringify(data), data, isError: false }
     },
   }
 }

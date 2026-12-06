@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   mkdirSync,
+  rmdirSync,
+  rmSync,
   realpathSync,
   writeFileSync,
   readFileSync,
@@ -65,6 +67,7 @@ const signal = () => new AbortController().signal
 test('preview does not install; directory import preserves binary and script resources and is immediately usable', async (t) => {
   const f = setup(t)
   const args = { path: 'local-helper', scope: 'project' }
+  writeFileSync(join(f.path, 'LICENSE'), 'Example license')
   const preview = await createSkillInstallTool(
     f.ctx,
     'preview_install',
@@ -73,6 +76,10 @@ test('preview does not install; directory import preserves binary and script res
     signal: signal(),
   })
   assert.equal(preview.data.installed, false)
+  assert.deepEqual(preview.data.warnings, [
+    'Skipped unsupported plugin root entry: LICENSE',
+  ])
+  assert.equal(preview.data.warningCount, 1)
   assert.equal(f.store.plugins.get('local-helper'), null)
   const installed = await createSkillInstallTool(f.ctx).execute({
     args,
@@ -80,6 +87,7 @@ test('preview does not install; directory import preserves binary and script res
   })
   assert.equal(installed.data.projectId, f.project.id)
   const target = f.store.plugins.get('local-helper').installPath
+  assert.equal(existsSync(join(target, 'LICENSE')), false)
   assert.deepEqual(
     readFileSync(join(target, 'assets', 'sample.bin')),
     Buffer.from([0, 255, 12]),
@@ -91,10 +99,12 @@ test('preview does not install; directory import preserves binary and script res
   ).execute({ args: { skillId: 'local-helper' } })
   assert.equal(used.isError, false)
   assert.equal(f.service.registry.get('local-helper', null), null)
-  await assert.rejects(
-    createSkillInstallTool(f.ctx).execute({ args, signal: signal() }),
-    /already installed/,
-  )
+  const duplicate = await createSkillInstallTool(f.ctx).execute({
+    args,
+    signal: signal(),
+  })
+  assert.equal(duplicate.data.reason, 'id_conflict')
+  assert.match(duplicate.content, /already installed/)
 })
 
 test('absolute single file supports global install without a project; cancellation and invalid scope leave no installation', async (t) => {
@@ -152,6 +162,134 @@ test('hard-linked skill entry cannot import content from outside the package', a
     /hard links/,
   )
   assert.equal(f.store.plugins.get('local-helper'), null)
+})
+
+test('empty hidden directories are diagnosed in preview, install and update without changing installed files', async (t) => {
+  const f = setup(t)
+  const source = { path: 'local-helper', scope: 'project' }
+  const registry = createToolRegistry(f.ctx)
+  const call = (name, args = source) =>
+    registry.call({ id: name, name, arguments: JSON.stringify(args) }, signal())
+  const hidden = join(f.path, 'assets', '.offline-test-tmp')
+  mkdirSync(hidden)
+  const rejected = (result) => {
+    assert.equal(result.isError, true)
+    assert.equal(result.code, 'tool_error')
+    assert.deepEqual(result.data, {
+      reason: 'forbidden_entry',
+      entry: 'assets/.offline-test-tmp',
+    })
+    assert.match(result.content, /移出待安装的技能包/)
+    assert.ok(!result.content.includes(f.path))
+  }
+
+  rejected(await call('skill.preview_install'))
+  rejected(await call('skill.install'))
+  assert.equal(f.store.plugins.get('local-helper'), null)
+  rmdirSync(hidden)
+  assert.equal((await call('skill.preview_install')).isError, false)
+  assert.equal((await call('skill.install')).isError, false)
+  const original = f.store.plugins.get('local-helper')
+  const instructionPath = join(original.installPath, 'SKILL.md')
+  const previous = readFileSync(instructionPath, 'utf8')
+  writeFileSync(join(f.path, 'SKILL.md'), previous + '\nUpdated workflow.\n')
+  mkdirSync(hidden)
+  rejected(await call('skill.update', { ...source, id: original.id }))
+  assert.equal(readFileSync(instructionPath, 'utf8'), previous)
+  rmdirSync(hidden)
+  assert.equal(
+    (await call('skill.update', { ...source, id: original.id })).isError,
+    false,
+  )
+  assert.match(readFileSync(instructionPath, 'utf8'), /Updated workflow/)
+})
+
+test('invalid manifests and empty instructions return actionable diagnostics without echoing input', async (t) => {
+  const f = setup(t)
+  const args = { path: 'local-helper', scope: 'project' }
+  const registry = createToolRegistry(f.ctx)
+  const preview = () =>
+    registry.call(
+      {
+        id: 'preview',
+        name: 'skill.preview_install',
+        arguments: JSON.stringify(args),
+      },
+      signal(),
+    )
+  const manifest = join(f.path, 'plugin.json')
+  writeFileSync(manifest, '{diagnostic-sentinel:')
+  const malformed = await preview()
+  assert.deepEqual(malformed.data, {
+    reason: 'invalid_manifest',
+    entry: 'plugin.json',
+  })
+  assert.ok(!malformed.content.includes('diagnostic-sentinel'))
+  writeFileSync(
+    join(f.path, 'SKILL.md'),
+    '---\nname: local-helper\ndescription: Local helper\n---',
+  )
+  rmSync(manifest)
+  const empty = await preview()
+  assert.deepEqual(empty.data, {
+    reason: 'invalid_instructions',
+    entry: 'SKILL.md',
+  })
+})
+
+test('skill.save explains path and version conflicts and leaves installed resources intact', async (t) => {
+  const f = setup(t)
+  const registry = createToolRegistry(f.ctx)
+  const save = (args) =>
+    registry.call(
+      {
+        id: 'save',
+        name: 'skill.save',
+        arguments: JSON.stringify(args),
+      },
+      signal(),
+    )
+  const base = {
+    id: 'author-helper',
+    description: 'Authors a report',
+    instructions: 'Write a report.',
+    scope: 'project',
+  }
+  const file = { path: 'scripts/report', content: 'Original' }
+  const child = { path: 'scripts/report/nested.mjs', content: '// nested' }
+  for (const resources of [
+    [file, child],
+    [child, file],
+  ]) {
+    assert.equal(
+      (await save({ ...base, resources })).data.reason,
+      'resource_path_conflict',
+    )
+    assert.equal(f.store.plugins.get(base.id), null)
+  }
+  const created = await save({ ...base, resources: [file] })
+  assert.equal(created.isError, false)
+  const installed = f.store.plugins.get(base.id)
+  const update = { ...base, mode: 'update' }
+  assert.equal(
+    (await save({ ...update, expectedVersion: '0.0.1' })).data.reason,
+    'stale_skill_version',
+  )
+  assert.equal(
+    (
+      await save({
+        ...update,
+        expectedVersion: installed.version,
+        resources: [child],
+      })
+    ).data.reason,
+    'resource_path_conflict',
+  )
+  assert.equal(f.store.plugins.get(base.id).version, installed.version)
+  assert.equal(
+    readFileSync(join(installed.installPath, file.path), 'utf8'),
+    'Original',
+  )
 })
 
 test('unclassified installation requests fail closed, bind arguments and respect plan mode', () => {
@@ -272,17 +410,26 @@ test('chat update replaces the full same-version package and preserves scope and
     }).ok,
     true,
   )
-  await assert.rejects(
-    update.execute({
-      args: { ...args, path: join(f.path, 'SKILL.md') },
-      signal: signal(),
-    }),
-    /完整目录/,
-  )
-  await assert.rejects(
-    update.execute({ args: { ...args, scope: 'global' }, signal: signal() }),
-    /指定范围/,
-  )
+  const singleFileUpdate = await update.execute({
+    args: { ...args, path: join(f.path, 'SKILL.md') },
+    signal: signal(),
+  })
+  assert.equal(singleFileUpdate.data.reason, 'invalid_source')
+  assert.match(singleFileUpdate.content, /完整目录/)
+  const wrongScope = await update.execute({
+    args: { ...args, scope: 'global' },
+    signal: signal(),
+  })
+  assert.equal(wrongScope.data.reason, 'invalid_update_target')
+  const preview = await createSkillInstallTool(
+    f.ctx,
+    'preview_install',
+  ).execute({
+    args: { ...source, scope: 'global' },
+    signal: signal(),
+  })
+  assert.equal(preview.data.installedScope, 'project')
+  assert.equal(preview.data.installedInRequestedScope, false)
   writeFileSync(join(f.path, 'scripts', 'test.mjs'), '// updated')
   mkdirSync(join(f.path, 'references'))
   writeFileSync(join(f.path, 'references', 'workflow.md'), 'Updated workflow')

@@ -1,3 +1,4 @@
+import { PluginPackageError } from '../../plugins/package-error.js'
 import { cleanupTemporaryBestEffort } from '../../plugins/cleanup.js'
 import {
   existsSync,
@@ -44,12 +45,18 @@ export async function saveAuthoredSkill(
         throw new Error('Skill 路径不在受管目录')
       const manifest = inspectPackage(source)
       if (manifest.id !== current.id || manifest.version !== current.version)
-        throw new Error('Skill 文件版本已变化，请重新加载')
+        throw new PluginPackageError(
+          'stale_skill_version',
+          'Skill 文件版本已变化，请重新加载',
+        )
       directory = join(temporary, 'package')
       copyPackage(source, directory)
       const match = /^(\d+)\.(\d+)\.(\d+)(?:[-+]|$)/.exec(current.version)
       if (!match || !Number.isSafeInteger(Number(match[3]) + 1))
-        throw new Error('Skill 版本不能递增')
+        throw new PluginPackageError(
+          'stale_skill_version',
+          'Skill 版本不能递增，请检查当前版本',
+        )
       nextVersion = `${match[1]}.${match[2]}.${Number(match[3]) + 1}`
       if (existsSync(join(directory, 'plugin.json'))) {
         writeFileSync(
@@ -69,10 +76,29 @@ export async function saveAuthoredSkill(
     }
     for (const resource of input.resources ?? []) {
       if (resource.path === current?.manifest.entry)
-        throw new Error('资源路径不能覆盖 Skill 入口')
+        throw new PluginPackageError(
+          'resource_path_conflict',
+          '资源路径不能覆盖 Skill 入口',
+        )
       const target = join(directory, ...validateResourcePath(resource.path))
-      mkdirSync(join(target, '..'), { recursive: true })
-      writeFileSync(target, resource.content, 'utf8')
+      try {
+        mkdirSync(join(target, '..'), { recursive: true })
+        writeFileSync(target, resource.content, 'utf8')
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          (error.code === 'EEXIST' ||
+            error.code === 'EISDIR' ||
+            error.code === 'ENOTDIR')
+        )
+          throw new PluginPackageError(
+            'resource_path_conflict',
+            '资源路径与已有文件或目录冲突',
+            resource.path,
+          )
+        throw error
+      }
     }
     const standard = !existsSync(join(directory, 'plugin.json'))
     const frontmatter =

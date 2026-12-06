@@ -6,7 +6,12 @@ import {
   type JsonValue,
   type PluginPackageManifest,
 } from '@reflexion-os-studio/contracts'
-import { parse, stringify } from 'yaml'
+import { parse, stringify, YAMLError } from 'yaml'
+import { PluginPackageError } from './package-error.js'
+
+function invalidFrontmatter(message: string): PluginPackageError {
+  return new PluginPackageError('invalid_manifest', message, 'SKILL.md')
+}
 
 const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
@@ -21,12 +26,14 @@ export function manifestFromStandardSkill(
   const license = optionalString(frontmatter, 'license')
   const metadata = standardMetadata(frontmatter.metadata)
   if (name.length > 64 || !SKILL_NAME_PATTERN.test(name)) {
-    throw new Error(
+    throw invalidFrontmatter(
       'SKILL.md name must be 1-64 lowercase letters, numbers, or hyphens',
     )
   }
   if (description.length > 1_024) {
-    throw new Error('SKILL.md description must be at most 1024 characters')
+    throw invalidFrontmatter(
+      'SKILL.md description must be at most 1024 characters',
+    )
   }
   if (frontmatter['allowed-tools'] !== undefined) {
     onWarning?.(
@@ -34,7 +41,7 @@ export function manifestFromStandardSkill(
     )
   }
 
-  return PluginPackageManifestSchema.parse({
+  const normalized = PluginPackageManifestSchema.safeParse({
     manifestVersion: 1,
     id: name,
     name,
@@ -53,6 +60,9 @@ export function manifestFromStandardSkill(
       metadata,
     },
   })
+  if (!normalized.success)
+    throw invalidFrontmatter('请核对 SKILL.md 中的技能名称、版本和元数据字段')
+  return normalized.data
 }
 
 function standardVersion(
@@ -67,16 +77,18 @@ function standardVersion(
     : metadata.version
   if (/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) return version
   onWarning?.(
-    `Ignored non-SemVer SKILL.md metadata.version: ${metadata.version}`,
+    `Ignored non-SemVer SKILL.md metadata.version; the default version is 1.0.0`,
   )
   return '1.0.0'
 }
 
 function standardMetadata(value: unknown): Record<string, JsonValue> {
   if (value === undefined) return {}
-  if (!isRecord(value)) throw new Error('SKILL.md metadata must be a mapping')
+  if (!isRecord(value))
+    throw invalidFrontmatter('SKILL.md metadata must be a mapping')
   const parsed = JsonValueSchema.parse(value)
-  if (!isRecord(parsed)) throw new Error('SKILL.md metadata must be a mapping')
+  if (!isRecord(parsed))
+    throw invalidFrontmatter('SKILL.md metadata must be a mapping')
   return parsed
 }
 
@@ -86,7 +98,7 @@ function requiredString(
 ): string {
   const value = frontmatter[field]
   if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`SKILL.md frontmatter requires ${field}`)
+    throw invalidFrontmatter(`SKILL.md frontmatter requires ${field}`)
   }
   return value.trim()
 }
@@ -98,7 +110,9 @@ function optionalString(
   const value = frontmatter[field]
   if (value === undefined) return null
   if (typeof value !== 'string' || value.trim() === '') {
-    throw new Error(`SKILL.md frontmatter ${field} must be a non-empty string`)
+    throw invalidFrontmatter(
+      `SKILL.md frontmatter ${field} must be a non-empty string`,
+    )
   }
   return value.trim()
 }
@@ -113,13 +127,26 @@ export function readSkillFrontmatter(
 ): Record<string, JsonValue> {
   const source = readFileSync(join(directory, 'SKILL.md'), 'utf8')
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source)
-  if (!match) throw new Error('SKILL.md requires YAML frontmatter')
+  if (!match) throw invalidFrontmatter('SKILL.md requires YAML frontmatter')
 
-  const frontmatter = JsonValueSchema.parse(
-    parse(match[1], { maxAliasCount: 20 }),
-  )
+  let parsed: unknown
+  try {
+    parsed = parse(match[1], { maxAliasCount: 20 })
+  } catch (error) {
+    if (!(error instanceof YAMLError) && !(error instanceof ReferenceError))
+      throw error
+    throw invalidFrontmatter(
+      'SKILL.md 的 YAML frontmatter 格式无效，请修复后重新预览',
+    )
+  }
+  const decoded = JsonValueSchema.safeParse(parsed)
+  if (!decoded.success)
+    throw invalidFrontmatter(
+      'SKILL.md 的 YAML frontmatter 必须使用可序列化的值',
+    )
+  const frontmatter = decoded.data
   if (!isRecord(frontmatter)) {
-    throw new Error('SKILL.md frontmatter must be a YAML mapping')
+    throw invalidFrontmatter('SKILL.md frontmatter must be a YAML mapping')
   }
   return frontmatter
 }

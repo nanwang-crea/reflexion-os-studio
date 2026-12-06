@@ -1,3 +1,4 @@
+import { skillLifecycleFailure } from './skill-lifecycle-result.js'
 import {
   SkillLocalInstallInputSchema,
   SkillLocalUpdateInputSchema,
@@ -5,8 +6,10 @@ import {
   skillLocalInstallParameters,
   type JsonValue,
 } from '@reflexion-os-studio/contracts'
-import type { ToolDefinition } from '@reflexion-os-studio/agent-core'
-import { SkillUpdateVersionError } from '../../plugins/update-version-error.js'
+import type {
+  ToolDefinition,
+  ToolResult,
+} from '@reflexion-os-studio/agent-core'
 import type { ToolContext } from './shared.js'
 
 export function createSkillInstallTool(
@@ -33,7 +36,7 @@ export function createSkillInstallTool(
       resourceKeys: () => [],
       idempotent: preview,
     },
-    async execute({ args, signal }) {
+    async execute({ args, signal }): Promise<ToolResult> {
       if (ctx.store.runs.get(ctx.runId)?.parentRunId !== null)
         throw new Error('仅主 Agent 可预览、安装或更新本地技能')
       if (
@@ -43,22 +46,29 @@ export function createSkillInstallTool(
         throw new Error('计划模式不能安装或更新技能')
       signal.throwIfAborted()
       if (!ctx.skillTools) throw new Error('Skill 安装服务不可用')
-      if (preview) {
-        const input = SkillLocalInstallInputSchema.parse(args)
-        const result = await ctx.skillTools.previewLocal(
-          input,
-          ctx.projectId,
-          signal,
-        )
-        const data = {
-          manifest: result.manifest,
-          installed: result.installed !== null,
-          installedVersion: result.installed?.version ?? null,
-          scope: input.scope,
-        }
-        return { content: JSON.stringify(data), data, isError: false }
-      }
       try {
+        if (preview) {
+          const input = SkillLocalInstallInputSchema.parse(args)
+          const result = await ctx.skillTools.previewLocal(
+            input,
+            ctx.projectId,
+            signal,
+          )
+          const data = {
+            manifest: result.manifest,
+            installed: result.installed !== null,
+            installedVersion: result.installed?.version ?? null,
+            installedScope: result.installed?.scope ?? null,
+            installedInRequestedScope:
+              result.installed?.scope === input.scope &&
+              result.installed.projectId ===
+                (input.scope === 'project' ? ctx.projectId : null),
+            scope: input.scope,
+            warnings: result.warnings.slice(0, 20),
+            warningCount: result.warnings.length,
+          }
+          return { content: JSON.stringify(data), data, isError: false }
+        }
         const plugin = update
           ? await ctx.skillTools.updateLocal(
               SkillLocalUpdateInputSchema.parse(args),
@@ -79,18 +89,8 @@ export function createSkillInstallTool(
         }
         return { content: JSON.stringify(data), data, isError: false }
       } catch (error) {
-        if (!(error instanceof SkillUpdateVersionError)) throw error
         signal.throwIfAborted()
-        return {
-          isError: true,
-          code: 'tool_error',
-          content: error.message,
-          data: {
-            reason: 'version_conflict',
-            candidateVersion: error.candidateVersion,
-            installedVersion: error.installedVersion,
-          },
-        }
+        return skillLifecycleFailure(error)
       }
     },
   }
