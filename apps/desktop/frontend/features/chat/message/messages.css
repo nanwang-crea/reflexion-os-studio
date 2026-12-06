@@ -59,6 +59,23 @@
   bottom: 0;
 }
 
+/* 过程正文较短，复制按钮放到行末，避免给每个工具步骤前的正文留一整行。 */
+.run-completed-process .run-reply .msg-assistant:has(> .assistant-actions) {
+  padding-block-end: 0;
+  margin-block-end: 0;
+  padding-inline-end: 28px;
+}
+
+.run-completed-process .run-reply .assistant-actions {
+  inset-block: 0 auto;
+  inset-inline: auto 0;
+}
+
+.run-completed-process .assistant-actions > .msg-action {
+  width: 24px;
+  height: 24px;
+}
+
 .assistant-main {
   width: 100%;
   min-width: 0;

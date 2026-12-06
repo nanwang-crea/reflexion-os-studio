@@ -107,6 +107,15 @@ button.run-process-toggle:hover:not(:disabled) {
   margin: 4px 0 8px 22px;
 }
 
+.run-completed-process > .run-process-body {
+  gap: 4px;
+  margin-block: 2px 6px;
+}
+
+.run-completed-process .run-process-group .run-process-toggle {
+  min-height: 24px;
+}
+
 /* ---------- 过程分组（DSH ChatGroupSeat 的等价结构） ---------- */
 /* 一组 = 一个可折叠标题 + 其过程正文；同一轮可以有多个组，之间由过程正文分隔。 */
 .run-process-group {
