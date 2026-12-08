@@ -3,6 +3,7 @@ import {
   remoteEvent,
   remoteHistory,
 } from './state/projection.js'
+import { serveGeneratedVideo } from '../../assets/videos/response.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import {
@@ -48,6 +49,7 @@ export class RemoteAccessService {
   private readonly pairing = new RemotePairing()
   private readonly limiter = new RequestLimiter()
   private readonly streams: RemoteStreams
+  private readonly videoResponses = new Map<string, Set<ServerResponse>>()
   private invitationUrl: string | null = null
   private invitationExpiresAt: string | null = null
   private manifest?: Awaited<ReturnType<typeof staticManifest>>
@@ -137,7 +139,13 @@ export class RemoteAccessService {
   revoke(id: string): boolean {
     const removed = this.pairing.revoke(id)
     this.streams.closeDevice(id)
+    this.closeDeviceVideos(id)
     return removed
+  }
+  private closeDeviceVideos(id: string): void {
+    const responses = this.videoResponses.get(id)
+    this.videoResponses.delete(id)
+    for (const response of responses ?? []) response.destroy()
   }
   async stop(): Promise<void> {
     this.generation++
@@ -148,6 +156,7 @@ export class RemoteAccessService {
     this.invitationExpiresAt = null
     this.pairing.clear()
     this.streams.close()
+    for (const id of this.videoResponses.keys()) this.closeDeviceVideos(id)
     await endpoint?.close()
   }
   private snapshot(sessionId: string) {
@@ -241,6 +250,39 @@ export class RemoteAccessService {
         const device = this.pairing.authenticate(credential)
         if (!this.limiter.allow(`device:${device.id}`, 1200)) {
           json(response, 429, { error: 'rate_limit' })
+          return
+        }
+        const video = /^\/api\/video\/([^/]+)$/.exec(path)
+        if (video && (request.method === 'GET' || request.method === 'HEAD')) {
+          const assetId = decodeURIComponent(video[1])
+          this.policy.authorize(
+            {
+              kind: 'device',
+              deviceId: device.id,
+              accessScope: 'all_sessions',
+            },
+            'asset.read',
+            { assetId },
+          )
+          const active =
+            this.videoResponses.get(device.id) ?? new Set<ServerResponse>()
+          this.videoResponses.set(device.id, active)
+          active.add(response)
+          try {
+            await serveGeneratedVideo(
+              this.context.assets,
+              assetId,
+              request,
+              response,
+            )
+          } finally {
+            active.delete(response)
+            if (
+              active.size === 0 &&
+              this.videoResponses.get(device.id) === active
+            )
+              this.videoResponses.delete(device.id)
+          }
           return
         }
         if (request.method === 'GET' && path === '/api/events') {

@@ -8,7 +8,10 @@ import { saveSecret } from '../dist/secrets.js'
 import { ChatAgent } from '../dist/agent/index.js'
 import { RunResubmissionService } from '../dist/agent/run/resubmission.js'
 import { dispatchCommand } from '../dist/handlers.js'
-import { CommandSchemaRegistry } from '@reflexion-os-studio/contracts'
+import {
+  CommandSchemaRegistry,
+  MEDIA_PRESETS,
+} from '@reflexion-os-studio/contracts'
 
 function fixture(t) {
   const store = new Store(mkdtempSync(join(tmpdir(), 'resubmission-')))
@@ -407,3 +410,79 @@ test('edit resend inherits media options from the latest retry of the user messa
     seconds: '8',
   })
 })
+
+for (const entry of ['history', 'queue']) {
+  test(`replacing only the first frame keeps the tail slot in ${entry}`, (t) => {
+    const f = fixture(t)
+    const providerId = f.providers[0].id
+    const model = 'old-model'
+    f.store.providerModels.upsert({
+      providerId,
+      model,
+      routing: MEDIA_PRESETS.klingVideo,
+    })
+    for (const assetId of ['first', 'tail', 'replacement']) {
+      f.store.assetStore.create({
+        assetId,
+        projectId: null,
+        sessionId: f.session.id,
+        uri: 'asset://' + assetId,
+        kind: 'image',
+        mimeType: 'image/png',
+        size: 1,
+        hash: 'test-image-hash',
+        fileName: assetId + '.png',
+        runId: null,
+        nodeRunId: null,
+        createdBy: 'user',
+        createdAt: new Date().toISOString(),
+        metadata: {},
+        preview: 'ready',
+      })
+    }
+    if (entry === 'queue') {
+      f.store.runs.create({ sessionId: f.session.id, providerId, model })
+    }
+    const sent = f.agent.send({
+      requestId: 'original-frames',
+      sessionId: f.session.id,
+      content: 'generate clip',
+      providerId,
+      model,
+      mediaOptions: { purpose: 'video' },
+      attachmentAssetIds: ['first', 'tail'],
+    })
+    if (entry === 'queue') {
+      assert.equal(sent.queued, true)
+      const edited = f.agent.updateQueue(
+        f.session.id,
+        sent.queueId,
+        'edited clip',
+        ['tail', 'replacement'],
+      )
+      assert.deepEqual(edited.item.attachmentAssetIds, ['replacement', 'tail'])
+    } else {
+      assert.equal(sent.queued, false)
+      f.store.runs.finalize(sent.runId, 'completed')
+      f.agent.startEditResend({
+        requestId: 'edited-frames',
+        sessionId: f.session.id,
+        messageId: f.store.messages.findUserByRun(f.session.id, sent.runId).id,
+        providerId,
+        model,
+        mediaOptions: { purpose: 'video' },
+        content: 'edited clip',
+        attachmentAssetIds: ['tail', 'replacement'],
+      })
+      const message = f.store.messages
+        .listBySession(f.session.id)
+        .find((item) => item.role === 'user' && item.content === 'edited clip')
+      assert.deepEqual(
+        message.parts
+          .filter((part) => part.type === 'image')
+          .map((part) => part.assetId),
+        ['replacement', 'tail'],
+      )
+    }
+  })
+}

@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { ModelPurposeSchema } from './providers/media-routing.js'
+import {
+  MediaImageInputSchema,
+  ModelPurposeSchema,
+} from './providers/media-routing.js'
 import { RuntimeEventSchema } from './events.js'
 import { DangerAccessLeaseSchema } from './permissions.js'
 import { SessionHistorySchema } from './session-history.js'
@@ -57,6 +60,7 @@ export const RemoteCatalogSchema = z.object({
       providerId: z.string(),
       providerName: z.string(),
       purpose: ModelPurposeSchema.optional(),
+      mediaInput: MediaImageInputSchema.optional(),
       model: z.string(),
     }),
   ),

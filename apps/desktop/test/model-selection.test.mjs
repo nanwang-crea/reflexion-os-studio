@@ -11,7 +11,7 @@ const outfile = join(directory, 'model-selection.mjs')
 await build({
   absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
   stdin: {
-    contents: `export * from './frontend/hooks/session/model-selection'; export * from './frontend/hooks/session/model-selection-storage'`,
+    contents: `export * from './frontend/hooks/session/model-selection'; export * from './frontend/hooks/session/model-selection-storage'; export * from './frontend/features/settings/providers/model-routing-draft'`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true,
@@ -20,6 +20,7 @@ await build({
 })
 const {
   modelOptionsFor,
+  parseModelRouting,
   selectedEffort,
   loadReasoningChoice,
   loadSelectedModelKey,
@@ -260,4 +261,24 @@ test('one model can appear in dialogue and generation without ambiguous selectio
   assert.notEqual(options[0].key, options[1].key)
   assert.equal(options[1].format, 'configured-images')
   assert.equal(options[1].reasoningEffortSupported, false)
+})
+
+test('invalid media configuration identifies the affected field', () => {
+  assert.throws(
+    () =>
+      parseModelRouting(
+        JSON.stringify({
+          version: 1,
+          video: {
+            create: 'jobs',
+            body: {},
+            maxImages: 4,
+            imageSlots: 'frames',
+            output: { url: 'url' },
+          },
+        }),
+      ),
+    /video.maxImages/,
+  )
+  assert.throws(() => parseModelRouting('{'), /JSON 语法错误/)
 })

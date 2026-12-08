@@ -1,3 +1,4 @@
+import { parseModelRouting } from './model-routing-draft'
 import { ModelRoutingFields } from './ModelRoutingFields'
 import { ModelCapabilitiesFields } from './ModelCapabilitiesFields'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -181,14 +182,9 @@ export function ProviderModelsPanel({
     let routing: ModelRouting | null = null
     if (!reset && draft.routingText.trim()) {
       try {
-        routing = ModelRoutingSchema.parse(JSON.parse(draft.routingText))
+        routing = parseModelRouting(draft.routingText)
       } catch (caught) {
-        setError(
-          caught instanceof SyntaxError
-            ? '模型协议 JSON 格式无效'
-            : '模型协议校验失败：' +
-                (caught instanceof Error ? caught.message : String(caught)),
-        )
+        setError(caught instanceof Error ? caught.message : String(caught))
         return
       }
     }

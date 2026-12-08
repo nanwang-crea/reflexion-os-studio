@@ -1,3 +1,4 @@
+import { LocalVideoPreview } from './videos/local-preview.js'
 import { uploadDocumentAsset } from './documents/upload.js'
 import {
   DocumentExtractionSchema,
@@ -7,7 +8,7 @@ import {
   VIDEO_PREVIEW_CHUNK_BYTES,
   type DocumentUpload,
 } from '@reflexion-os-studio/contracts'
-import { readAssetContent } from './content.js'
+import { openAssetContent, readAssetContent } from './content.js'
 import { touchesSensitive } from '../agent/permissions/escalation.js'
 import { uploadImageAsset } from './images/upload.js'
 import type { ImageUpload } from '@reflexion-os-studio/contracts'
@@ -101,6 +102,8 @@ function kindOf(mimeType: string): AssetKind {
  * 相对路径（与 file.read 同一安全边界）；导出/下载/系统应用打开属后续阶段。
  */
 export class AssetService {
+  readonly videoPreview = new LocalVideoPreview(this)
+
   constructor(
     private readonly store: Store,
     private readonly dataDir: string,
@@ -230,6 +233,26 @@ export class AssetService {
     )
       throw new CommandError('invalid_request', '附件已丢失或损坏')
     return bytes.toString('base64')
+  }
+
+  async openVideo(assetId: string) {
+    const asset = this.store.assetStore.get(assetId)
+    if (
+      asset?.kind !== 'video' ||
+      asset.metadata.type !== 'generated-video' ||
+      asset.mimeType !== 'video/mp4' ||
+      asset.preview !== 'ready' ||
+      asset.size === 0
+    )
+      return null
+    const opened = await openAssetContent(
+      this.dataDir,
+      this.contentPath(asset),
+      MAX_STREAMED_VIDEO_BYTES,
+    )
+    if (!opened || opened.size === asset.size) return opened
+    await opened.file.close()
+    return null
   }
 
   private contentPath(asset: AssetRef): string {

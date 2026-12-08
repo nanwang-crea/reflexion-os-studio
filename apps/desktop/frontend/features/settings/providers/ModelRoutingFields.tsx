@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import {
   MEDIA_PRESETS,
-  ModelRoutingSchema,
+  type ModelRouting,
 } from '@reflexion-os-studio/runtime-client'
+import { MediaRouteForm } from './MediaRouteForm'
+import { parseModelRouting } from './model-routing-draft'
 import { Select } from '../../../components/forms/Select'
 
 const PRESETS = {
@@ -24,6 +26,23 @@ export function ModelRoutingFields({
   const fileInput = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
   const [preset, setPreset] = useState('')
+  const importRequest = useRef(0)
+  let routing: ModelRouting | undefined
+  let validation: string | undefined
+  if (value.trim()) {
+    try {
+      routing = parseModelRouting(value)
+    } catch (caught) {
+      validation = (caught as Error).message
+    }
+  }
+  const change = (value: string) => {
+    importRequest.current++
+    setError(null)
+    onChange(value)
+  }
+  const apply = (routing: ModelRouting) =>
+    change(JSON.stringify(routing, null, 2))
   return (
     <details className="provider-disclosure">
       <summary>用途与生成协议</summary>
@@ -38,13 +57,10 @@ export function ModelRoutingFields({
               setPreset(next)
               setError(null)
               if (Object.hasOwn(PRESETS, next))
-                onChange(
-                  JSON.stringify(
-                    MEDIA_PRESETS[next as keyof typeof PRESETS],
-                    null,
-                    2,
-                  ),
-                )
+                apply({
+                  ...routing,
+                  ...MEDIA_PRESETS[next as keyof typeof PRESETS],
+                })
             }}
           >
             <option value="">选用预设</option>
@@ -76,7 +92,7 @@ export function ModelRoutingFields({
               onClick={() => {
                 setPreset('')
                 setError(null)
-                onChange('')
+                change('')
               }}
             >
               继承供应商协议
@@ -94,6 +110,7 @@ export function ModelRoutingFields({
             input.value = ''
             if (!file) return
             setError(null)
+            const attempt = ++importRequest.current
             if (file.size > 32768) {
               setError('JSON 配置文件最多 32 KiB')
               return
@@ -101,36 +118,62 @@ export function ModelRoutingFields({
             void file
               .text()
               .then((text) => {
-                const config = ModelRoutingSchema.parse(JSON.parse(text))
+                if (attempt !== importRequest.current) return
+                const config = parseModelRouting(text)
                 setPreset('')
-                onChange(JSON.stringify(config, null, 2))
+                apply(config)
               })
-              .catch(() =>
-                setError('无法导入模型协议，请检查 JSON 格式、版本和字段'),
-              )
+              .catch((caught) => {
+                if (attempt === importRequest.current)
+                  setError(
+                    caught instanceof Error
+                      ? caught.message
+                      : '无法读取 JSON 文件',
+                  )
+              })
           }}
         />
-        <label className="field">
-          模型协议 JSON
-          <textarea
-            rows={9}
-            value={value}
-            disabled={disabled}
-            spellCheck={false}
-            onChange={(event) => {
-              setPreset('')
-              onChange(event.currentTarget.value)
-            }}
-            maxLength={32768}
-            placeholder="留空时继承供应商的默认协议"
-          />
-        </label>
-        <p className="field-hint">
-          配置保存到当前模型。鉴权仍使用供应商 API Key，请勿把密钥写进 JSON。
-        </p>
-        {error && (
+        <fieldset disabled={disabled}>
+          {routing?.image && (
+            <MediaRouteForm
+              label="图片生成"
+              route={routing.image}
+              onChange={(image) => apply({ ...routing, version: 1, image })}
+            />
+          )}
+          {routing?.video && (
+            <MediaRouteForm
+              label="视频生成"
+              route={routing.video}
+              onChange={(video) => apply({ ...routing, version: 1, video })}
+            />
+          )}
+        </fieldset>
+        <details>
+          <summary>高级 JSON</summary>
+          <label className="field">
+            模型协议 JSON
+            <textarea
+              rows={9}
+              value={value}
+              disabled={disabled}
+              spellCheck={false}
+              onChange={(event) => {
+                setPreset('')
+                change(event.currentTarget.value)
+              }}
+              placeholder="留空时继承供应商的默认协议"
+            />
+          </label>
+          <p className="field-hint">
+            配置保存到当前模型。鉴权仍使用供应商 API Key，请勿把密钥写进 JSON。
+          </p>
+        </details>
+        {(error || validation) && (
           <span className="error" role="alert">
-            {error}
+            <span style={{ whiteSpace: 'pre-wrap' }}>
+              {error ?? validation}
+            </span>
           </span>
         )}
       </div>

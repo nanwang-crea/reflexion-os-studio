@@ -63,6 +63,20 @@ export const assetCommands = {
       nextOffset: z.number().int().positive().nullable().optional(),
     }),
   },
+  'asset.video_preview': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      assetId: z.string().min(1),
+    }),
+    result: z.object({ token: z.string(), url: z.url() }),
+  },
+  'asset.video_preview.release': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      token: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
+    result: z.object({ ok: z.literal(true) }),
+  },
   'asset.delete': {
     params: z.object({
       requestId: RequestIdSchema,

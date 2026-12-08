@@ -7,6 +7,7 @@ import type {
   ProviderModel,
   ModelPurpose,
   MediaRoute,
+  MediaImageInput,
   ApiFormat,
 } from '@reflexion-os-studio/runtime-client'
 import { Select } from '../forms/Select'
@@ -19,6 +20,7 @@ export interface ComposerModelOption {
   purpose?: ModelPurpose
   format?: ApiFormat
   route?: MediaRoute
+  mediaInput?: MediaImageInput
   reasoningUnavailableReason?: string
   reasoningEffortSupported?: boolean
   reasoningOptions?: ProviderModel['reasoningOptions']

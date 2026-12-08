@@ -38,6 +38,12 @@ export const assetCommandHandlers: Record<string, CommandHandler> = {
       requireString(p, 'assetId'),
       typeof p.videoOffset === 'number' ? p.videoOffset : undefined,
     ),
+  'asset.video_preview': (p, { assets }) =>
+    assets.videoPreview.open(requireString(p, 'assetId')),
+  'asset.video_preview.release': (p, { assets }) => {
+    assets.videoPreview.release(requireString(p, 'token'))
+    return { ok: true }
+  },
   'asset.delete': async (p, { assets, store, agent }) => {
     const assetId = requireString(p, 'assetId')
     const asset = store.assetStore.get(assetId)

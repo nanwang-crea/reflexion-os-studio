@@ -74,17 +74,25 @@ const SLASH_QUERY_RE = /^\/([a-z0-9-]*)$/
 
 function ComposerComponent(props: ComposerProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
-  const attachments = useComposerAttachments()
   const selected = props.modelOptions?.find(
     (option) => option.key === props.selectedModelKey,
   )
-  const route = selected?.route
+  const route = selected?.route ?? selected?.mediaInput
   const media =
     selected?.purpose === 'image' ||
     selected?.purpose === 'video' ||
     mediaKind(selected?.format)
   const framed = route?.imageSlots === 'frames'
   const maxAttachments = route?.maxImages ?? MAX_MESSAGE_ATTACHMENTS
+  const attachments = useComposerAttachments(
+    framed ? maxAttachments : 0,
+    route?.imageTypes,
+  )
+  const acceptedImages = (
+    route?.imageTypes ?? ['image/png', 'image/jpeg', 'image/webp']
+  ).join(',')
+  const firstFrame = attachments.images.find(({ frame }) => frame === 'first')
+  const lastFrame = attachments.images.find(({ frame }) => frame === 'last')
   const [sendError, setSendError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -156,15 +164,34 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
 
   const submit = async (): Promise<void> => {
     if (
+      framed &&
+      ((lastFrame && !firstFrame) ||
+        attachments.images.some(({ frame }) => !frame))
+    ) {
+      setSendError(
+        lastFrame && !firstFrame
+          ? '已保留尾帧。补上首帧后即可发送'
+          : '请把参考图添加到对应的首帧或尾帧槽位',
+      )
+      return
+    }
+    if (
       media &&
       (!draft.trim() ||
         attachments.images.length > maxAttachments ||
-        attachments.images.some(({ file }) => !file.type.startsWith('image/')))
+        attachments.images.some(({ file }) =>
+          route
+            ? !acceptedImages.split(',').includes(file.type)
+            : !file.type.startsWith('image/'),
+        ))
     ) {
       setSendError(
         !draft.trim()
           ? '请输入生成提示词'
-          : '当前模型最多接受 ' + maxAttachments + ' 张图片',
+          : '当前模型最多接受 ' +
+              maxAttachments +
+              ' 张图片，支持格式 ' +
+              acceptedImages,
       )
       return
     }
@@ -183,7 +210,9 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
       await props.onSend(
         content,
         agentTemplateId || undefined,
-        attachments.images.map((image) => image.file),
+        (framed ? [firstFrame, lastFrame] : attachments.images).flatMap(
+          (image) => (image ? [image.file] : []),
+        ),
       )
       attachments.clear()
     } catch (error) {
@@ -235,6 +264,7 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
           <FrameInputs
             images={attachments.images}
             maxImages={maxAttachments}
+            accept={acceptedImages}
             disabled={Boolean(props.disabled) || sending}
             onChoose={attachments.setFrame}
           />
@@ -278,7 +308,7 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
         disabled={props.disabled || sending}
         hidden
         multiple
-        accept={media ? 'image/png,image/jpeg,image/webp' : ATTACHMENT_ACCEPT}
+        accept={media ? acceptedImages : ATTACHMENT_ACCEPT}
         onChange={(event) => {
           fileDrop.clearError()
           attachments.add(Array.from(event.target.files ?? []))

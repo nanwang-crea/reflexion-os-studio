@@ -335,3 +335,69 @@ export const requestList=request;`,
     await browser.close()
   }
 })
+
+test('removing the first frame keeps the tail slot and blocks sending until replaced', async () => {
+  const built = await build({
+    absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+    stdin: {
+      contents: `import {createRoot} from 'react-dom/client';
+import {Composer} from './frontend/components/Composer';
+createRoot(document.getElementById('root')).render(
+  <Composer placeholder="输入消息" selectedModelKey="video" modelOptions={[{
+    key:'video', label:'Video', group:'Test', purpose:'video',
+    mediaInput:{imageSlots:'frames', maxImages:2, imageTypes:['image/png']}
+  }]} onSend={async(_text, _agent, files)=>{window.sent=files.map(file=>file.name)}}/>
+);`,
+      resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+      loader: 'tsx',
+    },
+    bundle: true,
+    format: 'iife',
+    jsx: 'automatic',
+    write: false,
+    outdir: '/tmp/frame-slots-bundle',
+  })
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage()
+    await page.route('https://frames.test/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><meta charset="utf-8"><div id="root"></div>',
+      }),
+    )
+    await page.goto('https://frames.test/')
+    await page.addScriptTag({
+      content: built.outputFiles.find((item) => item.path.endsWith('.js')).text,
+    })
+    async function choose(label, name, mimeType = 'image/png') {
+      const pending = page.waitForEvent('filechooser')
+      await page.getByRole('button', { name: label, exact: true }).click()
+      await (
+        await pending
+      ).setFiles({ name, mimeType, buffer: Buffer.from('fixture') })
+    }
+    await choose('添加尾帧', 'last.png')
+    await choose('添加首帧', 'invalid.jpg', 'image/jpeg')
+    assert.match(await page.getByRole('alert').textContent(), /PNG/)
+    await choose('添加首帧', 'first.png')
+    await page
+      .getByRole('button', { name: '移除 first.png', exact: true })
+      .click()
+    assert.match(
+      await page.locator('.composer-image').textContent(),
+      /尾帧 · last.png/,
+    )
+    await page.getByPlaceholder('输入消息').fill('生成一个镜头')
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    assert.match(await page.getByRole('alert').textContent(), /补上首帧/)
+    await choose('添加首帧', 'replacement.png')
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    assert.deepEqual(await page.evaluate(() => window.sent), [
+      'replacement.png',
+      'last.png',
+    ])
+  } finally {
+    await browser.close()
+  }
+})

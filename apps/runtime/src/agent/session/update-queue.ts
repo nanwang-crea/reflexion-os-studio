@@ -1,3 +1,4 @@
+import { orderEditedFrames } from '../run/frame-edit.js'
 import type { Store } from '../../store/index.js'
 import type { SkillRegistry } from '../../skills/index.js'
 import { requireSession, resolveSkillInvocation } from '../guards.js'
@@ -19,7 +20,22 @@ export function updateQueuedMessage(
   const existing = queues.get(sessionId, queueId)
   if (!existing) return { item: null }
   const session = requireSession(store, sessionId)
-  const ids = attachmentAssetIds ?? messageAttachmentIds(existing.params)
+  let ids = attachmentAssetIds ?? messageAttachmentIds(existing.params)
+  const { providerId, model, mediaOptions } = existing.params
+  const routing =
+    providerId && model
+      ? store.providerModels.get(providerId, model)?.routing
+      : undefined
+  if (
+    attachmentAssetIds &&
+    mediaOptions?.purpose === 'video' &&
+    routing?.video?.imageSlots === 'frames'
+  ) {
+    ids = orderEditedFrames(
+      messageAttachmentIds(existing.params) ?? [],
+      attachmentAssetIds,
+    )
+  }
   userContentParts(store, sessionId, content, ids)
   const explicitSkillId = existing.params.skillId
   // 重解析并记录"生效的技能"：展示与出队执行口径一致

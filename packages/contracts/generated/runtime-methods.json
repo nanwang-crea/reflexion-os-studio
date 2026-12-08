@@ -29,6 +29,8 @@
     "asset.read_dropped_file",
     "asset.upload_document",
     "asset.upload_image",
+    "asset.video_preview",
+    "asset.video_preview.release",
     "browser_contacts.delete",
     "browser_contacts.list",
     "browser_contacts.save",

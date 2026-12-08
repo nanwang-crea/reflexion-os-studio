@@ -115,6 +115,7 @@ export function RemoteChat({
         modelOptions={actions.models.map((item) => ({
           key: modelBindingKey(item.providerId, item.model, item.purpose),
           purpose: item.purpose,
+          mediaInput: item.mediaInput,
           label: item.model,
           group: item.providerName,
         }))}

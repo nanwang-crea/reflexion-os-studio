@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createServer, request as httpRequest } from 'node:http'
+import { Readable } from 'node:stream'
 import { request as httpsRequest } from 'node:https'
 import { harness, http, paired } from './helpers.mjs'
 import { RemotePairing } from '../../dist/access/remote/auth/pairing.js'
@@ -630,3 +631,77 @@ test('stream connection limits preserve existing tabs, and slow clients detach w
   assert.equal(second.ended, false)
   streams.close()
 })
+
+test(
+  'revoking a phone interrupts its active video transfer and leaves another phone connected',
+  { timeout: 5000 },
+  async (t) => {
+    const h = await harness(t)
+    const first = await paired(h)
+    h.status = h.service.invite()
+    const second = await paired(h)
+    h.store.assetStore.create({
+      assetId: 'video-fixture',
+      projectId: null,
+      sessionId: h.session.id,
+      uri: 'asset://video-fixture',
+      kind: 'video',
+      mimeType: 'video/mp4',
+      size: 1024,
+      hash: 'test-video-hash',
+      fileName: 'fixture.mp4',
+      runId: h.run.id,
+      nodeRunId: null,
+      createdBy: 'agent',
+      createdAt: new Date().toISOString(),
+      metadata: { type: 'generated-video' },
+      preview: 'ready',
+    })
+    const streams = []
+    h.context.assets = {
+      openVideo: async () => ({
+        size: 1024,
+        file: {
+          createReadStream() {
+            const stream = new Readable({ read() {} })
+            streams.push(stream)
+            stream.push(Buffer.from('first chunk'))
+            return stream
+          },
+        },
+      }),
+    }
+    const path = 'api/video/video-fixture'
+    const startTransfer = (cookie) =>
+      new Promise((resolve, reject) => {
+        const req = httpsRequest(
+          new URL(path, h.status.origin),
+          {
+            rejectUnauthorized: false,
+            headers: { Cookie: cookie, Range: 'bytes=0-1023' },
+          },
+          (res) => {
+            const closed = new Promise((close) => res.once('close', close))
+            res.on('error', () => {})
+            res.once('data', () => resolve({ res, closed }))
+          },
+        )
+        req.once('error', reject)
+        req.end()
+      })
+    const firstTransfer = await startTransfer(first.cookie)
+    const secondTransfer = await startTransfer(second.cookie)
+    assert.equal(firstTransfer.res.statusCode, 206)
+    assert.equal(h.service.revoke(first.device.id), true)
+    await firstTransfer.closed
+    assert.equal(firstTransfer.res.complete, false)
+    assert.equal(streams[0].destroyed, true)
+    assert.equal(streams[1].destroyed, false)
+    assert.equal(
+      (await http(h.status.origin, path, { cookie: first.cookie })).status,
+      403,
+    )
+    h.service.revoke(second.device.id)
+    await secondTransfer.closed
+  },
+)

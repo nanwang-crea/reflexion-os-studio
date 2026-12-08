@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Writable } from 'node:stream'
+import { request as httpRequest } from 'node:http'
+import { serveGeneratedVideo } from '../dist/assets/videos/response.js'
+import { orderEditedFrames } from '../dist/agent/run/frame-edit.js'
 import {
   mkdtempSync,
   realpathSync,
@@ -1064,6 +1068,65 @@ test('configured video resumes the persisted vendor task and previews assets ove
     const [part] = reply.parts
     assert.equal(part.type, 'video')
     const assets = new AssetService(reopened, reopened.dataDir)
+    const preview = await requestVideoRange(
+      assets,
+      part.assetId,
+      'bytes=16777216-16777231',
+    )
+    assert.equal(preview.statusCode, 206)
+    assert.equal(
+      preview.headers.get('Content-Range'),
+      'bytes 16777216-16777231/' + bytes.length,
+    )
+    assert.deepEqual(
+      Buffer.concat(preview.chunks),
+      bytes.subarray(16777216, 16777232),
+    )
+    const trailer = await requestVideoRange(assets, part.assetId, 'bytes=-8')
+    assert.equal(trailer.statusCode, 206)
+    assert.deepEqual(Buffer.concat(trailer.chunks), bytes.subarray(-8))
+    const invalid = await requestVideoRange(
+      assets,
+      part.assetId,
+      'bytes=' + bytes.length + '-',
+    )
+    assert.equal(invalid.statusCode, 416)
+    assert.equal(
+      invalid.headers.get('Content-Range'),
+      'bytes */' + bytes.length,
+    )
+    assert.equal(
+      (await requestVideoRange(assets, frames[0].assetId, 'bytes=0-1'))
+        .statusCode,
+      404,
+    )
+    try {
+      const firstPreview = await assets.videoPreview.open(part.assetId)
+      const head = await requestLocalVideo(firstPreview.url, 'HEAD')
+      assert.equal(head.status, 200)
+      assert.equal(Number(head.headers['content-length']), bytes.length)
+      const range = await requestLocalVideo(
+        firstPreview.url,
+        'GET',
+        'bytes=4194304-4194335',
+      )
+      assert.equal(range.status, 206)
+      assert.deepEqual(range.bytes, bytes.subarray(4194304, 4194336))
+      assets.videoPreview.release(firstPreview.token)
+      assert.equal(
+        (await requestLocalVideo(firstPreview.url, 'GET', 'bytes=0-1')).status,
+        404,
+      )
+      const reopenedPreview = await assets.videoPreview.open(part.assetId)
+      assert.notEqual(reopenedPreview.url, firstPreview.url)
+      assert.equal(
+        (await requestLocalVideo(reopenedPreview.url, 'GET', 'bytes=0-1'))
+          .status,
+        206,
+      )
+    } finally {
+      assets.videoPreview.stop()
+    }
     let offset = 0
     while (true) {
       const chunk = await assets.read(part.assetId, offset)
@@ -1108,4 +1171,71 @@ async function executeConfiguredMedia(store, sessionId, run, provider) {
     firstAssistantMessage: assistant,
   })
   return store.messages.get(assistant.id)
+}
+
+async function requestVideoRange(assets, assetId, range) {
+  const chunks = []
+  const headers = new Map()
+  const response = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(chunk)
+      callback()
+    },
+  })
+  response.setHeader = (name, value) => headers.set(name, value)
+  response.writeHead = (statusCode, extra = {}) => {
+    response.statusCode = statusCode
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+    return response
+  }
+  await serveGeneratedVideo(
+    assets,
+    assetId,
+    { method: 'GET', headers: { range } },
+    response,
+  )
+  return { statusCode: response.statusCode, headers, chunks }
+}
+
+test('a retained tail frame cannot become the first frame after an edit', () => {
+  assert.throws(
+    () => orderEditedFrames(['first', 'tail'], ['tail']),
+    /不能互换/,
+  )
+  assert.throws(
+    () => orderEditedFrames(['first', 'tail'], ['tail', 'first']),
+    /不能互换/,
+  )
+  assert.deepEqual(
+    orderEditedFrames(['first', 'tail'], ['tail', 'new-first']),
+    ['new-first', 'tail'],
+  )
+  assert.deepEqual(orderEditedFrames(['first', 'tail'], ['first']), ['first'])
+  assert.deepEqual(
+    orderEditedFrames(['first', 'tail'], ['new-first', 'tail']),
+    ['new-first', 'tail'],
+  )
+})
+
+function requestLocalVideo(url, method, range) {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(
+      url,
+      { method, headers: range ? { range } : {} },
+      (response) => {
+        const chunks = []
+        response.on('data', (chunk) => chunks.push(chunk))
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode,
+            headers: response.headers,
+            bytes: Buffer.concat(chunks),
+          }),
+        )
+        response.on('error', reject)
+      },
+    )
+    request.on('error', reject)
+    request.end()
+  })
 }

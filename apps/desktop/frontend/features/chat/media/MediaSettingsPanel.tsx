@@ -73,7 +73,7 @@ export function MediaSettingsPanel({
       )}
       {mode === 'i2v' && <p>请在消息中附一张首帧图片，视频会沿用首帧比例。</p>}
       {route?.imageSlots === 'frames' && (
-        <p>将首帧、尾帧按顺序添加到消息附件。只添加一张时用作首帧。</p>
+        <p>可单独设置首帧和尾帧。使用尾帧时需要同时提供首帧。</p>
       )}
       <div className="media-settings-fields">
         {route?.parameters?.map(({ key, label, choices }) => (

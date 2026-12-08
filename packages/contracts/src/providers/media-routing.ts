@@ -94,19 +94,24 @@ const output = z
   })
   .refine((value) => value.url || value.base64, '至少配置一个成品字段')
 
+export const MediaImageInputSchema = z.object({
+  maxImages: z.number().int().min(0).max(4),
+  imageTypes: z
+    .array(z.enum(['image/png', 'image/jpeg', 'image/webp']))
+    .min(1)
+    .max(3)
+    .optional(),
+  imageSlots: z.enum(['references', 'frames']).optional(),
+})
+export type MediaImageInput = z.infer<typeof MediaImageInputSchema>
+
 export const MediaRouteSchema = z
   .strictObject({
     create: z.union([path, z.literal('')]),
     withImages: path.optional(),
     body: z.record(z.string().min(1).max(80), z.json()),
     imageEncoding: z.enum(['data-url', 'base64']).optional(),
-    maxImages: z.number().int().min(0).max(4),
-    imageTypes: z
-      .array(z.enum(['image/png', 'image/jpeg', 'image/webp']))
-      .min(1)
-      .max(3)
-      .optional(),
-    imageSlots: z.enum(['references', 'frames']).optional(),
+    ...MediaImageInputSchema.shape,
     parameters: z.array(parameter).max(18).optional(),
     task: task.optional(),
     output,

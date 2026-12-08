@@ -1,3 +1,4 @@
+import { isRemoteClient } from '../lib/environment'
 import type { DocumentUpload } from '@reflexion-os-studio/runtime-client'
 import type { AssetRef } from '@reflexion-os-studio/runtime-client'
 import type { ImageUpload } from '@reflexion-os-studio/runtime-client'
@@ -27,15 +28,23 @@ export function readAsset(
   }>('asset.read', { assetId })
 }
 
-export function readVideoChunk(
+export function openVideoPreview(
   assetId: string,
-  videoOffset: number,
-): Promise<{
-  asset: AssetRef
-  base64: string | null
-  nextOffset?: number | null
-}> {
-  return request('asset.read', { assetId, videoOffset })
+): Promise<{ url: string; token?: string }> {
+  if (isRemoteClient)
+    return Promise.resolve({
+      url: new URL(
+        'api/video/' + encodeURIComponent(assetId),
+        window.location.href,
+      ).href,
+    })
+  return request('asset.video_preview', { assetId })
+}
+
+export async function releaseVideoPreview(
+  token: string | undefined,
+): Promise<void> {
+  if (token) await request('asset.video_preview.release', { token })
 }
 
 export function deleteAsset(assetId: string): Promise<{ removed: boolean }> {

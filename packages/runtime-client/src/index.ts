@@ -29,6 +29,7 @@ export type {
   MediaOptionKey,
   ModelRouting,
   MediaRoute,
+  MediaImageInput,
   ModelPurpose,
   MediaControl,
 } from '@reflexion-os-studio/contracts'

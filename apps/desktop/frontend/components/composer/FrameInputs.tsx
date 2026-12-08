@@ -1,19 +1,22 @@
 import { useRef } from 'react'
-import type { DraftAttachment } from './useComposerAttachments'
+import type { DraftAttachment, FrameSlot } from './useComposerAttachments'
 
 export function FrameInputs({
   images,
   maxImages,
+  accept,
   disabled,
   onChoose,
 }: {
   images: DraftAttachment[]
   maxImages: number
+  accept: string
   disabled: boolean
-  onChoose: (index: number, file: File) => void
+  onChoose: (slot: FrameSlot, file: File) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
-  const frame = useRef(0)
+  const frame = useRef<FrameSlot>('first')
+  const slots = ['first', 'last'] as const
   return (
     <div className="composer-images" role="group" aria-label="视频关键帧">
       {['首帧', '尾帧'].slice(0, maxImages).map((label, index) => (
@@ -21,19 +24,21 @@ export function FrameInputs({
           type="button"
           key={label}
           className="ghost"
-          disabled={disabled || index > images.length}
+          disabled={disabled}
           onClick={() => {
-            frame.current = index
+            frame.current = slots[index]
             input.current?.click()
           }}
         >
-          {images[index] ? '更换' + label : '添加' + label}
+          {images.some(({ frame }) => frame === slots[index])
+            ? '更换' + label
+            : '添加' + label}
         </button>
       ))}
       <input
         hidden
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept={accept}
         ref={input}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0]

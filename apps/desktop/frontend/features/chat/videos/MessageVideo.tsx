@@ -1,80 +1,75 @@
 import { useEffect, useRef, useState } from 'react'
-import { readVideoChunk } from '../../../api/assets'
+import { openVideoPreview, releaseVideoPreview } from '../../../api/assets'
+
+type Preview = Awaited<ReturnType<typeof openVideoPreview>>
 
 export function MessageVideo({
   assetId,
 }: {
   assetId: string
 }): React.JSX.Element {
-  const [source, setSource] = useState<string | null>(null)
-  const [progress, setProgress] = useState<number | null>(null)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
-  const loader = useRef<AbortController | null>(null)
-  const objectUrl = useRef<string | null>(null)
-  useEffect(
-    () => () => {
-      loader.current?.abort()
-      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
-    },
-    [],
-  )
+  const [preview, setPreview] = useState<Preview>()
+  const player = useRef<HTMLVideoElement>(null)
+  const activeRequest = useRef<AbortController | null>(null)
+  const activePreview = useRef<Preview | undefined>(undefined)
 
-  async function load(): Promise<void> {
-    if (loader.current) return
+  useEffect(() => {
+    return () => {
+      activeRequest.current?.abort()
+      activeRequest.current = null
+      const token = activePreview.current?.token
+      activePreview.current = undefined
+      void releaseVideoPreview(token).catch(() => {})
+    }
+  }, [assetId])
+
+  useEffect(() => {
+    const video = player.current
+    return () => {
+      video?.removeAttribute('src')
+      video?.load()
+    }
+  }, [preview])
+
+  async function load() {
+    if (activeRequest.current) return
     const controller = new AbortController()
-    loader.current = controller
-    setProgress(0)
+    activeRequest.current = controller
+    setLoading(true)
     setError(false)
     try {
-      const chunks: Uint8Array<ArrayBuffer>[] = []
-      let offset = 0
-      while (!controller.signal.aborted) {
-        const { asset, base64, nextOffset } = await readVideoChunk(
-          assetId,
-          offset,
-        )
-        controller.signal.throwIfAborted()
-        if (asset.mimeType !== 'video/mp4' || !base64)
-          throw new Error('视频不可用')
-        // Decode a bounded IPC response and release its Base64 string before the next request.
-        const bytes = Uint8Array.from(atob(base64), (value) =>
-          value.charCodeAt(0),
-        )
-        chunks.push(bytes)
-        const end = offset + bytes.byteLength
-        if (end === asset.size && nextOffset === null) break
-        if (nextOffset !== end || end > asset.size)
-          throw new Error('视频分段校验失败')
-        offset = nextOffset
-        setProgress(Math.floor((offset * 100) / asset.size))
+      const opened = await openVideoPreview(assetId)
+      if (controller.signal.aborted) {
+        void releaseVideoPreview(opened.token).catch(() => {})
+        return
       }
-      controller.signal.throwIfAborted()
-      objectUrl.current = URL.createObjectURL(
-        new Blob(chunks, { type: 'video/mp4' }),
-      )
-      setSource(objectUrl.current)
+      activePreview.current = opened
+      setPreview(opened)
     } catch {
       if (!controller.signal.aborted) setError(true)
     } finally {
-      if (loader.current === controller) {
-        loader.current = null
-        if (!controller.signal.aborted) setProgress(null)
+      if (activeRequest.current === controller) {
+        activeRequest.current = null
+        setLoading(false)
       }
     }
   }
 
-  return source ? (
+  return preview ? (
     <video
+      ref={player}
       controls
       playsInline
       preload="metadata"
-      src={source}
+      src={preview.url}
       aria-label="生成的视频"
       style={{ maxWidth: '100%' }}
       onError={() => {
-        if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
-        objectUrl.current = null
-        setSource(null)
+        activePreview.current = undefined
+        void releaseVideoPreview(preview.token).catch(() => {})
+        setPreview(undefined)
         setError(true)
       }}
     />
@@ -82,11 +77,11 @@ export function MessageVideo({
     <button
       type="button"
       className="ghost"
-      disabled={progress !== null}
+      disabled={loading}
       onClick={() => void load()}
     >
-      {progress !== null
-        ? `加载视频 ${progress}%`
+      {loading
+        ? '正在打开视频…'
         : error
           ? '视频加载失败，重试'
           : '查看生成的视频'}

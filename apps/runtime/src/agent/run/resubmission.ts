@@ -1,3 +1,4 @@
+import { orderEditedFrames } from './frame-edit.js'
 import { resolveMediaOptions } from './media-options.js'
 import type {
   ContentPart,
@@ -146,21 +147,17 @@ export class RunResubmissionService {
     if (!lastUserMessage || lastUserMessage.id !== params.messageId) {
       throw new CommandError('invalid_request', '只能编辑最后一条用户消息')
     }
+    const ids = messageAttachmentIds(params)
     // Omission preserves persisted attachments; [] explicitly removes them.
-    const parts: ContentPart[] =
-      messageAttachmentIds(params) === undefined
+    let parts: ContentPart[] =
+      ids === undefined
         ? [
             ...(content ? [{ type: 'text' as const, text: content }] : []),
             ...lastUserMessage.parts.filter(
               (part) => part.type === 'image' || part.type === 'file',
             ),
           ]
-        : userContentParts(
-            this.store,
-            params.sessionId,
-            content,
-            messageAttachmentIds(params),
-          )
+        : userContentParts(this.store, params.sessionId, content, ids)
     if (parts.length === 0) {
       throw new CommandError('invalid_request', '消息内容或附件不能为空')
     }
@@ -190,6 +187,20 @@ export class RunResubmissionService {
       params.mediaOptions?.purpose,
       content,
     )
+    if (
+      ids &&
+      profile.mediaRoute?.imageSlots === 'frames' &&
+      latestRun?.mediaOptions?.purpose === 'video'
+    ) {
+      const ordered = orderEditedFrames(
+        lastUserMessage.parts
+          .filter((part) => part.type === 'image')
+          .map((part) => part.assetId),
+        ids,
+      )
+      if (ordered !== ids)
+        parts = userContentParts(this.store, params.sessionId, content, ordered)
+    }
     const sampling = resolveSampling(profile)
     const mediaOptions = resolveMediaOptions(
       profile,
