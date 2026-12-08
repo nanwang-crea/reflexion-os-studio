@@ -1,11 +1,16 @@
+import { ModelRoutingFields } from './ModelRoutingFields'
 import { ModelCapabilitiesFields } from './ModelCapabilitiesFields'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   ProviderModel,
   ProviderProfile,
+  ModelPurpose,
+  ModelRouting,
 } from '@reflexion-os-studio/runtime-client'
 import {
   formatFieldFeedbacks,
+  modelPurposes,
+  ModelRoutingSchema,
   validateCommandParams,
 } from '@reflexion-os-studio/runtime-client'
 import {
@@ -25,6 +30,7 @@ export type ModelDraft = Pick<
   | 'contextBudget'
   | 'reasoningEffort'
 > & {
+  routingText: string
   reasoningMode: NonNullable<ProviderModel['reasoningMode']>
   thinkingSupported: boolean | null
   reasoningOptionsText: string
@@ -33,6 +39,7 @@ export type ModelDraft = Pick<
 
 function draftFor(config?: ProviderModel): ModelDraft {
   return {
+    routingText: config?.routing ? JSON.stringify(config.routing, null, 2) : '',
     reasoningMode: config?.reasoningMode ?? 'auto',
     thinkingSupported: config?.thinkingSupported ?? null,
     temperature: config?.temperature == null ? '' : String(config.temperature),
@@ -63,6 +70,7 @@ export function ProviderModelsPanel({
   onSaved: () => Promise<void>
 }): React.JSX.Element {
   const [configs, setConfigs] = useState<ProviderModel[]>([])
+  const [filter, setFilter] = useState<ModelPurpose | 'all'>('all')
   const [model, setModel] = useState(profile.models[0] ?? '')
   const [drafts, setDrafts] = useState(() => new Map<string, ModelDraft>())
   const [loaded, setLoaded] = useState(false)
@@ -98,15 +106,52 @@ export function ProviderModelsPanel({
     }
   }, [providerId])
 
+  const shownModels = models.filter(
+    (item) =>
+      filter === 'all' ||
+      modelPurposes(
+        profile,
+        configs.find((config) => config.model === item)?.routing,
+      ).includes(filter),
+  )
+  const setModelFilter = (value: string) => {
+    const next = value as ModelPurpose | 'all'
+    const available = models.filter(
+      (item) =>
+        next === 'all' ||
+        modelPurposes(
+          profile,
+          configs.find((config) => config.model === item)?.routing,
+        ).includes(next),
+    )
+    setFilter(next)
+    if (!available.includes(model)) setModel(available[0] ?? '')
+  }
   useEffect(() => {
-    if (!models.includes(model)) setModel(models[0] ?? '')
-  }, [models, model])
+    if (filter === 'all' && !models.includes(model)) setModel(models[0] ?? '')
+  }, [models, model, filter])
 
   const config = configs.find((item) => item.model === model)
   const baseline = draftFor(config)
   const draft = drafts.get(model) ?? baseline
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
-  const disabled = busy || !loaded || !model || !profile.models.includes(model)
+  const canChat = !draft.routingText.trim()
+    ? modelPurposes(profile).includes('chat')
+    : (() => {
+        try {
+          return (
+            ModelRoutingSchema.safeParse(JSON.parse(draft.routingText)).data
+              ?.chat !== undefined
+          )
+        } catch {
+          return false
+        }
+      })()
+  const disabled =
+    busy ||
+    !loaded ||
+    !shownModels.includes(model) ||
+    !profile.models.includes(model)
   const updateDraft = (patch: Partial<ModelDraft>) => {
     setDrafts((current) =>
       new Map(current).set(model, {
@@ -133,7 +178,22 @@ export function ProviderModelsPanel({
 
   const persist = async (reset: boolean): Promise<void> => {
     if (busy || !loaded || !model) return
+    let routing: ModelRouting | null = null
+    if (!reset && draft.routingText.trim()) {
+      try {
+        routing = ModelRoutingSchema.parse(JSON.parse(draft.routingText))
+      } catch (caught) {
+        setError(
+          caught instanceof SyntaxError
+            ? '模型协议 JSON 格式无效'
+            : '模型协议校验失败：' +
+                (caught instanceof Error ? caught.message : String(caught)),
+        )
+        return
+      }
+    }
     const payload = {
+      routing,
       providerId,
       model,
       reasoningMode: draft.reasoningMode,
@@ -145,7 +205,9 @@ export function ProviderModelsPanel({
       reasoningEffort: draft.reasoningEffort || null,
       reasoningOptions,
       reasoningEffortSupported:
-        profile.apiFormat !== 'anthropic' && draft.reasoningEffortSupported,
+        canChat &&
+        (routing?.chat ?? profile.apiFormat) !== 'anthropic' &&
+        draft.reasoningEffortSupported,
     }
     const feedback = validateCommandParams('provider.model.configure', {
       requestId: 'preflight',
@@ -163,6 +225,7 @@ export function ProviderModelsPanel({
       else await configureProviderModel(payload)
       const result = await listProviderModels(providerId)
       setConfigs(result.models)
+      setFilter('all')
       setDrafts((current) => {
         const next = new Map(current)
         next.delete(model)
@@ -197,6 +260,20 @@ export function ProviderModelsPanel({
     <section className="provider-page-stack">
       <div className="provider-section">
         <label className="field">
+          按用途筛选
+          <Select
+            aria-label="按用途筛选模型"
+            value={filter}
+            disabled={!loaded || busy}
+            onValueChange={setModelFilter}
+          >
+            <option value="all">全部</option>
+            <option value="chat">对话</option>
+            <option value="image">图片生成</option>
+            <option value="video">视频生成</option>
+          </Select>
+        </label>
+        <label className="field">
           模型
           <Select
             aria-label="配置模型"
@@ -207,9 +284,22 @@ export function ProviderModelsPanel({
               setError(null)
             }}
           >
-            {models.map((item) => (
+            {shownModels.length === 0 && <option value="">无匹配模型</option>}
+            {shownModels.map((item) => (
               <option key={item} value={item}>
                 {item}
+                {' · ' +
+                  modelPurposes(
+                    profile,
+                    configs.find((config) => config.model === item)?.routing,
+                  )
+                    .map(
+                      (purpose) =>
+                        ({ chat: '对话', image: '图片', video: '视频' })[
+                          purpose
+                        ],
+                    )
+                    .join(' / ')}
                 {profile.models.includes(item) ? '' : '（已移出模型列表）'}
               </option>
             ))}
@@ -217,32 +307,43 @@ export function ProviderModelsPanel({
         </label>
         <p className="field-hint">修改仅应用于所选模型。</p>
       </div>
-      <details className="provider-disclosure">
-        <summary>思考能力</summary>
-        <ModelCapabilitiesFields
-          profile={profile}
-          config={config}
-          draft={draft}
-          disabled={busy || !loaded}
-          warning={warning}
-          refreshDisabled={busy || (!loaded && error === null)}
-          onRefresh={() => void refresh()}
-          onChange={updateDraft}
-        />
-      </details>
-      <details className="provider-disclosure">
-        <summary>参数覆盖</summary>
-        <ProviderParametersFields
-          reasoningOptions={reasoningOptions}
-          draft={draft}
-          inherited
-          disabled={busy || !loaded}
-          reasoningDisabled={
-            !draft.reasoningEffortSupported || profile.apiFormat === 'anthropic'
-          }
-          onChange={updateDraft}
-        />
-      </details>
+      <ModelRoutingFields
+        key={model}
+        value={draft.routingText}
+        disabled={disabled}
+        onChange={(routingText) => updateDraft({ routingText })}
+      />
+      {canChat && (
+        <details className="provider-disclosure">
+          <summary>思考能力</summary>
+          <ModelCapabilitiesFields
+            profile={profile}
+            config={config}
+            draft={draft}
+            disabled={busy || !loaded}
+            warning={warning}
+            refreshDisabled={busy || (!loaded && error === null)}
+            onRefresh={() => void refresh()}
+            onChange={updateDraft}
+          />
+        </details>
+      )}
+      {canChat && (
+        <details className="provider-disclosure">
+          <summary>参数覆盖</summary>
+          <ProviderParametersFields
+            reasoningOptions={reasoningOptions}
+            draft={draft}
+            inherited
+            disabled={busy || !loaded}
+            reasoningDisabled={
+              !draft.reasoningEffortSupported ||
+              profile.apiFormat === 'anthropic'
+            }
+            onChange={updateDraft}
+          />
+        </details>
+      )}
       <div className="form-actions provider-save">
         <button
           className="primary"

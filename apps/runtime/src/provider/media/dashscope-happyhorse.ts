@@ -2,12 +2,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   DashScopeVideoJobSchema,
   happyHorseMode,
-  MAX_GENERATED_VIDEO_BYTES,
 } from '@reflexion-os-studio/contracts'
 import { providerEndpoint } from '../endpoint.js'
 import { ProviderError } from '../provider-error.js'
-import type { StreamChatOptions } from '../types.js'
-import { downloadMedia } from './download.js'
+import type { StreamChatOptions, VideoDownload } from '../types.js'
+import { recoverableTask } from './task-recovery.js'
+import { downloadVideo } from './download.js'
 import { readMediaJson, requestMedia } from './transport.js'
 
 type MediaMessage = Extract<
@@ -19,7 +19,7 @@ export async function generateHappyHorse(
   options: StreamChatOptions,
   signal: AbortSignal,
   message: MediaMessage,
-): Promise<Buffer> {
+): Promise<Buffer | VideoDownload> {
   const mode = happyHorseMode(options.model)
   if (!mode)
     throw new ProviderError(
@@ -56,49 +56,57 @@ export async function generateHappyHorse(
       { name: 'X-DashScope-Async', value: 'enable' },
     ],
   }
-  let job = await parseJob(
-    await requestMedia(createOptions, signal, endpoint, {
-      model: options.model,
-      input: {
-        prompt: message.content,
-        ...(image
-          ? {
-              media: [
-                {
-                  type: 'first_frame',
-                  url: 'data:' + image.mimeType + ';base64,' + image.base64,
-                },
-              ],
-            }
-          : {}),
-      },
-      parameters: {
-        resolution,
-        ratio,
-        ...(seconds ? { duration: Number(seconds) } : {}),
-      },
-    }),
-  )
-  const id = job.task_id
+  const payload = {
+    model: options.model,
+    input: {
+      prompt: message.content,
+      ...(image
+        ? {
+            media: [
+              {
+                type: 'first_frame',
+                url: 'data:' + image.mimeType + ';base64,' + image.base64,
+              },
+            ],
+          }
+        : {}),
+    },
+    parameters: {
+      resolution,
+      ratio,
+      ...(seconds ? { duration: Number(seconds) } : {}),
+    },
+  }
+  const recovery = recoverableTask(options, ['dashscope', endpoint, payload])
+  let id = recovery.id
+  let job = id
+    ? undefined
+    : await parseJob(
+        await requestMedia(createOptions, signal, endpoint, payload),
+      )
+  if (!id && job) {
+    id = job.task_id
+    recovery.save(id)
+  }
   const status = new URL(endpoint)
   status.pathname = '/api/v1/tasks/' + id
+  job ??= await parseJob(await requestMedia(options, signal, status.href))
+  if (job.task_id !== id)
+    throw new ProviderError('provider_protocol', '视频任务 ID 不一致')
   while (job.task_status === 'PENDING' || job.task_status === 'RUNNING') {
     await delay(5000, undefined, { signal })
     job = await parseJob(await requestMedia(options, signal, status.href))
     if (job.task_id !== id)
       throw new ProviderError('provider_protocol', '视频任务 ID 不一致')
   }
+  if (job.task_status === 'FAILED' || job.task_status === 'CANCELED')
+    recovery.clear()
   if (job.task_status !== 'SUCCEEDED' || !job.video_url)
     throw new ProviderError(
       'provider',
       'HappyHorse 未返回成功的视频结果（' + job.task_status + '）',
     )
-  return downloadMedia(
-    options,
-    signal,
-    new URL(job.video_url),
-    MAX_GENERATED_VIDEO_BYTES,
-  )
+  return downloadVideo(options, signal, new URL(job.video_url))
 }
 
 async function parseJob(response: Response) {

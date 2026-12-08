@@ -53,12 +53,14 @@ export const assetCommands = {
     params: z.object({
       requestId: RequestIdSchema,
       assetId: z.string().min(1),
+      videoOffset: z.number().int().nonnegative().optional(),
     }),
     // 文本类直返文本；图片返回 base64；不支持预览的 kind 两者皆 null。
     result: z.object({
       asset: AssetRefSchema,
       text: z.string().nullable(),
       base64: z.string().nullable(),
+      nextOffset: z.number().int().positive().nullable().optional(),
     }),
   },
   'asset.delete': {

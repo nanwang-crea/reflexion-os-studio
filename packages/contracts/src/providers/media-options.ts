@@ -1,7 +1,16 @@
 import { z } from 'zod'
+import type { ModelPurpose, MediaRoute } from './media-routing.js'
 import type { ApiFormat } from '../entities/integrations/providers.js'
 
 export const MediaOptionsSchema = z.strictObject({
+  purpose: z.enum(['chat', 'image', 'video']).optional(),
+  parameters: z
+    .record(
+      z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/),
+      z.string().max(80),
+    )
+    .refine((values) => Object.keys(values).length <= 18)
+    .optional(),
   size: z.string().max(16).optional(),
   quality: z.string().max(12).optional(),
   outputFormat: z.string().max(8).optional(),
@@ -11,14 +20,19 @@ export const MediaOptionsSchema = z.strictObject({
   ratio: z.string().max(8).optional(),
 })
 export type MediaOptions = z.infer<typeof MediaOptionsSchema>
-export type MediaOptionKey = keyof MediaOptions
+export type MediaOptionKey = keyof Omit<MediaOptions, 'purpose' | 'parameters'>
 export type MediaControl = { key: MediaOptionKey; choices: readonly string[] }
 
 export function mediaKind(
   format: ApiFormat | undefined,
 ): 'image' | 'video' | undefined {
-  if (format === 'openai-images') return 'image'
-  if (format === 'openai-videos' || format === 'dashscope-happyhorse')
+  if (format === 'openai-images' || format === 'configured-images')
+    return 'image'
+  if (
+    format === 'openai-videos' ||
+    format === 'dashscope-happyhorse' ||
+    format === 'configured-videos'
+  )
     return 'video'
 }
 
@@ -102,10 +116,21 @@ export function invalidMediaOption(
   format: ApiFormat | undefined,
   model: string,
   options: MediaOptions,
-): MediaOptionKey | undefined {
+  route?: MediaRoute,
+): string | undefined {
+  const { purpose, parameters, ...legacy } = options
+  const actual: ModelPurpose = mediaKind(format) ?? 'chat'
+  if (purpose && purpose !== actual) return 'purpose'
+  for (const [key, value] of Object.entries(parameters ?? {}))
+    if (
+      !route?.parameters?.some(
+        (item) => item.key === key && item.choices.includes(value),
+      )
+    )
+      return key
   const controls = mediaControls(format, model)
-  return (Object.keys(options) as MediaOptionKey[]).find((key) => {
-    const value = options[key]
+  return (Object.keys(legacy) as MediaOptionKey[]).find((key) => {
+    const value = legacy[key]
     return (
       value !== undefined &&
       !controls.some(

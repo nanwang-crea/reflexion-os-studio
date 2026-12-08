@@ -8,6 +8,7 @@ export async function readAssetContent(
   dataDir: string,
   path: string,
   limit: number,
+  range?: { offset: number; size: number; length: number },
 ): Promise<Buffer | null> {
   try {
     const info = await lstat(path)
@@ -37,19 +38,25 @@ export async function readAssetContent(
     try {
       const stat = await file.stat()
       if (!stat.isFile() || stat.size > limit) return null
-      const buffer = Buffer.alloc(stat.size + 1)
+      if (range && (stat.size !== range.size || range.offset >= stat.size))
+        return null
+      const end = range
+        ? Math.min(range.length, stat.size - range.offset)
+        : stat.size
+      const buffer = Buffer.alloc(end + (range ? 0 : 1))
+      const offset = range?.offset ?? 0
       let length = 0
       while (length < buffer.length) {
         const { bytesRead } = await file.read(
           buffer,
           length,
           buffer.length - length,
-          length,
+          offset + length,
         )
         if (!bytesRead) break
         length += bytesRead
       }
-      return length === stat.size ? buffer.subarray(0, length) : null
+      return length === end ? buffer.subarray(0, length) : null
     } finally {
       await file.close()
     }

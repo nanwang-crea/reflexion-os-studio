@@ -73,9 +73,11 @@ export function effectiveProviderModel(
   model: string,
   stored: ProviderModel | null,
 ): ProviderModel {
+  const chatFormat = stored?.routing?.chat ?? profile.apiFormat
   const manual = stored != null && stored.reasoningMode !== 'auto'
   const detected =
-    stored?.reasoningCapabilities ?? knownCapabilities(profile, model)
+    stored?.reasoningCapabilities ??
+    knownCapabilities({ ...profile, apiFormat: chatFormat }, model)
   const capabilities: ModelReasoningCapabilities = manual
     ? {
         thinking:
@@ -91,7 +93,8 @@ export function effectiveProviderModel(
   const supported =
     capabilities.effort === true &&
     capabilities.options != null &&
-    profile.apiFormat !== 'anthropic'
+    chatFormat !== 'anthropic' &&
+    (!stored?.routing || Boolean(stored.routing.chat))
   return {
     providerId: profile.id,
     model,

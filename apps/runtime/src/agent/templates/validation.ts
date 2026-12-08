@@ -23,21 +23,26 @@ export function validateRoleTemplate(
   const binding = input.modelBinding
   if (binding?.mode !== 'fixed') return
   const profile = store.providers.get(binding.providerId)
-  if (
-    !profile?.enabled ||
-    !profile.capabilities.includes('chat') ||
-    !profile.models.includes(binding.model)
-  )
+  if (!profile?.enabled || !profile.models.includes(binding.model))
     throw new Error('角色指定的模型不可用，请检查 Provider 配置')
   const config = effectiveProviderModel(
     profile,
     binding.model,
     store.providerModels.get(profile.id, binding.model),
   )
+  const chatFormat = config.routing?.chat ?? profile.apiFormat
+  const canChat = config.routing
+    ? config.routing.chat !== undefined
+    : profile.capabilities.includes('chat')
+  if (!canChat) throw new Error('角色指定的模型不可用，请检查 Provider 配置')
   if (
     binding.reasoningEffort != null &&
-    (!config?.reasoningEffortSupported || profile.apiFormat === 'anthropic')
+    (!config?.reasoningEffortSupported || chatFormat === 'anthropic')
   )
     throw new Error('角色指定的思考等级不受当前模型支持')
-  resolveModelRuntimeConfig(profile, config, binding.reasoningEffort)
+  resolveModelRuntimeConfig(
+    { ...profile, apiFormat: chatFormat },
+    config,
+    binding.reasoningEffort,
+  )
 }

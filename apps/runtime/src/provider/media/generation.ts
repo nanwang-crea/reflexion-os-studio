@@ -5,15 +5,20 @@ import {
   invalidMediaOption,
   mediaKind,
   type ApiFormat,
-  MAX_IMAGE_BYTES,
-  MAX_GENERATED_VIDEO_BYTES,
+  MAX_GENERATED_IMAGE_BYTES,
 } from '@reflexion-os-studio/contracts'
+import { generateConfigured } from './configured-generation.js'
 import { generateHappyHorse } from './dashscope-happyhorse.js'
-import { downloadMedia } from './download.js'
+import { recoverableTask } from './task-recovery.js'
+import { downloadMedia, downloadVideo } from './download.js'
 import { providerEndpoint } from '../endpoint.js'
 import { StreamCallbackError } from '../shared.js'
 import { ProviderError } from '../provider-error.js'
-import type { StreamChatOptions, StreamChatResult } from '../types.js'
+import type {
+  StreamChatOptions,
+  StreamChatResult,
+  VideoDownload,
+} from '../types.js'
 import { readMediaJson, requestMedia } from './transport.js'
 
 export async function generateMedia(
@@ -22,7 +27,7 @@ export async function generateMedia(
 ): Promise<StreamChatResult> {
   const video = mediaKind(format) === 'video'
   const media = options.mediaOptions ?? {}
-  if (invalidMediaOption(format, options.model, media))
+  if (invalidMediaOption(format, options.model, media, options.mediaRoute))
     throw new ProviderError('configuration', '所选模型不支持当前生成参数')
   const timeout = AbortSignal.timeout(
     options.timeoutMs ?? (video ? 900_000 : 180_000),
@@ -44,6 +49,20 @@ export async function generateMedia(
     toolCalls: [],
   }
   try {
+    if (format === 'configured-images' || format === 'configured-videos') {
+      if (!options.mediaRoute)
+        throw new ProviderError('configuration', '模型缺少生成协议')
+      const result = await generateConfigured(
+        options,
+        signal,
+        message,
+        options.mediaRoute,
+        video,
+      )
+      return result.video
+        ? withVideo(completed, result.video)
+        : { ...completed, generatedImages: result.images }
+    }
     if (format === 'dashscope-happyhorse') {
       return withVideo(
         completed,
@@ -64,7 +83,7 @@ export async function generateMedia(
         mode: options.endpointMode,
         version: 'root',
       })
-      const response = await requestMedia(options, signal, endpoint, {
+      const payload = {
         ...body,
         size: media.size,
         seconds: media.seconds,
@@ -76,11 +95,25 @@ export async function generateMedia(
               },
             }
           : {}),
-      })
-      let job = await parseVideoJob(response)
+      }
+      const recovery = recoverableTask(options, [format, endpoint, payload])
+      let jobId = recovery.id
+      let job = jobId
+        ? undefined
+        : await parseVideoJob(
+            await requestMedia(options, signal, endpoint, payload),
+          )
+      if (!jobId && job) {
+        jobId = job.id
+        recovery.save(jobId)
+      }
       const status = new URL(endpoint)
-      status.pathname = status.pathname.replace(/\/+$/, '') + '/' + job.id
-      const jobId = job.id
+      status.pathname = status.pathname.replace(/\/+$/, '') + '/' + jobId
+      job ??= await parseVideoJob(
+        await requestMedia(options, signal, status.href),
+      )
+      if (job.id !== jobId)
+        throw new ProviderError('provider_protocol', '视频任务 ID 不一致')
       while (job.status === 'queued' || job.status === 'in_progress') {
         await delay(2500, undefined, { signal })
         job = await parseVideoJob(
@@ -89,15 +122,12 @@ export async function generateMedia(
         if (job.id !== jobId)
           throw new ProviderError('provider_protocol', '视频任务 ID 不一致')
       }
-      if (job.status !== 'completed')
+      if (job.status !== 'completed') {
+        recovery.clear()
         throw new ProviderError('provider', '供应商未能完成视频生成')
+      }
       status.pathname += '/content'
-      const bytes = await downloadMedia(
-        options,
-        signal,
-        status,
-        MAX_GENERATED_VIDEO_BYTES,
-      )
+      const bytes = await downloadVideo(options, signal, status)
       return withVideo(completed, bytes)
     }
     const resource = images.length ? 'images/edits' : 'images/generations'
@@ -152,10 +182,10 @@ export async function generateMedia(
                 options,
                 signal,
                 new URL(image.url),
-                MAX_IMAGE_BYTES,
+                MAX_GENERATED_IMAGE_BYTES,
               )
             ).toString('base64')
-      if (Buffer.byteLength(base64, 'base64') > MAX_IMAGE_BYTES)
+      if (Buffer.byteLength(base64, 'base64') > MAX_GENERATED_IMAGE_BYTES)
         throw new ProviderError('provider_protocol', '生成图片超过大小上限')
       generatedImages.push(base64)
     }
@@ -182,7 +212,12 @@ async function parseVideoJob(response: Response) {
   return parsed.data
 }
 
-function withVideo(result: StreamChatResult, bytes: Buffer): StreamChatResult {
+function withVideo(
+  result: StreamChatResult,
+  bytes: Buffer | VideoDownload,
+): StreamChatResult {
+  if (!Buffer.isBuffer(bytes))
+    return { ...result, generatedVideoDownload: bytes }
   if (bytes.byteLength < 16 || bytes.toString('ascii', 4, 8) !== 'ftyp')
     throw new ProviderError(
       'provider_protocol',

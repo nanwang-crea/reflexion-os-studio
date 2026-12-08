@@ -233,3 +233,31 @@ test('invalid or unavailable preference storage falls back without blocking sele
     ),
   )
 })
+
+test('one model can appear in dialogue and generation without ambiguous selection keys', () => {
+  const options = modelOptionsFor(
+    [provider],
+    [
+      {
+        ...configs[0],
+        routing: {
+          version: 1,
+          chat: 'openai-responses',
+          image: {
+            create: 'images',
+            body: {},
+            maxImages: 0,
+            output: { url: 'result.url' },
+          },
+        },
+      },
+    ],
+  ).filter(({ label }) => label === 'a')
+  assert.deepEqual(
+    options.map(({ purpose }) => purpose),
+    ['chat', 'image'],
+  )
+  assert.notEqual(options[0].key, options[1].key)
+  assert.equal(options[1].format, 'configured-images')
+  assert.equal(options[1].reasoningEffortSupported, false)
+})

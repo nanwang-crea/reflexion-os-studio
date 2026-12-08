@@ -4,6 +4,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   ImageUploadSchema,
+  GeneratedImageUploadSchema,
+  MAX_GENERATED_IMAGE_BYTES,
   MAX_IMAGE_BYTES,
   type ImageUpload,
   type AssetRef,
@@ -19,7 +21,10 @@ export async function uploadImageAsset(
   raw: ImageUpload,
   generated?: { runId: string; metadata: Record<string, unknown> },
 ): Promise<AssetRef> {
-  const parsed = ImageUploadSchema.safeParse(raw)
+  const limit = generated ? MAX_GENERATED_IMAGE_BYTES : MAX_IMAGE_BYTES
+  const parsed = (
+    generated ? GeneratedImageUploadSchema : ImageUploadSchema
+  ).safeParse(raw)
   if (!parsed.success)
     throw new CommandError('invalid_request', '图片格式或大小无效')
   const input = parsed.data
@@ -31,11 +36,8 @@ export async function uploadImageAsset(
   const session = store.sessions.get(input.sessionId)
   if (!session) throw new CommandError('not_found', '会话不存在')
   const content = Buffer.from(input.base64, 'base64')
-  if (
-    content.length > MAX_IMAGE_BYTES ||
-    content.toString('base64') !== input.base64
-  ) {
-    throw new CommandError('invalid_request', '图片过大或编码无效（上限 4MB）')
+  if (content.length > limit || content.toString('base64') !== input.base64) {
+    throw new CommandError('invalid_request', '图片过大或编码无效')
   }
   const mimeType = detectImageMime(content)
   if (!mimeType || mimeType !== input.mimeType) {

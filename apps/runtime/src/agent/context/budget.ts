@@ -5,6 +5,7 @@ import {
 } from '@reflexion-os-studio/agent-core'
 import type {
   ApiFormat,
+  MediaRoute,
   ProviderHeader,
   ReasoningEffort,
   ToolSpec,
@@ -26,6 +27,8 @@ export interface ProviderRuntimeConfig {
   model: string
   /** API 协议格式；缺失时向后兼容为 'openai-chat'。 */
   apiFormat?: ApiFormat
+  mediaRoute?: MediaRoute
+  mediaCredentialRef?: string
   headers?: ProviderHeader[]
   /** 缺省由服务端决定。 */
   temperature?: number

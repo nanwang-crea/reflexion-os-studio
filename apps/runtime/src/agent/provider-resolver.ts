@@ -1,5 +1,13 @@
 import { effectiveProviderModel } from '../provider/models/capabilities.js'
-import { DEFAULT_REASONING_OPTIONS } from '@reflexion-os-studio/contracts'
+import {
+  DEFAULT_REASONING_OPTIONS,
+  IMAGE_GENERATION_COMMAND,
+  VIDEO_GENERATION_COMMAND,
+  configuredFormat,
+  modelPurposes,
+  type MediaRoute,
+  type ModelPurpose,
+} from '@reflexion-os-studio/contracts'
 import type {
   ProviderProfile,
   ProviderModel,
@@ -9,8 +17,12 @@ import { loadSecret } from '../secrets.js'
 import type { Store } from '../store/index.js'
 import { CommandError } from './errors.js'
 
+export type EffectiveProviderProfile = ProviderProfile & {
+  mediaRoute?: MediaRoute
+}
+
 export interface ResolvedProvider {
-  profile: ProviderProfile
+  profile: EffectiveProviderProfile
   apiKey: string
   model: string
 }
@@ -21,6 +33,8 @@ export function resolveProvider(
   providerId?: string,
   model?: string,
   requestedReasoningEffort?: ReasoningEffort | null,
+  purpose?: ModelPurpose,
+  content?: string,
 ): ResolvedProvider {
   const profile = providerId
     ? store.providers.get(providerId)
@@ -58,11 +72,26 @@ export function resolveProvider(
     resolvedModel,
     store.providerModels.get(profile.id, resolvedModel),
   )
-  const effectiveProfile = resolveModelRuntimeConfig(
-    profile,
+  const routing = config.routing
+  const command = content?.trimStart().split(/\s+/, 1)[0]
+  const requested =
+    command === IMAGE_GENERATION_COMMAND
+      ? routing?.chat === 'openai-responses' && !routing.image
+        ? 'chat'
+        : 'image'
+      : command === VIDEO_GENERATION_COMMAND
+        ? 'video'
+        : purpose
+  const use = requested ?? modelPurposes(profile, routing)[0]
+  const apiFormat = routing && configuredFormat(use, routing)
+  if (routing && !apiFormat)
+    throw new CommandError('invalid_request', '所选模型未配置此用途')
+  const effectiveProfile: EffectiveProviderProfile = resolveModelRuntimeConfig(
+    apiFormat ? { ...profile, apiFormat } : profile,
     config,
     requestedReasoningEffort,
   )
+  if (routing && use !== 'chat') effectiveProfile.mediaRoute = routing[use]
   return { profile: effectiveProfile, apiKey, model: resolvedModel }
 }
 

@@ -141,6 +141,8 @@ export class ChatAgent {
       params.providerId,
       params.model,
       params.reasoningEffort,
+      params.mediaOptions?.purpose,
+      params.content,
     )
     const mediaOptions = resolveMediaOptions(
       profile,
@@ -279,6 +281,8 @@ export class ChatAgent {
       params.providerId,
       params.model,
       params.reasoningEffort,
+      params.mediaOptions?.purpose,
+      params.content,
     )
     const sampling = resolveSampling(profile)
     const mediaOptions = resolveMediaOptions(

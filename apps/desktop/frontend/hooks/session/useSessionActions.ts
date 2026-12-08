@@ -1,3 +1,4 @@
+import { parseModelBinding } from './model-binding'
 import { deleteAsset } from '../../api/assets'
 import { uploadMessageFiles } from '../../features/chat/attachments/upload-message-files'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
@@ -181,13 +182,8 @@ export function useSessionActions(deps: SessionActionsDeps): {
     images: File[] = [],
   ): Promise<void> => {
     deps.setNotice(null)
-    // 模型选择形如 `${providerId}::${model}`；未选择时由 Runtime 回退默认。
-    const modelKey = deps.selectedModelKey
-    const separator = modelKey ? modelKey.indexOf('::') : -1
-    const providerId =
-      modelKey && separator > 0 ? modelKey.slice(0, separator) : undefined
-    const model =
-      modelKey && separator > 0 ? modelKey.slice(separator + 2) : undefined
+    const { providerId, model, purpose } =
+      parseModelBinding(deps.selectedModelKey) ?? {}
     // 队列/即时发送都携带档位快照（badge 与实际执行一致）。
     const permissionPreset = deps.permissionPreset
     let accepted = false
@@ -207,7 +203,8 @@ export function useSessionActions(deps: SessionActionsDeps): {
           providerId,
           model,
           reasoningEffort: deps.requestedReasoningEffort,
-          mediaOptions: deps.mediaOptions,
+          mediaOptions:
+            deps.mediaOptions ?? (purpose ? { purpose } : undefined),
           permissionPreset,
           agentTemplateId,
           attachmentAssetIds,
@@ -267,8 +264,7 @@ export function useSessionActions(deps: SessionActionsDeps): {
   ): Promise<void> => {
     const sessionId = deps.activeSessionId
     if (!sessionId) return
-    const modelKey = deps.selectedModelKey
-    const separator = modelKey ? modelKey.indexOf('::') : -1
+    const binding = parseModelBinding(deps.selectedModelKey)
     let uploadedImageIds: string[] = []
     let accepted = false
     try {
@@ -279,12 +275,12 @@ export function useSessionActions(deps: SessionActionsDeps): {
         messageId,
         content,
         attachmentAssetIds: [...attachmentAssetIds, ...uploadedImageIds],
-        providerId:
-          modelKey && separator > 0 ? modelKey.slice(0, separator) : undefined,
+        providerId: binding?.providerId,
         reasoningEffort: deps.requestedReasoningEffort,
-        mediaOptions: deps.mediaOptions,
-        model:
-          modelKey && separator > 0 ? modelKey.slice(separator + 2) : undefined,
+        mediaOptions:
+          deps.mediaOptions ??
+          (binding?.purpose ? { purpose: binding.purpose } : undefined),
+        model: binding?.model,
         permissionPreset: deps.permissionPreset,
       })
       accepted = true
@@ -315,17 +311,21 @@ export function useSessionActions(deps: SessionActionsDeps): {
       )
     if (!lastFinishedBadly) return
     try {
-      const modelKey = deps.selectedModelKey
-      const separator = modelKey ? modelKey.indexOf('::') : -1
+      const binding = parseModelBinding(deps.selectedModelKey)
+      const switchedPurpose =
+        binding?.purpose &&
+        binding.purpose !== lastFinishedBadly.mediaOptions?.purpose
       await chatApi.retryRun({
         runId: lastFinishedBadly.id,
         permissionPreset: deps.permissionPreset,
-        providerId:
-          modelKey && separator > 0 ? modelKey.slice(0, separator) : undefined,
+        providerId: binding?.providerId,
         reasoningEffort: deps.requestedReasoningEffort,
-        mediaOptions: deps.retryMediaOptions,
-        model:
-          modelKey && separator > 0 ? modelKey.slice(separator + 2) : undefined,
+        mediaOptions:
+          deps.retryMediaOptions ??
+          (switchedPurpose
+            ? (deps.mediaOptions ?? { purpose: binding.purpose })
+            : undefined),
+        model: binding?.model,
       })
       await deps.refreshSessionData(deps.activeSessionId)
     } catch (error) {

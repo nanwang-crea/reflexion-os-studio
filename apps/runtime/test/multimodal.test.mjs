@@ -41,6 +41,8 @@ import {
 import {
   CommandSchemaRegistry,
   MAX_IMAGE_BYTES,
+  MEDIA_PRESETS,
+  VIDEO_PREVIEW_CHUNK_BYTES,
 } from '@reflexion-os-studio/contracts'
 
 const png =
@@ -915,3 +917,195 @@ test('HappyHorse uses the native async task endpoint and model-specific video fi
   )
   assert.equal(requests.length, 5)
 })
+
+test('configured image generation keeps JSON reference images and persists previews', async (t) => {
+  const { store, assets, session } = fixture(t)
+  const reference = await assets.uploadImage(upload(session.id))
+  const image = Buffer.concat([
+    Buffer.from(png, 'base64'),
+    Buffer.alloc(MAX_IMAGE_BYTES),
+  ]).toString('base64')
+  const routing = MEDIA_PRESETS.seedream.image
+  const provider = {
+    apiFormat: 'configured-images',
+    apiKey: 'synthetic',
+    baseUrl: 'https://mock.invalid/api/v3',
+    model: 'seedream-test',
+    mediaRoute: routing,
+  }
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(String(url), 'https://mock.invalid/api/v3/images/generations')
+    assert.deepEqual(JSON.parse(init.body), {
+      model: 'seedream-test',
+      prompt: '生成一张参考图',
+      image: 'data:image/png;base64,' + png,
+      watermark: false,
+    })
+    return Response.json({ data: [{ b64_json: image }] })
+  })
+  const run = store.runs.create({
+    sessionId: session.id,
+    providerId: null,
+    model: provider.model,
+    mediaOptions: { purpose: 'image', parameters: { watermark: 'false' } },
+  })
+  const prompt = '生成一张参考图'
+  store.messages.create({
+    sessionId: session.id,
+    runId: run.id,
+    role: 'user',
+    content: prompt,
+    parts: userContentParts(store, session.id, prompt, [reference.assetId]),
+    status: 'completed',
+  })
+  const reply = await executeConfiguredMedia(store, session.id, run, provider)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(store.runs.get(run.id).status, 'completed')
+  assert.equal(reply.parts[0].type, 'image')
+  const saved = await assets.read(reply.parts[0].assetId)
+  assert.equal(saved.base64, image)
+  assert.equal(saved.asset.mimeType, 'image/png')
+})
+
+test('configured video resumes the persisted vendor task and previews assets over 16 MiB', async (t) => {
+  const { store, session } = fixture(t)
+  const frames = [
+    await new AssetService(store, store.dataDir).uploadImage(
+      upload(session.id),
+    ),
+    await new AssetService(store, store.dataDir).uploadImage(
+      upload(session.id, { fileName: 'last.png' }),
+    ),
+  ]
+  const provider = {
+    apiFormat: 'configured-videos',
+    apiKey: 'synthetic',
+    baseUrl: 'https://mock.invalid',
+    model: 'kling-test',
+    mediaRoute: MEDIA_PRESETS.klingVideo.video,
+    mediaCredentialRef: 'profile-version',
+  }
+  const mediaOptions = { purpose: 'video', parameters: { duration: '10' } }
+  const bytes = Buffer.alloc(17 * 1024 * 1024 + 33, 1)
+  bytes.write('ftyp', 4)
+  const requests = []
+  let disconnect = true
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const path = new URL(url).pathname
+    requests.push([path, init.method])
+    if (init.method === 'POST') {
+      assert.deepEqual(JSON.parse(init.body), {
+        model_name: 'kling-test',
+        prompt: '用两张关键帧生成视频',
+        image: png,
+        image_tail: png,
+        duration: '10',
+      })
+      return Response.json({ code: 0, data: { task_id: 'job-1' } })
+    }
+    if (disconnect) return new Response(null, { status: 503 })
+    if (path === '/video.mp4') return new Response(bytes)
+    return Response.json({
+      code: 0,
+      data: {
+        task_id: 'job-1',
+        task_status: 'succeed',
+        task_result: { videos: [{ url: 'https://mock.invalid/video.mp4' }] },
+      },
+    })
+  })
+  const first = store.runs.create({
+    sessionId: session.id,
+    providerId: null,
+    model: provider.model,
+    mediaOptions,
+  })
+  const prompt = '用两张关键帧生成视频'
+  store.messages.create({
+    sessionId: session.id,
+    runId: first.id,
+    role: 'user',
+    content: prompt,
+    parts: userContentParts(
+      store,
+      session.id,
+      prompt,
+      frames.map(({ assetId }) => assetId),
+    ),
+    status: 'completed',
+  })
+  await executeConfiguredMedia(store, session.id, first, provider)
+  assert.equal(store.runs.get(first.id).status, 'failed')
+  assert.equal(store.runs.getMediaJob(first.id).id, 'job-1')
+
+  disconnect = false
+  const reopened = new Store(store.dataDir)
+  try {
+    const retry = reopened.runs.create({
+      sessionId: session.id,
+      providerId: null,
+      model: provider.model,
+      mediaOptions,
+      retryOfRunId: first.id,
+    })
+    const reply = await executeConfiguredMedia(
+      reopened,
+      session.id,
+      retry,
+      provider,
+    )
+    assert.equal(reopened.runs.get(retry.id).status, 'completed')
+    assert.deepEqual(requests, [
+      ['/v1/videos/image2video', 'POST'],
+      ['/v1/videos/image2video/job-1', 'GET'],
+      ['/v1/videos/image2video/job-1', 'GET'],
+      ['/video.mp4', 'GET'],
+    ])
+    const [part] = reply.parts
+    assert.equal(part.type, 'video')
+    const assets = new AssetService(reopened, reopened.dataDir)
+    let offset = 0
+    while (true) {
+      const chunk = await assets.read(part.assetId, offset)
+      assert.equal(chunk.asset.size, bytes.length)
+      assert.deepEqual(
+        Buffer.from(chunk.base64, 'base64'),
+        bytes.subarray(offset, offset + VIDEO_PREVIEW_CHUNK_BYTES),
+      )
+      if (chunk.nextOffset === null) break
+      offset = chunk.nextOffset
+    }
+  } finally {
+    reopened.close()
+  }
+})
+
+async function executeConfiguredMedia(store, sessionId, run, provider) {
+  const assistant = store.messages.create({
+    sessionId,
+    runId: run.id,
+    role: 'assistant',
+    content: '',
+    status: 'pending',
+  })
+  await new RunRunner(store).execute({
+    run,
+    provider,
+    buildHistory: async () =>
+      assert.fail('media generation must not use chat history'),
+    registry: new ToolRegistry(),
+    workspaceRoot: null,
+    gate: new PermissionGate({
+      preset: 'workspace-read',
+      hasWorkspace: false,
+      approvalOverride: 'default',
+      dangerActive: () => false,
+    }),
+    approvals: new ApprovalGateway(),
+    settings: { maxTurns: 2 },
+    controller: new AbortController(),
+    emitter: new RunEventEmitter(run.id, () => {}),
+    firstAssistantMessage: assistant,
+  })
+  return store.messages.get(assistant.id)
+}

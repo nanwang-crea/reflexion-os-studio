@@ -5,6 +5,7 @@ import type {
 } from '@reflexion-os-studio/contracts'
 import {
   ModelReasoningCapabilitiesSchema,
+  ModelRoutingSchema,
   ReasoningEffortSchema,
   ReasoningOptionsSchema,
   DEFAULT_REASONING_OPTIONS,
@@ -37,6 +38,7 @@ export class ProviderModelStore {
   upsert(input: {
     providerId: string
     model: string
+    routing?: ProviderModel['routing'] | null
     temperature?: number | null
     maxTokens?: number | null
     contextWindow?: number | null
@@ -68,8 +70,8 @@ export class ProviderModelStore {
       .prepare(
         `INSERT INTO provider_models
           (provider_id, model, temperature, max_tokens, context_window, context_budget,
-           reasoning_effort, reasoning_effort_supported, reasoning_options_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           reasoning_effort, reasoning_effort_supported, reasoning_options_json, routing_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(provider_id, model) DO UPDATE SET
            temperature = excluded.temperature,
            max_tokens = excluded.max_tokens,
@@ -78,6 +80,7 @@ export class ProviderModelStore {
            reasoning_effort = excluded.reasoning_effort,
            reasoning_effort_supported = excluded.reasoning_effort_supported,
            reasoning_options_json = excluded.reasoning_options_json,
+           routing_json = excluded.routing_json,
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -106,6 +109,9 @@ export class ProviderModelStore {
             ? 1
             : 0,
         JSON.stringify(reasoningOptions),
+        input.routing === null
+          ? null
+          : (JSON.stringify(input.routing ?? existing?.routing) ?? null),
         updatedAt,
       )
     this.db
@@ -175,6 +181,9 @@ export class ProviderModelStore {
     return {
       providerId: String(row.provider_id),
       model: String(row.model),
+      routing: row.routing_json
+        ? ModelRoutingSchema.parse(JSON.parse(String(row.routing_json)))
+        : undefined,
       temperature: readProviderNumber('temperature', row.temperature),
       maxTokens: readProviderNumber('maxTokens', row.max_tokens),
       contextWindow: readProviderNumber('contextWindow', row.context_window),

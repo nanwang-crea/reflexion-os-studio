@@ -4,7 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { CommandSchemaRegistry } from '@reflexion-os-studio/contracts'
+import {
+  CommandSchemaRegistry,
+  MEDIA_PRESETS,
+  ModelRoutingSchema,
+} from '@reflexion-os-studio/contracts'
 import { Store } from '../dist/store/index.js'
 import { SCHEMA } from '../dist/store/schema.js'
 import {
@@ -496,5 +500,64 @@ test('model contract rejects empty and duplicate options', () => {
       ],
     }).success,
     false,
+  )
+})
+
+test('versioned media profiles resolve individual model purposes under one connection', (t) => {
+  const { store, profile } = fixture(t)
+  for (const preset of Object.values(MEDIA_PRESETS))
+    assert.equal(ModelRoutingSchema.safeParse(preset).success, true)
+  const routing = {
+    ...MEDIA_PRESETS.seedance,
+    ...MEDIA_PRESETS.seedream,
+    chat: 'openai-responses',
+  }
+  const command = providerModelCommandHandlers['provider.model.configure']
+  const params = { requestId: 'media', providerId: profile.id, model: 'a' }
+  command({ ...params, routing }, { store })
+  assert.equal(
+    resolveProvider(store, profile.id, 'a').profile.apiFormat,
+    'openai-responses',
+  )
+  assert.equal(
+    resolveProvider(store, profile.id, 'a', undefined, 'image').profile
+      .apiFormat,
+    'configured-images',
+  )
+  assert.equal(
+    resolveProvider(
+      store,
+      profile.id,
+      'a',
+      undefined,
+      undefined,
+      '/video 提示词',
+    ).profile.mediaRoute.create,
+    'contents/generations/tasks',
+  )
+  assert.equal(
+    resolveProvider(store, profile.id, 'b').profile.apiFormat,
+    'openai-chat',
+  )
+  assert.equal(
+    ModelRoutingSchema.safeParse({
+      version: 1,
+      video: { ...routing.video, create: 'https://foreign.invalid' },
+    }).success,
+    false,
+  )
+  command(
+    { ...params, routing: { version: 1, chat: 'openai-responses' } },
+    { store },
+  )
+  assert.equal(
+    resolveProvider(store, profile.id, 'a', undefined, 'chat', '/image 提示词')
+      .profile.apiFormat,
+    'openai-responses',
+  )
+  command({ ...params, routing: null }, { store })
+  assert.equal(
+    resolveProvider(store, profile.id, 'a').profile.apiFormat,
+    'openai-chat',
   )
 })

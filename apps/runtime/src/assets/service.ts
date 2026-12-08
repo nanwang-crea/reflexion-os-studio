@@ -2,6 +2,9 @@ import { uploadDocumentAsset } from './documents/upload.js'
 import {
   DocumentExtractionSchema,
   MAX_GENERATED_VIDEO_BYTES,
+  MAX_GENERATED_IMAGE_BYTES,
+  MAX_STREAMED_VIDEO_BYTES,
+  VIDEO_PREVIEW_CHUNK_BYTES,
   type DocumentUpload,
 } from '@reflexion-os-studio/contracts'
 import { readAssetContent } from './content.js'
@@ -255,7 +258,13 @@ export class AssetService {
   /** 文本直接返回，支持预览的媒体返回 base64。 */
   async read(
     assetId: string,
-  ): Promise<{ asset: AssetRef; text: string | null; base64: string | null }> {
+    videoOffset?: number,
+  ): Promise<{
+    asset: AssetRef
+    text: string | null
+    base64: string | null
+    nextOffset?: number | null
+  }> {
     const asset = this.store.assetStore.get(assetId)
     if (asset === null) {
       throw new CommandError('not_found', `asset not found: ${assetId}`)
@@ -275,12 +284,43 @@ export class AssetService {
     }
     const isGeneratedVideo =
       asset.kind === 'video' && asset.metadata.type === 'generated-video'
+    if (videoOffset !== undefined) {
+      if (
+        !isGeneratedVideo ||
+        asset.mimeType !== 'video/mp4' ||
+        videoOffset >= asset.size
+      )
+        throw new CommandError('invalid_request', '视频预览分段无效')
+      const chunk = await readAssetContent(
+        this.dataDir,
+        this.contentPath(asset),
+        MAX_STREAMED_VIDEO_BYTES,
+        {
+          offset: videoOffset,
+          size: asset.size,
+          length: VIDEO_PREVIEW_CHUNK_BYTES,
+        },
+      )
+      if (chunk === null)
+        throw new CommandError('not_found', '视频预览数据不可用')
+      const next = videoOffset + chunk.length
+      return {
+        asset,
+        text: null,
+        base64: chunk.toString('base64'),
+        nextOffset: next < asset.size ? next : null,
+      }
+    }
     if (asset.kind === 'video' && !isGeneratedVideo)
       return { asset, text: null, base64: null }
+    const imageLimit =
+      asset.metadata.type === 'generated-image'
+        ? MAX_GENERATED_IMAGE_BYTES
+        : MAX_IMAGE_BYTES
     const limit = isGeneratedVideo
       ? MAX_GENERATED_VIDEO_BYTES
       : asset.kind === 'image'
-        ? MAX_IMAGE_BYTES
+        ? imageLimit
         : MAX_TEXT_BYTES
     const content = await readAssetContent(
       this.dataDir,
@@ -297,7 +337,7 @@ export class AssetService {
     if (isGeneratedVideo)
       return { asset, text: null, base64: content.toString('base64') }
     if (asset.kind === 'image') {
-      if (content.byteLength > MAX_IMAGE_BYTES) {
+      if (content.byteLength > imageLimit) {
         return { asset, text: null, base64: null }
       }
       return { asset, text: null, base64: content.toString('base64') }

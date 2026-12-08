@@ -1,3 +1,4 @@
+import { modelPurposes } from '@reflexion-os-studio/contracts'
 import type { CommandHandler, CommandContext } from '../../command-utils.js'
 import { CommandError } from '../../agent/errors.js'
 function service(ctx: CommandContext) {
@@ -11,11 +12,17 @@ export const remoteCommandHandlers: Record<string, CommandHandler> = {
       .list()
       .filter((provider) => provider.enabled)
       .flatMap((provider) =>
-        provider.models.map((model) => ({
-          providerId: provider.id,
-          providerName: provider.name,
-          model,
-        })),
+        provider.models.flatMap((model) =>
+          modelPurposes(
+            provider,
+            store.providerModels.get(provider.id, model)?.routing,
+          ).map((purpose) => ({
+            providerId: provider.id,
+            providerName: provider.name,
+            model,
+            purpose,
+          })),
+        ),
       ),
   }),
   'remote.status': (_p, ctx) => service(ctx).status(),

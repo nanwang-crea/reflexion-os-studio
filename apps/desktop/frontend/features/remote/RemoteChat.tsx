@@ -1,3 +1,4 @@
+import { modelBindingKey } from '../../hooks/session/model-binding'
 import { ChatView } from '../chat/ChatView'
 import { OperationHost } from '../../components/operations/OperationHost'
 import { useRemoteSession } from './useRemoteSession'
@@ -112,7 +113,8 @@ export function RemoteChat({
         dangerLease={state.dangerLease}
         onDisableDanger={actions.disableDanger}
         modelOptions={actions.models.map((item) => ({
-          key: `${item.providerId}::${item.model}`,
+          key: modelBindingKey(item.providerId, item.model, item.purpose),
+          purpose: item.purpose,
           label: item.model,
           group: item.providerName,
         }))}

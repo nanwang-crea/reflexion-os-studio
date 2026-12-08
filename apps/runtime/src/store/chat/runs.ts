@@ -23,6 +23,31 @@ export class RunStore {
       .map((row) => this.toRun(row as Row))
   }
 
+  getMediaJob(runId: string): { fingerprint: string; id: string } | undefined {
+    const row = this.db
+      .prepare('SELECT media_job_json FROM runs WHERE id = ?')
+      .get(runId)
+    if (!row?.media_job_json) return
+    const job = JSON.parse(String(row.media_job_json)) as {
+      fingerprint: string
+      id: string
+    }
+    if (
+      /^[0-9a-f]{64}$/.test(job.fingerprint) &&
+      /^[a-zA-Z0-9_-]{1,256}$/.test(job.id)
+    )
+      return job
+  }
+
+  setMediaJob(
+    runId: string,
+    job: { fingerprint: string; id: string } | null,
+  ): void {
+    this.db
+      .prepare('UPDATE runs SET media_job_json = ? WHERE id = ?')
+      .run(job ? JSON.stringify(job) : null, runId)
+  }
+
   create(input: {
     sessionId: string
     providerId: string | null

@@ -28,6 +28,7 @@ import { ChildLimitError } from '../errors.js'
 import { normalizeContent } from '../context/resource-links.js'
 import type { RunExecutionState, TurnDraft } from './run-state.js'
 import { persistGeneratedVideo } from '../../assets/videos/generated.js'
+import { mediaTaskFor } from './media-task.js'
 import { persistGeneratedImages } from './image-generation.js'
 
 export interface ModelTurnInput {
@@ -127,6 +128,11 @@ export async function executeModelTurn(
         apiKey: provider.apiKey,
         model: provider.model,
         mediaOptions: run.mediaOptions,
+        mediaRoute: provider.mediaRoute,
+        streamVideo: input.generateMedia,
+        mediaTask: input.generateMedia
+          ? mediaTaskFor(store, run, provider.mediaCredentialRef)
+          : undefined,
         headers: provider.headers,
         messages: await resolveModelImages(
           store,
@@ -351,6 +357,7 @@ export async function executeModelTurn(
       normalized.parts,
       result.providerContinuation,
     )
+  const generatedVideo = result.generatedVideoDownload ?? result.generatedVideo
   if (result.generatedImages) {
     await persistGeneratedImages(
       store,
@@ -362,17 +369,11 @@ export async function executeModelTurn(
         persistMessage()
       },
     )
-  } else if (result.generatedVideo) {
-    await persistGeneratedVideo(
-      store,
-      run,
-      result.generatedVideo,
-      signal,
-      (part) => {
-        normalized.parts.push(part)
-        persistMessage()
-      },
-    )
+  } else if (generatedVideo) {
+    await persistGeneratedVideo(store, run, generatedVideo, signal, (part) => {
+      normalized.parts.push(part)
+      persistMessage()
+    })
   } else persistMessage()
   // length 是已完成模型轮而非 Run 完成：照常发 message.completed(length)。
   emitter.next({

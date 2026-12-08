@@ -186,6 +186,41 @@ test('fixed model is resolved explicitly; unavailable configuration never falls 
   )
 })
 
+test('fixed roles reject generation-only model overrides under a chat provider', (t) => {
+  const f = fixture(t)
+  const template = f.store.agents.saveUser({
+    ...role,
+    modelBinding: {
+      mode: 'fixed',
+      providerId: f.profile.id,
+      model: 'review-model',
+    },
+  })
+  f.store.providerModels.upsert({
+    providerId: f.profile.id,
+    model: 'review-model',
+    routing: {
+      version: 1,
+      image: {
+        create: 'images',
+        body: {},
+        maxImages: 0,
+        output: { url: 'url' },
+      },
+    },
+  })
+  assert.throws(
+    () =>
+      resolveRoleModel(f.store, template, {
+        profile: f.profile,
+        apiKey: 'synthetic',
+        model: 'parent',
+        sampling: {},
+      }),
+    /指定的模型不可用/,
+  )
+})
+
 test('delegation preserves actual model/workspace and denies another project role', async (t) => {
   const f = fixture(t)
   const template = f.store.agents.saveUser({

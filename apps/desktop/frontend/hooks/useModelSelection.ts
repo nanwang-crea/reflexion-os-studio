@@ -18,6 +18,7 @@ import {
   saveReasoningChoice,
   saveSelectedModelKey,
 } from './session/model-selection-storage'
+import { modelBindingKey } from './session/model-binding'
 import type { SessionData } from '../api/sessions'
 
 /**
@@ -107,14 +108,14 @@ export function useModelSelection(
   useEffect(() => {
     // Empty options can be the bootstrap loading state; preserve the saved key
     // until profiles arrive instead of overwriting it before validation.
-    if (modelOptions.length === 0) return
+    if (modelOptions.length === 0 || loading) return
     if (
       selectedModelKey === null ||
       !modelOptions.some((option) => option.key === selectedModelKey)
     ) {
       setSelectedModelKey(modelOptions[0].key)
     }
-  }, [modelOptions, selectedModelKey, setSelectedModelKey])
+  }, [loading, modelOptions, selectedModelKey, setSelectedModelKey])
 
   // 会话数据落地后做一次性同步；等待供应商列表加载完成（选项非空）才开始，
   // 避免在选项就绪前标记已同步、之后不再生效。会话中途手动换模型不受影响
@@ -127,13 +128,27 @@ export function useModelSelection(
     const session = sessionData?.session
     if (!session || session.id !== activeSessionId) return
     if (syncedSessionRef.current === activeSessionId) return
-    if (modelOptions.length === 0) return
+    if (modelOptions.length === 0 || loading) return
     syncedSessionRef.current = activeSessionId
     const runs = sessionData?.runs ?? []
     const lastRun = runs[runs.length - 1]
     if (!lastRun?.providerId || !lastRun.model) return
-    const key = `${lastRun.providerId}::${lastRun.model}`
+    const keys = [
+      modelBindingKey(
+        lastRun.providerId,
+        lastRun.model,
+        lastRun.mediaOptions?.purpose,
+      ),
+      modelBindingKey(lastRun.providerId, lastRun.model),
+      modelBindingKey(lastRun.providerId, lastRun.model, 'chat'),
+      modelBindingKey(lastRun.providerId, lastRun.model, 'image'),
+      modelBindingKey(lastRun.providerId, lastRun.model, 'video'),
+    ]
+    const key = keys.find((candidate) =>
+      modelOptions.some((option) => option.key === candidate),
+    )
     if (
+      key &&
       key !== selectedModelKey &&
       modelOptions.some((option) => option.key === key)
     ) {
@@ -141,6 +156,7 @@ export function useModelSelection(
     }
   }, [
     sessionData,
+    loading,
     activeSessionId,
     modelOptions,
     selectedModelKey,

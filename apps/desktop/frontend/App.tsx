@@ -116,8 +116,7 @@ export default function App() {
     requestedReasoningEffort,
   } = useModelSelection(profiles, sessionData, activeSessionId)
   const mediaSettings = useMediaOptions(
-    profiles,
-    selectedModelKey,
+    modelOptions.find(({ key }) => key === selectedModelKey),
     activeSessionId,
     sessionData,
   )

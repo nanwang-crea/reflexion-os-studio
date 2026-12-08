@@ -1,4 +1,7 @@
-import { ReasoningEffortSchema } from '@reflexion-os-studio/contracts'
+import {
+  ReasoningEffortSchema,
+  type ModelPurpose,
+} from '@reflexion-os-studio/contracts'
 import type { ReasoningChoice } from './model-selection'
 
 const STORAGE_PREFIX = 'reflexion.reasoning-choice.v1:'
@@ -63,5 +66,21 @@ export function saveSelectedModelKey(
     target.setItem(MODEL_STORAGE_KEY, key)
   } catch {
     // Keep the in-memory selection usable when preferences cannot be written.
+  }
+}
+
+export function loadPurposeModelKey(purpose: ModelPurpose): string | null {
+  try {
+    return globalThis.localStorage.getItem(MODEL_STORAGE_KEY + ':' + purpose)
+  } catch {
+    return null
+  }
+}
+
+export function savePurposeModelKey(purpose: ModelPurpose, key: string): void {
+  try {
+    globalThis.localStorage.setItem(MODEL_STORAGE_KEY + ':' + purpose, key)
+  } catch {
+    // Private browsing may disable preference storage.
   }
 }

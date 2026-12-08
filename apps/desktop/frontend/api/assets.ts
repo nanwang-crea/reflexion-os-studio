@@ -27,6 +27,17 @@ export function readAsset(
   }>('asset.read', { assetId })
 }
 
+export function readVideoChunk(
+  assetId: string,
+  videoOffset: number,
+): Promise<{
+  asset: AssetRef
+  base64: string | null
+  nextOffset?: number | null
+}> {
+  return request('asset.read', { assetId, videoOffset })
+}
+
 export function deleteAsset(assetId: string): Promise<{ removed: boolean }> {
   return request<{ removed: boolean }>('asset.delete', { assetId })
 }

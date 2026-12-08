@@ -23,6 +23,8 @@ export const ApiFormatSchema = z.enum([
   'openai-images',
   'openai-videos',
   'dashscope-happyhorse',
+  'configured-images',
+  'configured-videos',
 ])
 export type ApiFormat = z.infer<typeof ApiFormatSchema>
 

@@ -4,6 +4,7 @@ import type { ProviderContinuation } from '@reflexion-os-studio/contracts'
 import type {
   ProviderHeader,
   MediaOptions,
+  MediaRoute,
   ReasoningEffort,
   ToolSpec,
   Usage,
@@ -18,6 +19,11 @@ export interface StreamedToolCall {
   id: string
   name: string
   arguments: string
+}
+
+export type VideoDownload = {
+  stream: ReadableStream<Uint8Array>
+  signal: AbortSignal
 }
 
 export interface StreamChatOptions {
@@ -51,6 +57,14 @@ export interface StreamChatOptions {
   tools?: ToolSpec[]
   generateImage?: boolean
   mediaOptions?: MediaOptions
+  mediaRoute?: MediaRoute
+  streamVideo?: boolean
+  mediaTask?: {
+    fingerprintScope: string
+    load: (fingerprint: string) => string | undefined
+    save: (fingerprint: string, id: string) => void
+    clear: () => void
+  }
   /** Physical request lifecycle; diagnostics contain no request payload. */
   onAttempt?: (attempt: ProviderRequestAttempt) => void
   /** Internal transport instrumentation, created once by streamChat. */
@@ -72,4 +86,5 @@ export interface StreamChatResult {
   toolCalls: StreamedToolCall[]
   generatedImages?: string[]
   generatedVideo?: Buffer
+  generatedVideoDownload?: VideoDownload
 }

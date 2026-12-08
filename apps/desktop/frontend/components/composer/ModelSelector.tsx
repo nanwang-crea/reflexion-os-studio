@@ -1,6 +1,13 @@
+import {
+  loadPurposeModelKey,
+  savePurposeModelKey,
+} from '../../hooks/session/model-selection-storage'
 import type {
   ReasoningEffort,
   ProviderModel,
+  ModelPurpose,
+  MediaRoute,
+  ApiFormat,
 } from '@reflexion-os-studio/runtime-client'
 import { Select } from '../forms/Select'
 import { GroupedSelect } from '../forms/GroupedSelect'
@@ -9,6 +16,9 @@ export interface ComposerModelOption {
   key: string
   label: string
   group: string
+  purpose?: ModelPurpose
+  format?: ApiFormat
+  route?: MediaRoute
   reasoningUnavailableReason?: string
   reasoningEffortSupported?: boolean
   reasoningOptions?: ProviderModel['reasoningOptions']
@@ -25,29 +35,74 @@ export interface ReasoningSelection {
   onChange: (value: ReasoningEffort | null) => void
 }
 
+const PURPOSES: Record<ModelPurpose, string> = {
+  chat: '对话',
+  image: '图片生成',
+  video: '视频生成',
+}
+
 export function ModelSelector(props: {
   options: ComposerModelOption[]
   selectedKey: string | null
   onModelChange: (key: string) => void
   reasoning?: ReasoningSelection
 }): React.JSX.Element {
+  const purposes = [
+    ...new Set(props.options.map((option) => option.purpose ?? 'chat')),
+  ]
+  const active = props.options.find(({ key }) => key === props.selectedKey)
+  const purpose = active?.purpose ?? 'chat'
   const groups = new Map<string, ComposerModelOption[]>()
+  const select = (key: string) => {
+    const target = props.options.find((option) => option.key === key)
+    if (target) savePurposeModelKey(target.purpose ?? 'chat', key)
+    props.onModelChange(key)
+  }
   for (const option of props.options) {
+    if (active && (option.purpose ?? 'chat') !== purpose) continue
     const options = groups.get(option.group) ?? []
     options.push(option)
     groups.set(option.group, options)
   }
   return (
     <span className="composer-model-cluster">
-      <span className="composer-select model" title="对话使用的模型">
+      {purposes.length > 1 && (
+        <span className="composer-select model" title="模型用途">
+          <Select
+            aria-label="模型用途"
+            value={purpose}
+            onValueChange={(kind) => {
+              const target = kind as ModelPurpose
+              const options = props.options.filter(
+                (option) => (option.purpose ?? 'chat') === target,
+              )
+              if (props.selectedKey)
+                savePurposeModelKey(purpose, props.selectedKey)
+              const remembered = loadPurposeModelKey(target)
+              const chosen =
+                options.find(({ key }) => key === remembered) ?? options[0]
+              if (chosen) select(chosen.key)
+            }}
+          >
+            {purposes.map((kind) => (
+              <option key={kind} value={kind}>
+                {PURPOSES[kind]}
+              </option>
+            ))}
+          </Select>
+        </span>
+      )}
+      <span className="composer-select model" title="当前使用的模型">
         <GroupedSelect
-          aria-label="对话模型"
+          aria-label={
+            purpose === 'chat' ? '对话模型' : PURPOSES[purpose] + '模型'
+          }
           groups={groups}
           value={props.selectedKey}
-          onValueChange={props.onModelChange}
+          onValueChange={select}
         />
       </span>
-      {props.reasoning && (
+      {purpose === 'chat' && props.reasoning && (
         <span
           className="composer-select reasoning"
           title={

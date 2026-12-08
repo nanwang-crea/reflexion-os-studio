@@ -1,4 +1,4 @@
-import { ProviderError } from '../provider-error.js'
+import { ProviderError, redactProviderError } from '../provider-error.js'
 import { StreamCallbackError } from '../shared.js'
 import type { StreamChatOptions } from '../types.js'
 
@@ -37,7 +37,7 @@ export async function requestMedia(
     )
   }
   if (!response.ok && !(allowRedirect && isMediaRedirect(response.status))) {
-    await response.body?.cancel().catch(() => {})
+    const identifier = await mediaErrorIdentifier(response, options)
     const status = response.status
     throw new ProviderError(
       status === 401 || status === 403
@@ -45,7 +45,10 @@ export async function requestMedia(
         : status === 429
           ? 'rate_limit'
           : 'provider',
-      '媒体 API 请求失败（HTTP ' + status + '）',
+      '媒体 API 请求失败（HTTP ' +
+        status +
+        (identifier ? ' / ' + identifier : '') +
+        '）',
     )
   }
   options.attemptTracker?.finish('completed')
@@ -89,4 +92,36 @@ export async function readMediaJson(
 
 export function isMediaRedirect(status: number): boolean {
   return [301, 302, 303, 307, 308].includes(status)
+}
+
+async function mediaErrorIdentifier(
+  response: Response,
+  options: StreamChatOptions,
+): Promise<string | undefined> {
+  if (!response.headers.get('content-type')?.includes('json')) {
+    await response.body?.cancel().catch(() => {})
+    return
+  }
+  const value = await readMediaJson(response, 64 * 1024).catch(() => undefined)
+  if (value === null || typeof value !== 'object') return
+  const record = value as Record<string, unknown>
+  const error = record.error
+  const nested =
+    error && typeof error === 'object'
+      ? (error as Record<string, unknown>).code
+      : undefined
+  return safeMediaIdentifier(nested ?? record.code, options)
+}
+
+export function safeMediaIdentifier(
+  value: unknown,
+  options: Pick<StreamChatOptions, 'apiKey' | 'headers'>,
+): string | undefined {
+  const candidate = typeof value === 'number' ? String(value) : value
+  return typeof candidate === 'string' &&
+    /^[a-zA-Z0-9_.-]{1,128}$/.test(candidate) &&
+    redactProviderError(candidate, options.apiKey, options.headers) ===
+      candidate
+    ? candidate
+    : undefined
 }

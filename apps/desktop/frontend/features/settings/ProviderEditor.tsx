@@ -47,8 +47,7 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
 
   const { profile, isNew } = props
   const chatParameters = !mediaKind(draft.apiFormat)
-  const hasModelOverrides =
-    chatParameters && profile !== null && !mediaKind(profile.apiFormat)
+  const hasModelOverrides = profile !== null
   const visibleSection =
     (section === 'model' && !hasModelOverrides) ||
     (section === 'defaults' && !chatParameters)
@@ -181,7 +180,7 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
         )}
       </div>
 
-      {chatParameters && (
+      {(chatParameters || hasModelOverrides) && (
         <div
           className="provider-pages"
           role="group"
@@ -194,13 +193,15 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
           >
             连接与模型
           </button>
-          <button
-            type="button"
-            aria-pressed={visibleSection === 'defaults'}
-            onClick={() => setSection('defaults')}
-          >
-            供应商默认值
-          </button>
+          {chatParameters && (
+            <button
+              type="button"
+              aria-pressed={visibleSection === 'defaults'}
+              onClick={() => setSection('defaults')}
+            >
+              供应商默认值
+            </button>
+          )}
           {hasModelOverrides && (
             <button
               type="button"
@@ -210,7 +211,7 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
                 setSection('model')
               }}
             >
-              单模型覆盖
+              模型配置
             </button>
           )}
         </div>
@@ -247,7 +248,7 @@ export function ProviderEditor(props: ProviderEditorProps): React.JSX.Element {
         </section>
       )}
 
-      {profile && !mediaKind(profile.apiFormat) && modelVisited && (
+      {profile && modelVisited && (
         <div hidden={visibleSection !== 'model'}>
           <ProviderModelsPanel profile={profile} onSaved={props.onSaved} />
         </div>

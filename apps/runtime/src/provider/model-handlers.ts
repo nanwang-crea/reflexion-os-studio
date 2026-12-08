@@ -38,17 +38,19 @@ export const providerModelCommandHandlers: Record<string, CommandHandler> = {
     if (!profile.models.includes(input.model)) {
       throw new CommandError('invalid_request', '模型不在 Provider 模型列表中')
     }
+    const existing = store.providerModels.get(input.providerId, input.model)
+    const routing =
+      input.routing === undefined ? existing?.routing : input.routing
     if (
       input.reasoningMode !== 'auto' &&
       input.reasoningEffortSupported &&
-      profile.apiFormat === 'anthropic'
+      (routing?.chat ?? profile.apiFormat) === 'anthropic'
     ) {
       throw new CommandError(
         'invalid_request',
         '当前 Anthropic 适配器不支持思考强度参数',
       )
     }
-    const existing = store.providerModels.get(input.providerId, input.model)
     const options =
       input.reasoningOptions ??
       existing?.reasoningOptions ??

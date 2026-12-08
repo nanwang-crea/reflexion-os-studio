@@ -1,3 +1,7 @@
+import {
+  modelBindingKey,
+  parseModelBinding,
+} from '../../hooks/session/model-binding'
 import { dangerDisable } from '../../api/permissions'
 import { useCallback, useEffect, useState } from 'react'
 import type {
@@ -56,7 +60,11 @@ export function useRemoteActions(sessionId: string, state: SessionState) {
           (current) =>
             current ??
             (catalog.models[0]
-              ? `${catalog.models[0].providerId}::${catalog.models[0].model}`
+              ? modelBindingKey(
+                  catalog.models[0].providerId,
+                  catalog.models[0].model,
+                  catalog.models[0].purpose,
+                )
               : null),
         )
         setSkills(manifest.skills)
@@ -70,10 +78,13 @@ export function useRemoteActions(sessionId: string, state: SessionState) {
     }
   }, [projectId, setNotice])
   const config = useCallback(() => {
-    const [providerId, selectedModel] = (model ?? '').split('::')
+    const binding = parseModelBinding(model)
     return {
-      ...(providerId && selectedModel
-        ? { providerId, model: selectedModel }
+      ...(binding
+        ? { providerId: binding.providerId, model: binding.model }
+        : {}),
+      ...(binding?.purpose
+        ? { mediaOptions: { purpose: binding.purpose } }
         : {}),
       permissionPreset: permission,
     }

@@ -1,3 +1,4 @@
+import type { EffectiveProviderProfile } from './provider-resolver.js'
 import { RunFinalizer } from './run/run-finalizer.js'
 import { createRunExecutionState } from './run/run-state.js'
 import { createRunToolRuntime } from './run/tool-runtime.js'
@@ -9,7 +10,6 @@ import type {
   ApprovalOverride,
   Message,
   PermissionPreset,
-  ProviderProfile,
   Run,
   Session,
 } from '@reflexion-os-studio/contracts'
@@ -37,7 +37,7 @@ import type { RootMutationCoordinator } from './delegation/mutations.js'
 export interface LaunchOptions {
   run: Run
   session: Session
-  profile: ProviderProfile
+  profile: EffectiveProviderProfile
   apiKey: string
   model: string
   sampling: { temperature?: number; maxTokens?: number }
@@ -186,6 +186,8 @@ export class RunLauncher {
         apiKey,
         model,
         apiFormat: profile.apiFormat,
+        mediaRoute: profile.mediaRoute,
+        mediaCredentialRef: profile.secretRef,
         headers: profile.headers,
         ...sampling,
         ...(profile.reasoningEffort != null

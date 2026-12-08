@@ -1,3 +1,4 @@
+import type { CommandSchemaRegistry } from '@reflexion-os-studio/contracts'
 import type {
   ApiFormat,
   ProviderHeader,
@@ -76,7 +77,12 @@ export function listProviderModels(
 }
 
 export function configureProviderModel(
-  payload: Omit<ProviderModel, 'updatedAt' | 'reasoningCapabilities'>,
+  payload: Omit<
+    ReturnType<
+      (typeof CommandSchemaRegistry)['provider.model.configure']['params']['parse']
+    >,
+    'requestId'
+  >,
 ): Promise<{ model: ProviderModel }> {
   return request('provider.model.configure', payload)
 }

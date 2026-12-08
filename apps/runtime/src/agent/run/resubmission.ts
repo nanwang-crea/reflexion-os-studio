@@ -61,6 +61,12 @@ export class RunResubmissionService {
           ? (original.model ?? undefined)
           : undefined),
       params.reasoningEffort,
+      params.mediaOptions?.purpose ??
+        ((params.providerId === undefined ||
+          params.providerId === original.providerId) &&
+        (params.model === undefined || params.model === original.model)
+          ? original.mediaOptions?.purpose
+          : undefined),
     )
     requireIdleSession(this.store, original.sessionId)
     const mediaOptions = resolveMediaOptions(
@@ -181,6 +187,8 @@ export class RunResubmissionService {
       params.providerId,
       params.model,
       params.reasoningEffort,
+      params.mediaOptions?.purpose,
+      content,
     )
     const sampling = resolveSampling(profile)
     const mediaOptions = resolveMediaOptions(

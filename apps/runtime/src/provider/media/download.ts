@@ -1,9 +1,10 @@
 import { lookup } from 'node:dns/promises'
 import { get } from 'node:https'
 import { Readable } from 'node:stream'
+import { MAX_GENERATED_VIDEO_BYTES } from '@reflexion-os-studio/contracts'
 import { isPublicIp } from '../../network/address-policy.js'
 import { ProviderError } from '../provider-error.js'
-import type { StreamChatOptions } from '../types.js'
+import type { StreamChatOptions, VideoDownload } from '../types.js'
 import { isMediaRedirect, readMediaBytes, requestMedia } from './transport.js'
 
 /** Signed CDN requests carry only their own URL. DNS answers are pinned to a public address. */
@@ -50,12 +51,11 @@ async function requestPublicMedia(
   })
 }
 
-export async function downloadMedia(
+async function mediaResponse(
   options: StreamChatOptions,
   signal: AbortSignal,
   initial: URL,
-  limit: number,
-): Promise<Buffer> {
+): Promise<Response> {
   const origin = new URL(options.baseUrl).origin
   let url = initial
   let trusted = url.origin === origin
@@ -71,7 +71,7 @@ export async function downloadMedia(
           'provider',
           '媒体下载失败（HTTP ' + response.status + '）',
         )
-      return readMediaBytes(response, limit)
+      return response
     }
     const location = response.headers.get('location')
     await response.body?.cancel()
@@ -80,4 +80,26 @@ export async function downloadMedia(
     trusted = trusted && url.origin === origin
   }
   throw new ProviderError('provider_protocol', '媒体下载重定向无效')
+}
+
+export async function downloadMedia(
+  options: StreamChatOptions,
+  signal: AbortSignal,
+  url: URL,
+  limit: number,
+): Promise<Buffer> {
+  return readMediaBytes(await mediaResponse(options, signal, url), limit)
+}
+
+export async function downloadVideo(
+  options: StreamChatOptions,
+  signal: AbortSignal,
+  url: URL,
+): Promise<Buffer | VideoDownload> {
+  const response = await mediaResponse(options, signal, url)
+  if (!options.streamVideo)
+    return readMediaBytes(response, MAX_GENERATED_VIDEO_BYTES)
+  if (!response.body)
+    throw new ProviderError('provider_protocol', '视频下载接口返回空内容')
+  return { stream: response.body, signal }
 }

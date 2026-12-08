@@ -2,9 +2,11 @@ import {
   ATTACHMENT_ACCEPT,
   IMAGE_GENERATION_COMMAND,
   MAX_MESSAGE_ATTACHMENTS,
+  mediaKind,
 } from '@reflexion-os-studio/runtime-client'
 import { useComposerAttachments } from './composer/useComposerAttachments'
 import { useComposerFileDrop } from './composer/useComposerFileDrop'
+import { FrameInputs } from './composer/FrameInputs'
 import { FileAttachments } from './composer/FileAttachments'
 import { isComposing } from '../lib/keyboard'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
@@ -73,6 +75,16 @@ const SLASH_QUERY_RE = /^\/([a-z0-9-]*)$/
 function ComposerComponent(props: ComposerProps): React.JSX.Element {
   const [draft, setDraft] = useState('')
   const attachments = useComposerAttachments()
+  const selected = props.modelOptions?.find(
+    (option) => option.key === props.selectedModelKey,
+  )
+  const route = selected?.route
+  const media =
+    selected?.purpose === 'image' ||
+    selected?.purpose === 'video' ||
+    mediaKind(selected?.format)
+  const framed = route?.imageSlots === 'frames'
+  const maxAttachments = route?.maxImages ?? MAX_MESSAGE_ATTACHMENTS
   const [sendError, setSendError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -81,7 +93,7 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
   const fileDrop = useComposerFileDrop({
     zoneRef: dropZoneRef,
     disabled: (props.disabled ?? false) || sending,
-    remainingSlots: MAX_MESSAGE_ATTACHMENTS - attachments.images.length,
+    remainingSlots: Math.max(0, maxAttachments - attachments.images.length),
     onFiles: attachments.add,
   })
   const [slashIndex, setSlashIndex] = useState(0)
@@ -143,6 +155,19 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
   }
 
   const submit = async (): Promise<void> => {
+    if (
+      media &&
+      (!draft.trim() ||
+        attachments.images.length > maxAttachments ||
+        attachments.images.some(({ file }) => !file.type.startsWith('image/')))
+    ) {
+      setSendError(
+        !draft.trim()
+          ? '请输入生成提示词'
+          : '当前模型最多接受 ' + maxAttachments + ' 张图片',
+      )
+      return
+    }
     const content =
       draft.trim() || (attachments.images.length ? '请分析这些附件。' : '')
     if (!content || props.disabled || sending) return
@@ -206,7 +231,16 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
         aria-label="附件与发送提示"
         tabIndex={attachments.images.length > 0 ? 0 : undefined}
       >
+        {framed && (
+          <FrameInputs
+            images={attachments.images}
+            maxImages={maxAttachments}
+            disabled={Boolean(props.disabled) || sending}
+            onChoose={attachments.setFrame}
+          />
+        )}
         <FileAttachments
+          frameLabels={framed}
           images={attachments.images}
           disabled={sending}
           onRemove={attachments.remove}
@@ -221,16 +255,17 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
             正在读取拖入的文件…
           </div>
         )}
-        {attachments.images.length > 0 && (
+        {!media && attachments.images.length > 0 && (
           <div className="composer-image-hint">
             最多 4 个文件（含图片）· 图片 4MB / 文档 10MB · PDF、DOCX 仅提取文字
           </div>
         )}
-        {attachments.images.some((item) =>
-          item.file.type.startsWith('image/'),
-        ) && (
-          <div className="composer-image-hint">图片请使用支持视觉的模型</div>
-        )}
+        {!media &&
+          attachments.images.some((item) =>
+            item.file.type.startsWith('image/'),
+          ) && (
+            <div className="composer-image-hint">图片请使用支持视觉的模型</div>
+          )}
         {sending && attachments.images.length > 0 && (
           <div className="composer-image-hint" role="status">
             正在上传并解析附件…
@@ -243,7 +278,7 @@ function ComposerComponent(props: ComposerProps): React.JSX.Element {
         disabled={props.disabled || sending}
         hidden
         multiple
-        accept={ATTACHMENT_ACCEPT}
+        accept={media ? 'image/png,image/jpeg,image/webp' : ATTACHMENT_ACCEPT}
         onChange={(event) => {
           fileDrop.clearError()
           attachments.add(Array.from(event.target.files ?? []))

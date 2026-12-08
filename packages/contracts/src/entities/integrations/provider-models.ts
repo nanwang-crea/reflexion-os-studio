@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ModelRoutingSchema } from '../../providers/media-routing.js'
 import { IsoDateTimeSchema } from '../shared.js'
 import { ReasoningEffortSchema, ReasoningOptionsSchema } from './reasoning.js'
 
@@ -17,6 +18,7 @@ export type ModelReasoningCapabilities = z.infer<
 export const ProviderModelSchema = z.object({
   providerId: z.string().min(1),
   model: z.string().min(1),
+  routing: ModelRoutingSchema.optional(),
   temperature: z.number().min(0).max(2).nullable(),
   maxTokens: z.number().int().positive().nullable(),
   contextWindow: z.number().int().positive().nullable(),

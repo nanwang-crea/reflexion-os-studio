@@ -27,11 +27,7 @@ export function resolveRoleModel(
       sampling: inherited.sampling,
     }
   const configured = store.providers.get(binding.providerId)
-  if (
-    !configured?.enabled ||
-    !configured.capabilities.includes('chat') ||
-    !configured.models.includes(binding.model)
-  )
+  if (!configured?.enabled || !configured.models.includes(binding.model))
     throw new Error(
       `角色“${template!.name}”指定的模型不可用，请在 Agent 页面修改配置`,
     )
@@ -40,10 +36,17 @@ export function resolveRoleModel(
     binding.model,
     store.providerModels.get(binding.providerId, binding.model),
   )
+  const chatFormat = modelConfig.routing?.chat ?? configured.apiFormat
+  const canChat = modelConfig.routing
+    ? modelConfig.routing.chat !== undefined
+    : configured.capabilities.includes('chat')
+  if (!canChat)
+    throw new Error(
+      `角色“${template!.name}”指定的模型不可用，请在 Agent 页面修改配置`,
+    )
   if (
     binding.reasoningEffort != null &&
-    (!modelConfig?.reasoningEffortSupported ||
-      configured.apiFormat === 'anthropic')
+    (!modelConfig?.reasoningEffortSupported || chatFormat === 'anthropic')
   )
     throw new Error(
       `角色“${template!.name}”指定的思考等级不可用，请更新角色配置`,

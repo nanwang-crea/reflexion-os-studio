@@ -34,7 +34,10 @@ export const assetCommandHandlers: Record<string, CommandHandler> = {
     assets: assets.list(requireString(p, 'projectId')),
   }),
   'asset.read': async (p, { assets }) =>
-    assets.read(requireString(p, 'assetId')),
+    assets.read(
+      requireString(p, 'assetId'),
+      typeof p.videoOffset === 'number' ? p.videoOffset : undefined,
+    ),
   'asset.delete': async (p, { assets, store, agent }) => {
     const assetId = requireString(p, 'assetId')
     const asset = store.assetStore.get(assetId)

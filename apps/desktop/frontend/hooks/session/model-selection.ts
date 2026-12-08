@@ -1,12 +1,15 @@
 import {
   DEFAULT_REASONING_OPTIONS,
   mediaKind,
+  modelPurposes,
+  configuredFormat,
 } from '@reflexion-os-studio/runtime-client'
 import type {
   ProviderModel,
   ProviderProfile,
   ReasoningEffort,
 } from '@reflexion-os-studio/runtime-client'
+import { modelBindingKey } from './model-binding'
 import type { ComposerModelOption } from '../../components/composer/ModelSelector'
 
 const isMedia = (profile: ProviderProfile): boolean =>
@@ -20,42 +23,60 @@ export function modelOptionsFor(
     .filter((profile) => profile.enabled)
     .sort((left, right) => Number(isMedia(left)) - Number(isMedia(right)))
     .flatMap((profile) =>
-      profile.models.map((model) => {
+      profile.models.flatMap((model) => {
         const config = configs.find(
           (item) => item.providerId === profile.id && item.model === model,
         )
-        const kind = mediaKind(profile.apiFormat)
-        const supported =
-          !isMedia(profile) &&
-          profile.apiFormat !== 'anthropic' &&
-          config?.reasoningEffortSupported === true
-        return {
-          key: `${profile.id}::${model}`,
-          label: model,
-          group:
-            profile.name +
-            (kind === 'image' ? ' · 图片' : kind === 'video' ? ' · 视频' : ''),
-          reasoningUnavailableReason: supported
-            ? undefined
-            : isMedia(profile)
-              ? '媒体生成模型'
-              : profile.apiFormat === 'anthropic'
-                ? '适配器暂不支持调整'
-                : config?.reasoningCapabilities?.effort === null ||
-                    config?.reasoningCapabilities?.source === 'unknown' ||
-                    !config
-                  ? '能力未知'
-                  : config.reasoningCapabilities?.effort === true &&
-                      !config.reasoningCapabilities.options
-                    ? '等级未知'
-                    : '不支持调整',
-          reasoningEffortSupported: supported,
-          reasoningOptions:
-            config?.reasoningOptions ?? DEFAULT_REASONING_OPTIONS,
-          defaultReasoningEffort: supported
-            ? (config.reasoningEffort ?? profile.reasoningEffort)
-            : null,
-        }
+        const routing = config?.routing
+        return modelPurposes(profile, routing).map((purpose) => {
+          const format = routing
+            ? configuredFormat(purpose, routing)
+            : profile.apiFormat
+          const route = purpose === 'chat' ? undefined : routing?.[purpose]
+          const kind = mediaKind(format)
+          const supported =
+            purpose === 'chat' &&
+            format !== 'anthropic' &&
+            config?.reasoningEffortSupported === true
+          return {
+            key: modelBindingKey(
+              profile.id,
+              model,
+              routing ? purpose : undefined,
+            ),
+            purpose,
+            format,
+            route,
+            label: model,
+            group:
+              profile.name +
+              (kind === 'image'
+                ? ' · 图片'
+                : kind === 'video'
+                  ? ' · 视频'
+                  : ''),
+            reasoningUnavailableReason: supported
+              ? undefined
+              : kind
+                ? '媒体生成模型'
+                : format === 'anthropic'
+                  ? '适配器暂不支持调整'
+                  : config?.reasoningCapabilities?.effort === null ||
+                      config?.reasoningCapabilities?.source === 'unknown' ||
+                      !config
+                    ? '能力未知'
+                    : config.reasoningCapabilities?.effort === true &&
+                        !config.reasoningCapabilities.options
+                      ? '等级未知'
+                      : '不支持调整',
+            reasoningEffortSupported: supported,
+            reasoningOptions:
+              config?.reasoningOptions ?? DEFAULT_REASONING_OPTIONS,
+            defaultReasoningEffort: supported
+              ? (config.reasoningEffort ?? profile.reasoningEffort)
+              : null,
+          }
+        })
       }),
     )
 }

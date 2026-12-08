@@ -5,10 +5,12 @@ import './images.css'
 
 export function FileAttachments({
   images,
+  frameLabels,
   disabled,
   onRemove,
 }: {
   images: DraftAttachment[]
+  frameLabels?: boolean
   disabled: boolean
   onRemove: (id: string) => void
 }): React.JSX.Element {
@@ -16,7 +18,7 @@ export function FileAttachments({
   const preview = images.find((image) => image.id === previewId)
   return (
     <div className="composer-images">
-      {images.map((image) => (
+      {images.map((image, index) => (
         <div key={image.id} className="composer-image">
           {image.file.type.startsWith('image/') ? (
             <button
@@ -31,6 +33,11 @@ export function FileAttachments({
             <span className="composer-file-label">文件 · 待发送</span>
           )}
           <span title={image.file.name}>
+            {frameLabels && index < 2
+              ? index === 0
+                ? '首帧 · '
+                : '尾帧 · '
+              : ''}
             {image.file.name} · {Math.ceil(image.file.size / 1024)} KB
           </span>
           <button

@@ -18,11 +18,18 @@ export {
 export {
   mediaControls,
   mediaKind,
+  modelPurposes,
+  configuredFormat,
+  ModelRoutingSchema,
+  MEDIA_PRESETS,
   happyHorseMode,
 } from '@reflexion-os-studio/contracts'
 export type {
   MediaOptions,
   MediaOptionKey,
+  ModelRouting,
+  MediaRoute,
+  ModelPurpose,
   MediaControl,
 } from '@reflexion-os-studio/contracts'
 export { VIDEO_GENERATION_COMMAND } from '@reflexion-os-studio/contracts'

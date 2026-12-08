@@ -5,6 +5,7 @@ import {
   type ApiFormat,
   type MediaOptionKey,
   type MediaOptions,
+  type MediaRoute,
 } from '@reflexion-os-studio/runtime-client'
 import { Select } from '../../../components/forms/Select'
 import './media-settings.css'
@@ -30,11 +31,13 @@ export function MediaSettingsPanel({
   format,
   model,
   options,
+  route,
   onChange,
 }: {
   format: ApiFormat
   model: string
   options?: MediaOptions
+  route?: MediaRoute
   onChange: (options: MediaOptions) => void
 }): React.JSX.Element {
   const controls = mediaControls(format, model)
@@ -51,20 +54,50 @@ export function MediaSettingsPanel({
           <h2>{kind === 'image' ? '图片参数' : '视频参数'}</h2>
           <p title={model}>{model}</p>
         </div>
-        {controls.length > 0 && (
+        {controls.length > 0 || route?.parameters?.length ? (
           <button
             type="button"
             className="ghost"
-            disabled={!controls.some(({ key }) => options?.[key])}
+            disabled={
+              !controls.some(({ key }) => options?.[key]) &&
+              !Object.keys(options?.parameters ?? {}).length
+            }
             onClick={() => onChange({})}
           >
             恢复默认
           </button>
-        )}
+        ) : null}
       </header>
-      {controls.length === 0 && <p>此适配器没有为所选模型提供可调参数。</p>}
+      {controls.length === 0 && !route?.parameters?.length && (
+        <p>此适配器没有为所选模型提供可调参数。</p>
+      )}
       {mode === 'i2v' && <p>请在消息中附一张首帧图片，视频会沿用首帧比例。</p>}
+      {route?.imageSlots === 'frames' && (
+        <p>将首帧、尾帧按顺序添加到消息附件。只添加一张时用作首帧。</p>
+      )}
       <div className="media-settings-fields">
+        {route?.parameters?.map(({ key, label, choices }) => (
+          <label key={key} className="media-settings-field">
+            {label}
+            <Select
+              aria-label={label}
+              value={options?.parameters?.[key] ?? ''}
+              onValueChange={(value) => {
+                const parameters = { ...options?.parameters }
+                if (value) parameters[key] = value
+                else delete parameters[key]
+                onChange({ ...options, parameters })
+              }}
+            >
+              <option value="">模型默认</option>
+              {choices.map((choice) => (
+                <option key={choice} value={choice}>
+                  {choice}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ))}
         {controls.map(({ key, choices }) => {
           const selected = options?.[key] ?? ''
           return (
