@@ -232,6 +232,20 @@ test('approved phone can create scoped sessions and read project files without w
     ),
   )
 
+  for (const method of [
+    'workspace.external_editors',
+    'workspace.file_location',
+    'workspace.open_in_editor',
+  ]) {
+    assert.throws(() =>
+      h.policy.authorize(
+        { kind: 'device', deviceId: 'phone', accessScope: 'all_sessions' },
+        method,
+        { projectId: project.id, path: 'README.md', editor: 'cursor' },
+      ),
+    )
+  }
+
   const projected = remoteCommandResult('workspace.read_file', {
     content: 'safe content',
     sizeBytes: 12,

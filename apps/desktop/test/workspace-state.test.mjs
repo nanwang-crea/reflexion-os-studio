@@ -21,7 +21,7 @@ const result = await build({
         build.onResolve(
           {
             filter:
-              /^react(\/jsx-runtime)?$|lib\/transport$|api\/(sessions|providers|projects|agents)$|ui\/icons$|\.\/(ContentView|DelimitedFileView|FileTabs)$|\/git\/DiffViewer$|\/preview\/(MarkdownFilePreview|BinaryFilePreview)$/,
+              /^react(\/jsx-runtime)?$|lib\/transport$|api\/(sessions|providers|projects|agents)$|ui\/icons$|\.\/(ContentView|DelimitedFileView|ExternalEditorMenu|FileTabs)$|\/git\/DiffViewer$|\/preview\/(MarkdownFilePreview|BinaryFilePreview)$/,
           },
           (args) => ({ path: args.path, namespace: 'mock' }),
         )
@@ -35,7 +35,7 @@ const result = await build({
                   ? `export const transport={onEvent:()=>()=>{}};`
                   : args.path.includes('/api/')
                     ? `export const listSessions=id=>globalThis.uiHarness.request('project',id); export const listDelegations=id=>globalThis.uiHarness.request('delegation',id); export const getSessionData=id=>globalThis.uiHarness.request('session',id); export const listProviders=()=>{}; export const listProjects=()=>{};`
-                    : `export const ContentView='content'; export const DelimitedFileView='delimited'; export const FileTabs='tabs'; export const DiffViewer='diff'; export const MarkdownFilePreview='markdown'; export const BinaryFilePreview='binary'; export const FolderIcon='folder';`,
+                    : `export const ContentView='content'; export const DelimitedFileView='delimited'; export const FileTabs='tabs'; export const ExternalEditorMenu='external-editor'; export const DiffViewer='diff'; export const MarkdownFilePreview='markdown'; export const BinaryFilePreview='binary'; export const FolderIcon='folder';`,
         }))
       },
     },

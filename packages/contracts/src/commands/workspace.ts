@@ -11,6 +11,12 @@ import {
 import { WorkspaceFileMutationSchema } from '../workspace-file-mutation.js'
 import { RequestIdSchema } from './params.js'
 
+const FileLocationActionSchema = z.enum(['terminal', 'reveal', 'copy_path'])
+export type FileLocationAction = z.infer<typeof FileLocationActionSchema>
+
+const ExternalEditorSchema = z.enum(['word', 'cursor', 'idea', 'vscode'])
+export type ExternalEditor = z.infer<typeof ExternalEditorSchema>
+
 export const workspaceCommands = {
   'workspace.file_mutate': {
     params: z.object({
@@ -102,6 +108,28 @@ export const workspaceCommands = {
       limit: z.number().int().nonnegative().optional(),
     }),
     result: WorkspaceReadResultSchema,
+  },
+  'workspace.external_editors': {
+    params: z.object({ requestId: RequestIdSchema }),
+    result: z.object({ editors: z.array(ExternalEditorSchema) }),
+  },
+  'workspace.file_location': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      projectId: z.string().min(1),
+      path: z.string().min(1),
+      action: FileLocationActionSchema,
+    }),
+    result: z.object({ absolutePath: z.string().nullable() }),
+  },
+  'workspace.open_in_editor': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      projectId: z.string().min(1),
+      path: z.string().min(1),
+      editor: ExternalEditorSchema,
+    }),
+    result: z.object({ ok: z.literal(true) }),
   },
   'workspace.read_binary': {
     params: z.object({

@@ -1,4 +1,7 @@
-import type { FileRevision } from '@reflexion-os-studio/contracts'
+import type {
+  ExternalEditor,
+  FileRevision,
+} from '@reflexion-os-studio/contracts'
 import { CommandError } from '../agent/errors.js'
 import { extractRevision } from '../agent/tools/read-state.js'
 import { requireString, type CommandHandler } from '../command-utils.js'
@@ -154,6 +157,33 @@ export const workspaceCommandHandlers: Record<string, CommandHandler> = {
       })
     }
     return result
+  },
+  'workspace.external_editors': async (_params, { system }) =>
+    (await requestSystem(system, 'workspace.external_editors', {})) as {
+      editors: ExternalEditor[]
+    },
+  'workspace.file_location': async (params, { store, system }) => {
+    const project = requireWorkspaceProject(
+      store,
+      requireString(params, 'projectId'),
+    )
+    return (await requestSystem(system, 'workspace.file_location', {
+      workspaceRoot: project.folderPath,
+      path: assertRelativePath(requireString(params, 'path')),
+      action: requireString(params, 'action'),
+    })) as { absolutePath: string | null }
+  },
+  'workspace.open_in_editor': async (params, { store, system }) => {
+    const project = requireWorkspaceProject(
+      store,
+      requireString(params, 'projectId'),
+    )
+    await requestSystem(system, 'workspace.open_in_editor', {
+      workspaceRoot: project.folderPath,
+      path: assertRelativePath(requireString(params, 'path')),
+      editor: requireString(params, 'editor'),
+    })
+    return { ok: true }
   },
   'workspace.read_binary': async (p, { store, system }) => {
     const project = requireWorkspaceProject(

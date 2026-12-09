@@ -1,5 +1,6 @@
 pub(crate) mod dispatch;
 pub(crate) mod edit;
+pub(crate) mod external_apps;
 pub(crate) mod files;
 pub(crate) mod glob;
 pub(crate) mod mutate;

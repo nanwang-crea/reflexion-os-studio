@@ -108,6 +108,84 @@ test('dynamic instance inherits writes while templates can only narrow', () => {
   assert.deepEqual(narrowed.allowedTools, ['file.read'])
 })
 
+test('workspace opens only a project-relative file using the selected editor', async () => {
+  const store = freshStore()
+  const project = store.projects.create({ name: 'p', folderPath: '/workspace' })
+  const calls = []
+  const context = {
+    store,
+    system: {
+      available: true,
+      request: async (method, params) => {
+        calls.push({ method, params })
+        return { ok: true }
+      },
+    },
+  }
+  const params = {
+    projectId: project.id,
+    path: 'docs/原 稿.doc',
+    editor: 'word',
+  }
+  assert.deepEqual(
+    await dispatchCommand('workspace.open_in_editor', params, context),
+    { ok: true },
+  )
+  await assert.rejects(
+    dispatchCommand(
+      'workspace.open_in_editor',
+      { ...params, path: '../outside.doc' },
+      context,
+    ),
+  )
+  assert.deepEqual(calls, [
+    {
+      method: 'workspace.open_in_editor',
+      params: {
+        workspaceRoot: project.folderPath,
+        path: params.path,
+        editor: 'word',
+      },
+    },
+  ])
+})
+
+test('workspace file location resolves the project root and preserves the native path', async () => {
+  const store = freshStore()
+  const project = store.projects.create({ name: 'p', folderPath: '/workspace' })
+  const path = 'docs/原 稿,修订.doc'
+  const result = { absolutePath: 'C:\\workspace\\docs\\原 稿,修订.doc' }
+  const calls = []
+  const context = {
+    store,
+    system: {
+      available: true,
+      request: async (method, params) => {
+        calls.push({ method, params })
+        return result
+      },
+    },
+  }
+  const params = { projectId: project.id, path, action: 'copy_path' }
+  assert.deepEqual(
+    await dispatchCommand('workspace.file_location', params, context),
+    result,
+  )
+  await assert.rejects(
+    dispatchCommand(
+      'workspace.file_location',
+      { ...params, path: '../outside.doc' },
+      context,
+    ),
+  )
+  assert.deepEqual(calls, [
+    {
+      method: 'workspace.file_location',
+      params: { workspaceRoot: project.folderPath, path, action: 'copy_path' },
+    },
+  ])
+})
+
 test('workspace.list_dir forwards pagination and preserves metadata', async () => {
   const store = freshStore()
   const project = store.projects.create({ name: 'p', folderPath: '/workspace' })

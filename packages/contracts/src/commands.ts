@@ -24,6 +24,10 @@ import { workspaceCommands } from './commands/workspace.js'
 import { assetCommands } from './commands/asset.js'
 import { terminalCommands } from './commands/terminal.js'
 export * from './commands/params.js'
+export type {
+  ExternalEditor,
+  FileLocationAction,
+} from './commands/workspace.js'
 
 export const CommandSchemaRegistry = {
   ...remoteCommands,

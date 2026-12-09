@@ -1,0 +1,113 @@
+.file-tabs-external {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin: 0 7px;
+}
+
+.file-open-with {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 46px;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.file-open-with > svg {
+  width: 11px;
+  height: 11px;
+}
+
+.file-open-with:hover:not(:disabled, [aria-disabled='true']),
+.file-open-with[data-state='open'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.external-editor-menu {
+  z-index: var(--z-toolbar-popover, 50);
+  min-width: min(186px, var(--radix-dropdown-menu-content-available-width));
+  max-width: var(--radix-dropdown-menu-content-available-width);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+}
+
+.external-editor-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 33px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: default;
+  outline: none;
+}
+
+.external-editor-item[data-highlighted] {
+  background: var(--bg-hover);
+}
+
+.external-editor-status {
+  padding: 5px 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.external-editor-separator {
+  height: 1px;
+  margin: 4px 3px;
+  background: var(--border-subtle);
+}
+
+.external-editor-glyph {
+  display: inline-grid;
+  flex: 0 0 19px;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.external-editor-glyph svg {
+  width: 13px;
+  height: 13px;
+}
+
+.external-glyph-folder,
+.external-glyph-vscode,
+.external-glyph-word {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.external-glyph-idea {
+  background: var(--info);
+  color: var(--bg);
+}
+
+.external-glyph-cursor,
+.external-glyph-terminal {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.file-open-with .external-editor-glyph {
+  flex-basis: 17px;
+  width: 17px;
+  height: 17px;
+}

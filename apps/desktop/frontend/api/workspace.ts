@@ -1,4 +1,8 @@
 import type {
+  ExternalEditor,
+  FileLocationAction,
+} from '@reflexion-os-studio/contracts'
+import type {
   ChangedFile,
   GitChangeEntry,
   GitChangeStatus,
@@ -81,6 +85,26 @@ export function readFile(
     ...(options?.offset !== undefined ? { offset: options.offset } : {}),
     ...(options?.limit !== undefined ? { limit: options.limit } : {}),
   })
+}
+
+export function listExternalEditors(): Promise<{ editors: ExternalEditor[] }> {
+  return request('workspace.external_editors')
+}
+
+export function actOnWorkspaceFileLocation(
+  projectId: string,
+  path: string,
+  action: FileLocationAction,
+): Promise<{ absolutePath: string | null }> {
+  return request('workspace.file_location', { projectId, path, action })
+}
+
+export function openInExternalEditor(
+  projectId: string,
+  path: string,
+  editor: ExternalEditor,
+): Promise<{ ok: true }> {
+  return request('workspace.open_in_editor', { projectId, path, editor })
 }
 
 export function readBinary(

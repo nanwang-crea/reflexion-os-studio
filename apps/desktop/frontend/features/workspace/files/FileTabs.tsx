@@ -27,6 +27,7 @@ interface FileTabsProps {
   /** 拖拽排序完成后回调：ids 为新的 tabId 打开顺序。 */
   onReorderTabs: (ids: string[]) => void
   actionsRef?: React.Ref<HTMLDivElement>
+  externalAction?: React.ReactNode
 }
 
 export function FileTabs(props: FileTabsProps): React.JSX.Element {
@@ -269,6 +270,7 @@ export function FileTabs(props: FileTabsProps): React.JSX.Element {
           )
         })}
       </div>
+      {props.externalAction}
       {props.actionsRef && (
         <div className="file-tabs-actions" ref={props.actionsRef} />
       )}

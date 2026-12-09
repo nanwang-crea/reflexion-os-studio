@@ -6,6 +6,8 @@ import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 import { FolderIcon } from '../../../ui/icons'
 import { ContentView } from './ContentView'
 import { DiffViewer } from '../git/DiffViewer'
+import { isDesktopHost, isRemoteClient } from '../../../lib/environment'
+import { ExternalEditorMenu } from './ExternalEditorMenu'
 import { FileTabs } from './FileTabs'
 import { MarkdownFilePreview } from '../preview/MarkdownFilePreview'
 import { DelimitedFileView } from './DelimitedFileView'
@@ -129,6 +131,29 @@ export function FileViewerPanel(
           onSelectTab={props.onSelectTab}
           onCloseTab={props.onRequestCloseTab}
           onReorderTabs={props.onReorderTabs}
+          externalAction={
+            isDesktopHost &&
+            !isRemoteClient &&
+            activeTab !== null &&
+            activeTab.mode !== 'diff' ? (
+              <ExternalEditorMenu
+                key={`${project.id}:${activeTab.path}`}
+                projectId={project.id}
+                path={activeTab.path}
+                disabled={!props.systemReady}
+                beforeOpen={async () => {
+                  if (!props.dirtyPaths.has(activeTab.path)) return true
+                  const confirmed = await props.confirm({
+                    title: '先保存文件？',
+                    message:
+                      '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
+                    confirmLabel: '保存并打开',
+                  })
+                  return confirmed && (await saveDirty(activeTab.path))
+                }}
+              />
+            ) : undefined
+          }
           actionsRef={setFileActions}
         />
       ) : (
