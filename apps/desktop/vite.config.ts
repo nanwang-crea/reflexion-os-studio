@@ -19,17 +19,25 @@ const pdfCMapDir = join(
 export default defineConfig({
   root: '.',
   base: './',
+  worker: { format: 'es' },
   resolve: { alias: { '@pdf-cmaps': pdfCMapDir } },
   plugins: [
     react(),
     {
-      name: 'pdf-cmap-license',
+      name: 'preview-dependency-licenses',
       async generateBundle() {
-        this.emitFile({
-          type: 'asset',
-          fileName: 'licenses/pdf-cmaps.txt',
-          source: await readFile(join(pdfCMapDir, 'LICENSE')),
-        })
+        const licenses = {
+          'pdf-cmaps': join(pdfCMapDir, 'LICENSE'),
+          sheetjs: join(dirname(require.resolve('xlsx')), 'LICENSE'),
+          fflate: join(dirname(require.resolve('fflate')), '..', 'LICENSE'),
+        }
+        for (const [name, source] of Object.entries(licenses)) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `licenses/${name}.txt`,
+            source: await readFile(source),
+          })
+        }
       },
     },
     {

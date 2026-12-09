@@ -5,7 +5,17 @@
  */
 
 export type PreviewKind =
-  'markdown' | 'image' | 'pdf' | 'audio' | 'video' | 'binary' | 'text'
+  | 'markdown'
+  | 'image'
+  | 'pdf'
+  | 'audio'
+  | 'video'
+  | 'document'
+  | 'spreadsheet'
+  | 'delimited'
+  | 'office-legacy'
+  | 'binary'
+  | 'text'
 
 const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown'])
 const IMAGE_EXTENSIONS = new Set([
@@ -18,6 +28,10 @@ const IMAGE_EXTENSIONS = new Set([
   'avif',
   'svg',
 ])
+const DOCUMENT_EXTENSIONS = new Set(['doc', 'docx', 'pptx', 'odt', 'odp'])
+const SPREADSHEET_EXTENSIONS = new Set(['xlsx', 'xls', 'ods'])
+const DELIMITED_EXTENSIONS = new Set(['csv', 'tsv'])
+const LEGACY_OFFICE_EXTENSIONS = new Set(['ppt'])
 const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'flac', 'm4a'])
 const VIDEO_EXTENSIONS = new Set(['mp4', 'mov', 'webm'])
 
@@ -69,6 +83,10 @@ export function getPreviewKind(path: string): PreviewKind {
   if (MARKDOWN_EXTENSIONS.has(ext)) return 'markdown'
   if (IMAGE_EXTENSIONS.has(ext)) return 'image'
   if (ext === 'pdf') return 'pdf'
+  if (DOCUMENT_EXTENSIONS.has(ext)) return 'document'
+  if (SPREADSHEET_EXTENSIONS.has(ext)) return 'spreadsheet'
+  if (DELIMITED_EXTENSIONS.has(ext)) return 'delimited'
+  if (LEGACY_OFFICE_EXTENSIONS.has(ext)) return 'office-legacy'
   if (AUDIO_EXTENSIONS.has(ext)) return 'audio'
   if (VIDEO_EXTENSIONS.has(ext)) return 'video'
   if (BINARY_EXTENSIONS.has(ext)) return 'binary'

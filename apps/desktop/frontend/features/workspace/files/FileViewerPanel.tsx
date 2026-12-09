@@ -8,6 +8,7 @@ import { ContentView } from './ContentView'
 import { DiffViewer } from '../git/DiffViewer'
 import { FileTabs } from './FileTabs'
 import { MarkdownFilePreview } from '../preview/MarkdownFilePreview'
+import { DelimitedFileView } from './DelimitedFileView'
 import { BinaryFilePreview } from '../preview/BinaryFilePreview'
 import { getPreviewKind } from '../preview/preview'
 import type { MonacoSurfaceHandle } from '../editor/MonacoSurface'
@@ -149,8 +150,10 @@ export function FileViewerPanel(
       {props.openTabs.map((tab) => {
         if (tab.mode === 'diff') return null
         const kind = getPreviewKind(tab.path)
-        if (kind !== 'text' && kind !== 'markdown') return null
+        if (kind !== 'text' && kind !== 'markdown' && kind !== 'delimited')
+          return null
         const active = tabIdOf(tab) === props.activeTabId
+        const Content = kind === 'delimited' ? DelimitedFileView : ContentView
         return (
           <div
             key={`${project.id}:${tab.path}#${tab.reloadNonce ?? 0}`}
@@ -170,7 +173,8 @@ export function FileViewerPanel(
                 confirm={props.confirm}
               />
             ) : (
-              <ContentView
+              <Content
+                active={active}
                 actionTarget={active ? fileActions : null}
                 projectId={project.id}
                 path={tab.path}
@@ -205,7 +209,9 @@ export function FileViewerPanel(
 
       {activeTab !== null &&
         activeTab.mode !== 'diff' &&
-        !['text', 'markdown'].includes(getPreviewKind(activeTab.path)) && (
+        !['text', 'markdown', 'delimited'].includes(
+          getPreviewKind(activeTab.path),
+        ) && (
           <BinaryFilePreview
             key={`${project.id}:${activeTab.path}#${activeTab.reloadNonce ?? 0}`}
             projectId={project.id}

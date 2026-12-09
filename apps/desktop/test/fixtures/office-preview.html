@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Office preview fixture</title>
+  </head>
+  <body>
+    <div id="files"></div>
+    <div id="root" style="display: flex; height: 440px; width: 390px"></div>
+    <script type="module">
+      import { officeSample } from './office-preview-samples.mjs'
+      import { createElement } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import OfficeFilePreview from '../../frontend/features/workspace/preview/documents/OfficeFilePreview'
+      import { getPreviewKind } from '../../frontend/features/workspace/preview/preview'
+
+      const root = createRoot(document.getElementById('root'))
+      const preview = (name) => {
+        const bytes = new Uint8Array(officeSample(name))
+        let data = ''
+        for (const byte of bytes) data += String.fromCharCode(byte)
+        const base64 = btoa(data)
+        const kind = getPreviewKind(name)
+        root.render(
+          createElement(OfficeFilePreview, {
+            key: name,
+            name,
+            dataUrl: `data:application/octet-stream;base64,${base64}`,
+            spreadsheet: kind === 'spreadsheet' || kind === 'delimited',
+          }),
+        )
+      }
+      createRoot(document.getElementById('files')).render(
+        [
+          'notice.docx',
+          'old.doc',
+          'brief.pptx',
+          'minutes.odt',
+          'slides.odp',
+          'stock.xlsx',
+          'stock.xls',
+          'stock.ods',
+          'stock.csv',
+          'stock.tsv',
+          'broken.xlsx',
+        ].map((name) =>
+          createElement(
+            'button',
+            { key: name, onClick: () => preview(name) },
+            name,
+          ),
+        ),
+      )
+    </script>
+  </body>
+</html>

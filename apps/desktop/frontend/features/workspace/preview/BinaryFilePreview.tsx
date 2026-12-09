@@ -7,6 +7,7 @@ import { transport } from '../../../lib/transport'
 import type { PreviewKind } from './preview'
 import { formatBytes } from './preview'
 
+const OfficeFilePreview = lazy(() => import('./documents/OfficeFilePreview'))
 const PdfFilePreview = lazy(() => import('./pdf/PdfFilePreview'))
 
 interface BinaryFilePreviewProps {
@@ -32,6 +33,7 @@ export function BinaryFilePreview(
   const directory = useMemo(() => parentDirectory(props.path), [props.path])
 
   useEffect(() => {
+    if (props.kind === 'office-legacy') return
     let cancelled = false
     setState({ status: 'loading' })
     setExpanded(false)
@@ -55,9 +57,10 @@ export function BinaryFilePreview(
     return () => {
       cancelled = true
     }
-  }, [props.path, props.projectId, reload])
+  }, [props.kind, props.path, props.projectId, reload])
 
   useEffect(() => {
+    if (props.kind === 'office-legacy') return
     let watchId: string | null = null
     let disposed = false
     void watchDir(props.projectId, directory)
@@ -80,9 +83,16 @@ export function BinaryFilePreview(
       unlisten()
       if (watchId !== null) void unwatchDir(watchId).catch(() => {})
     }
-  }, [directory, props.path, props.projectId])
+  }, [directory, props.kind, props.path, props.projectId])
 
   const fileName = props.path.split('/').pop() ?? props.path
+  if (props.kind === 'office-legacy') {
+    return (
+      <div className="workspace-panel-empty">
+        <p>此文件使用旧版 Office 格式，另存为 .pptx 或 PDF 后即可预览。</p>
+      </div>
+    )
+  }
   if (state.status === 'loading') {
     return <div className="workspace-panel-empty">正在加载 {fileName}…</div>
   }
@@ -115,6 +125,25 @@ export function BinaryFilePreview(
         )}
         <span>{formatBytes(state.sizeBytes)}</span>
       </div>
+    )
+  }
+  if (
+    props.kind === 'document' ||
+    props.kind === 'spreadsheet' ||
+    props.kind === 'delimited'
+  ) {
+    return (
+      <Suspense
+        fallback={
+          <div className="workspace-panel-empty">正在打开 {fileName}…</div>
+        }
+      >
+        <OfficeFilePreview
+          dataUrl={state.dataUrl}
+          name={fileName}
+          spreadsheet={props.kind !== 'document'}
+        />
+      </Suspense>
     )
   }
   if (props.kind === 'pdf') {

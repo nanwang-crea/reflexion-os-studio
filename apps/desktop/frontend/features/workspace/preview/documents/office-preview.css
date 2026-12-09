@@ -1,0 +1,100 @@
+.office-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.office-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.office-preview-toolbar .ui-select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.office-preview-toolbar input {
+  max-width: 100%;
+  width: 9em;
+  padding: 3px 6px;
+  background: var(--bg-inset);
+  color: var(--text);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.office-preview-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.office-document {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.office-document img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 10px 0;
+}
+
+.office-document p {
+  margin: 0 0 0.75em;
+  line-height: 1.6;
+}
+
+.office-document-table {
+  overflow: auto;
+  margin: 8px 0 12px;
+}
+
+.office-sheet-pagination {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.office-document table,
+.office-sheet {
+  border-collapse: collapse;
+}
+
+.office-sheet {
+  min-width: 100%;
+  font-size: 13px;
+  user-select: text;
+}
+
+.office-preview-scroll td,
+.office-preview-scroll th {
+  padding: 5px 8px;
+  border: 1px solid var(--border-subtle);
+  text-align: start;
+  vertical-align: top;
+}
+
+.office-sheet th {
+  background: var(--bg-inset);
+  font-weight: normal;
+}
+
+.office-sheet td {
+  min-width: 70px;
+  max-width: 30em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
