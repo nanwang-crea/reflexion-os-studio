@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import MonacoEditorPlugin from 'vite-plugin-monaco-editor'
@@ -7,11 +10,28 @@ const monacoEditorPlugin =
   (MonacoEditorPlugin as unknown as { default?: typeof MonacoEditorPlugin })
     .default ?? MonacoEditorPlugin
 
+const require = createRequire(import.meta.url)
+const pdfCMapDir = join(
+  dirname(require.resolve('pdfjs-dist/package.json')),
+  'cmaps',
+)
+
 export default defineConfig({
   root: '.',
   base: './',
+  resolve: { alias: { '@pdf-cmaps': pdfCMapDir } },
   plugins: [
     react(),
+    {
+      name: 'pdf-cmap-license',
+      async generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'licenses/pdf-cmaps.txt',
+          source: await readFile(join(pdfCMapDir, 'LICENSE')),
+        })
+      },
+    },
     {
       name: 'remote-html-without-native-editor',
       transformIndexHtml: {

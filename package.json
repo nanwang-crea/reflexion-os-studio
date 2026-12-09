@@ -31,6 +31,9 @@
     "typescript-eslint": "^8"
   },
   "pnpm": {
+    "overrides": {
+      "pdfjs-dist>@napi-rs/canvas": "-"
+    },
     "patchedDependencies": {
       "playwright-core@1.64.0-alpha-1790635538000": "patches/playwright-core@1.64.0-alpha-1790635538000.patch"
     }

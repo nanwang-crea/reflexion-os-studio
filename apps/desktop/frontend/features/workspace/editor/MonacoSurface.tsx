@@ -68,6 +68,7 @@ export interface MonacoSurfaceProps {
   initialLineNonce?: number
   /** 外部强制只读（与大小/截断守卫取与）。 */
   readOnly?: boolean
+  zoom?: number
   /** 编辑内核状态上抛（宿主据此渲染保存/切换按钮）。 */
   onStateChange?: (state: MonacoSurfaceState) => void
   /** 编辑内容变化（透传，宿主可忽略）。 */
@@ -98,6 +99,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     initialLine,
     initialLineNonce,
     readOnly,
+    zoom = 1,
     onStateChange,
     onContentChange,
   } = props
@@ -374,6 +376,12 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
           beforeMount={registerThemes}
           options={{
             ...DEFAULT_EDITOR_OPTIONS,
+            fontSize: Math.round(
+              (DEFAULT_EDITOR_OPTIONS.fontSize ?? 13) * zoom,
+            ),
+            lineHeight: Math.round(
+              (DEFAULT_EDITOR_OPTIONS.lineHeight ?? 22) * zoom,
+            ),
             readOnly: !editMode,
             domReadOnly: !editMode,
           }}

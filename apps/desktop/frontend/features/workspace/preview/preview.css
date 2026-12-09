@@ -207,3 +207,13 @@
   width: 100%;
   font-size: 12px;
 }
+
+.workspace-text-view-tools {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+}

@@ -207,7 +207,7 @@ export function FileViewerPanel(
         activeTab.mode !== 'diff' &&
         !['text', 'markdown'].includes(getPreviewKind(activeTab.path)) && (
           <BinaryFilePreview
-            key={activeTab.path}
+            key={`${project.id}:${activeTab.path}#${activeTab.reloadNonce ?? 0}`}
             projectId={project.id}
             path={activeTab.path}
             kind={

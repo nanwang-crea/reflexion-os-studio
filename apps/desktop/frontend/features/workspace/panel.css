@@ -53,13 +53,6 @@
   width: min(520px, 100%);
 }
 
-.binary-preview-pdf {
-  flex: 1;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-}
-
 .workspace-head {
   padding: 12px 14px 4px;
 }

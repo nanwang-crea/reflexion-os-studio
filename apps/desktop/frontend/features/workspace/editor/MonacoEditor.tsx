@@ -1,3 +1,5 @@
+import { PreviewZoom } from '../../../components/preview/PreviewZoom'
+import { useTextZoom } from '../../../components/preview/useTextZoom'
 import { FileViewActions } from '../files/FileViewActions'
 /**
  * Monaco 单文件编辑器完整视图：轻量状态/操作栏 + 无头内核
@@ -21,6 +23,7 @@ export function MonacoEditor({
   registerSurface,
   ...props
 }: MonacoEditorProps): React.JSX.Element {
+  const { onKeyDown, ...zoom } = useTextZoom()
   const [surface, setSurface] = useState<MonacoSurfaceState>({
     loading: true,
     error: null,
@@ -83,7 +86,10 @@ export function MonacoEditor({
   }, [props.path, registerSurface])
 
   return (
-    <div className="content-view monaco-editor-container">
+    <div
+      className="content-view monaco-editor-container"
+      onKeyDownCapture={onKeyDown}
+    >
       <FileViewActions
         target={actionTarget}
         state={surface}
@@ -99,7 +105,11 @@ export function MonacoEditor({
         onDiscard={handleDiscard}
         onSave={() => void surfaceRef.current?.save()}
       />
+      <div className="workspace-text-view-tools">
+        <PreviewZoom {...zoom} />
+      </div>
       <MonacoSurface
+        zoom={zoom.scale}
         projectId={props.projectId}
         path={props.path}
         initialLine={props.initialLine}

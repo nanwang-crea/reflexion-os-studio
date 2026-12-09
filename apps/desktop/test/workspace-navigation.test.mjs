@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
+import { pdfWorkerAsset } from './fixtures/pdf-worker-asset.mjs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -37,6 +38,7 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
       define: { 'import.meta.env.VITE_TERMINAL_DISABLED': '"1"' },
       outfile: join(directory, 'app.js'),
       plugins: [
+        pdfWorkerAsset,
         {
           name: 'isolated-workspace',
           setup(build) {
@@ -94,7 +96,7 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
       }
       response.setHeader(
         'content-type',
-        path.endsWith('.js')
+        /\.m?js$/.test(path)
           ? 'text/javascript'
           : path.endsWith('.css')
             ? 'text/css'

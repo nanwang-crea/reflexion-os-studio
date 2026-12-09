@@ -1,11 +1,13 @@
 import { ImagePreview } from '../../../components/images/ImagePreview'
 import './image-preview.css'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { RuntimeEvent } from '@reflexion-os-studio/runtime-client'
 import { readBinary, unwatchDir, watchDir } from '../../../api/workspace'
 import { transport } from '../../../lib/transport'
 import type { PreviewKind } from './preview'
 import { formatBytes } from './preview'
+
+const PdfFilePreview = lazy(() => import('./pdf/PdfFilePreview'))
 
 interface BinaryFilePreviewProps {
   projectId: string
@@ -24,7 +26,6 @@ export function BinaryFilePreview(
     | {
         status: 'ready'
         dataUrl: string
-        mimeType: string
         sizeBytes: number
       }
   >({ status: 'loading' })
@@ -40,7 +41,6 @@ export function BinaryFilePreview(
         setState({
           status: 'ready',
           dataUrl: `data:${result.mimeType};base64,${result.dataBase64}`,
-          mimeType: result.mimeType,
           sizeBytes: result.sizeBytes,
         })
       })
@@ -119,16 +119,13 @@ export function BinaryFilePreview(
   }
   if (props.kind === 'pdf') {
     return (
-      <object
-        className="binary-preview-pdf"
-        data={state.dataUrl}
-        type={state.mimeType}
-        aria-label={fileName}
+      <Suspense
+        fallback={
+          <div className="workspace-panel-empty">正在打开 {fileName}…</div>
+        }
       >
-        <div className="workspace-panel-empty">
-          当前 WebView 无法显示此 PDF。
-        </div>
-      </object>
+        <PdfFilePreview dataUrl={state.dataUrl} name={fileName} />
+      </Suspense>
     )
   }
   if (props.kind === 'audio') {

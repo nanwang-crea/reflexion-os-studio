@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { build } from 'esbuild'
+import { pdfWorkerAsset } from './fixtures/pdf-worker-asset.mjs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -53,6 +54,7 @@ test('shared surface expands files, retains drafts across browser switches and r
       jsx: 'automatic',
       outfile: join(directory, 'app.js'),
       plugins: [
+        pdfWorkerAsset,
         {
           name: 'surface-fixtures',
           setup(build) {

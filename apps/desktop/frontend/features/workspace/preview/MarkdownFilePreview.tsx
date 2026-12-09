@@ -1,3 +1,5 @@
+import { PreviewZoom } from '../../../components/preview/PreviewZoom'
+import { useTextZoom } from '../../../components/preview/useTextZoom'
 import { FileViewActions } from '../files/FileViewActions'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
@@ -65,6 +67,7 @@ export function MarkdownFilePreview(
   props: MarkdownFilePreviewProps,
 ): React.JSX.Element {
   const { projectId, path, onResourceClick, confirm, onDirtyChange } = props
+  const { onKeyDown, ...zoom } = useTextZoom()
   const [mode, setMode] = useState<MarkdownPreviewViewMode>('preview')
   const [editorOpened, setEditorOpened] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
@@ -214,8 +217,9 @@ export function MarkdownFilePreview(
       <div
         className="md-preview-scroll md-draft-preview"
         onClickCapture={handlePreviewClick}
+        tabIndex={0}
       >
-        <div className="md">
+        <div className="md" style={{ zoom: zoom.scale }}>
           <MarkdownCore
             text={draft}
             bare
@@ -228,11 +232,15 @@ export function MarkdownFilePreview(
     ) : error !== null && feed.blocks.length === 0 ? (
       <div className="content-hint">{friendlyReadError(error)}</div>
     ) : (
-      <div className="md-preview-scroll" onClickCapture={handlePreviewClick}>
+      <div
+        className="md-preview-scroll"
+        onClickCapture={handlePreviewClick}
+        tabIndex={0}
+      >
         {feed.blocks.length === 0 && feed.exhausted && (
           <div className="content-hint">空文件</div>
         )}
-        <div className="md">
+        <div className="md" style={{ zoom: zoom.scale }}>
           {feed.blocks.map((block, index) => (
             <MemoMdBlock
               key={index}
@@ -259,7 +267,7 @@ export function MarkdownFilePreview(
     mode === 'preview' ? () => setReloadTick((tick) => tick + 1) : undefined
 
   return (
-    <div className="content-view">
+    <div className="content-view" onKeyDownCapture={onKeyDown}>
       <FileViewActions
         target={props.actionTarget}
         state={surfaceState}
@@ -273,6 +281,9 @@ export function MarkdownFilePreview(
         onDiscard={handleDiscard}
         onSave={() => void handleSave()}
       />
+      <div className="workspace-text-view-tools">
+        <PreviewZoom {...zoom} />
+      </div>
       {editorOpened && (
         <div
           className="content-body md-source-body"
@@ -281,6 +292,7 @@ export function MarkdownFilePreview(
           <MonacoSurface
             projectId={projectId}
             path={path}
+            zoom={zoom.scale}
             initialLine={props.initialLine}
             initialLineNonce={props.initialLineNonce}
             ref={surfaceRef}
