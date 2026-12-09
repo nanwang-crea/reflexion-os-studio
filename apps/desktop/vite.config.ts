@@ -67,8 +67,8 @@ export default defineConfig({
     manifest: true,
     outDir: 'dist-frontend',
     emptyOutDir: true,
-    // Monaco 及其语言服务是离线桌面编辑器的固定资产；当前主 chunk 约 5.1 MB。
-    // 保留略高于实测基线的告警线，后续非预期增长到 5.5 MB 以上仍会暴露。
+    // Monaco 约 4 MB，首次打开编辑器时才加载，仍随桌面应用离线分发。
+    // 保留现有告警线，监测这类大型资源的非预期增长。
     chunkSizeWarningLimit: 5_500,
     rollupOptions: {
       input: { desktop: 'index.html', remote: 'remote.html' },

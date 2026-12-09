@@ -3,6 +3,7 @@ import { terminalManager } from './manager'
 import type { TerminalTabView } from './manager'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
 import { PlusIcon, RefreshIcon } from '../../ui/icons'
+import './terminal.css'
 
 interface TerminalPanelProps {
   activeProjectId: string | null

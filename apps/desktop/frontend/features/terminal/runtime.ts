@@ -1,7 +1,5 @@
 import { subscribeTheme } from '../../lib/theme'
 import { terminalTheme } from './theme'
-import { Terminal as XTerminal } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
 import {
   attachTerminal,
   resizeTerminal,
@@ -57,7 +55,6 @@ export class TerminalRuntime {
   constructor(private readonly options: TerminalRuntimeOptions) {}
 
   init(): void {
-    this.ensureHost()
     transport.onEvent(this.handleEvent)
     subscribeTheme(() => {
       for (const inst of this.instances.values()) {
@@ -159,13 +156,36 @@ export class TerminalRuntime {
    * 需要布局盒才能正确测量字符尺寸与滚动区，display:none 会静默破坏
    * 渲染（W1 验证结论），所以用「有布局的离屏」而不是「无布局的隐藏」。
    */
-  ensureTerm(inst: TerminalInstance): void {
+  async ensureTerm(inst: TerminalInstance): Promise<void> {
     if (inst.term !== null) return
+    try {
+      const renderer = await import('./renderer')
+      if (
+        this.instances.get(inst.meta.terminalId) !== inst ||
+        inst.term !== null
+      )
+        return
+      this.mountTerm(inst, renderer)
+      this.render()
+    } catch (error) {
+      notifyTerminalError(error, '终端界面加载失败')
+    }
+  }
+
+  focusVisible(inst: TerminalInstance): void {
+    if (this.slotEl && inst.container?.parentElement === this.slotEl)
+      inst.term?.focus()
+  }
+
+  private mountTerm(
+    inst: TerminalInstance,
+    { Terminal, FitAddon }: typeof import('./renderer'),
+  ): void {
     this.ensureHost()
     const container = document.createElement('div')
     container.style.width = '100%'
     container.style.height = '100%'
-    const term = new XTerminal({
+    const term = new Terminal({
       rows: inst.meta.rows,
       cols: inst.meta.cols,
       scrollback: 5000,

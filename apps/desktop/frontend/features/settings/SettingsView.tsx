@@ -11,6 +11,7 @@ import { ProviderList } from './ProviderList'
 import { AppearancePanel } from './appearance/AppearancePanel'
 import { AgentBrowserSettingsPanel } from './agent-browser/AgentBrowserSettingsPanel'
 import { BrowserSettingsPanel } from '../../components/browser-settings/BrowserSettingsPanel'
+import './settings.css'
 
 const DeveloperView = lazy(async () => ({
   default: (await import('../developer/DeveloperView')).DeveloperView,

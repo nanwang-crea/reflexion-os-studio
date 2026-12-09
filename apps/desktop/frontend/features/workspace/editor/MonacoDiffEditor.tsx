@@ -1,9 +1,12 @@
 import { CloseButton } from '../../../components/dialogs/CloseButton'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { gitDiff } from '../../../api/workspace'
-import { getLanguageForFile, getFileName } from './language'
-import { MonacoDiffSurface } from './MonacoDiffSurface'
+import { getFileName } from './language'
 import type { MonacoDiffEditorProps } from './types'
+
+const MonacoDiffSurface = lazy(async () => ({
+  default: (await import('./MonacoDiffSurface')).MonacoDiffSurface,
+}))
 
 /** 只读 Monaco DiffEditor：展示 Git diff 或 before/after 内容对比。 */
 export function MonacoDiffEditor(
@@ -31,7 +34,6 @@ export function MonacoDiffEditor(
   const [error, setError] = useState<string | null>(null)
 
   const title = oldPath ? `${oldPath} → ${path}` : path
-  const language = getLanguageForFile(path)
   const fileName = getFileName(path)
 
   useEffect(() => {
@@ -114,11 +116,15 @@ export function MonacoDiffEditor(
         ) : original === modified ? (
           <div className="content-hint">没有可显示的变更。</div>
         ) : (
-          <MonacoDiffSurface
-            original={original}
-            modified={modified}
-            language={language}
-          />
+          <Suspense
+            fallback={<div className="content-hint">正在加载编辑器…</div>}
+          >
+            <MonacoDiffSurface
+              original={original}
+              modified={modified}
+              path={path}
+            />
+          </Suspense>
         )}
       </div>
     </div>

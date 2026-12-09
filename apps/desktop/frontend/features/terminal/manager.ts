@@ -185,22 +185,24 @@ class TerminalManager {
     this.tabsOf(projectId).push(meta.terminalId)
     this.activeByProject.set(projectId, meta.terminalId)
     this.notify()
-    // 新建即展示：xterm 同步落位；attach 紧随（10s 僵尸超时的安全边界）。
-    this.runtime.ensureTerm(inst)
-    await this.runtime.attach(inst)
-    this.runtime.render()
-    inst.term?.focus()
+    // 后端绑定不得等待渲染器下载，否则会消耗终端的 attach 时间窗口。
+    await Promise.all([
+      this.runtime.attach(inst),
+      this.runtime.ensureTerm(inst),
+    ])
+    this.runtime.focusVisible(inst)
   }
 
   selectTab(projectId: string, terminalId: string): void {
     if (this.activeByProject.get(projectId) === terminalId) return
     this.activeByProject.set(projectId, terminalId)
     const inst = this.runtime.get(terminalId)
-    if (inst) this.runtime.ensureTerm(inst) // 首次展示才建 xterm
     this.notify()
     if (inst) {
       this.runtime.render()
-      inst.term?.focus()
+      void this.runtime
+        .ensureTerm(inst)
+        .then(() => this.runtime.focusVisible(inst))
     }
   }
 
@@ -261,8 +263,10 @@ class TerminalManager {
     this.notify()
     const inst = this.runtime.get(meta.terminalId)
     if (inst) {
-      this.runtime.ensureTerm(inst)
-      await this.runtime.attach(inst)
+      await Promise.all([
+        this.runtime.attach(inst),
+        this.runtime.ensureTerm(inst),
+      ])
       this.runtime.render()
     }
   }
@@ -330,7 +334,7 @@ class TerminalManager {
     const activeId = this.activeByProject.get(this.activeProjectId)
     if (typeof activeId !== 'string') return
     const inst = this.runtime.get(activeId)
-    if (inst) this.runtime.ensureTerm(inst)
+    if (inst) void this.runtime.ensureTerm(inst)
   }
 
   private tabsOf(projectId: string): string[] {

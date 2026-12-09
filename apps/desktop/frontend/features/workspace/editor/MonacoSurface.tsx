@@ -27,6 +27,7 @@ import {
 } from '../../../api/workspace'
 import { transport } from '../../../lib/transport'
 import { getLanguageForFile } from './language'
+import './monaco-worker'
 import { DEFAULT_EDITOR_OPTIONS, registerThemes } from './monaco'
 import { EDITOR_CONFIG } from './types'
 import { normalizeLineEndings, preserveLineEndings } from './file-format'

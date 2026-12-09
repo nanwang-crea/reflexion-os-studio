@@ -18,6 +18,7 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog'
 import { PluginInstaller } from './PluginInstaller'
 import { usePluginTasks } from './usePluginTasks'
 import { PluginUpdateActions } from './PluginUpdateActions'
+import './skills.css'
 
 interface SkillsViewProps {
   onUseSkill: (skillId: string, sessionId: string) => void

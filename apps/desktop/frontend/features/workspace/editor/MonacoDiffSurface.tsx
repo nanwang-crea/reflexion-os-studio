@@ -3,20 +3,23 @@ import * as monaco from 'monaco-editor'
 import { useTheme } from '../../../lib/theme/useTheme'
 import { getResolvedTheme } from '../../../lib/theme'
 import { registerThemes } from './monaco'
+import { getLanguageForFile } from './language'
+import './monaco-worker'
 
 interface MonacoDiffSurfaceProps {
   original: string
   modified: string
-  language: string
+  path: string
 }
 
 export function MonacoDiffSurface({
   original,
   modified,
-  language,
+  path,
 }: MonacoDiffSurfaceProps): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const { resolved } = useTheme()
+  const language = getLanguageForFile(path)
 
   useEffect(() => {
     const host = hostRef.current

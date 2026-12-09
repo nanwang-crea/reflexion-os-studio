@@ -5,10 +5,10 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 import { MarkdownCore } from '../../../components/markdown/md-core'
-import {
-  MonacoSurface,
-  type MonacoSurfaceHandle,
-  type MonacoSurfaceState,
+import { LazyMonacoSurface } from '../editor/LazyMonacoSurface'
+import type {
+  MonacoSurfaceHandle,
+  MonacoSurfaceState,
 } from '../editor/MonacoSurface'
 import { relativeWorkspaceResource } from './links'
 import { friendlyReadError, MD_PREVIEW_MAX_LINES } from './preview'
@@ -289,7 +289,7 @@ export function MarkdownFilePreview(
           className="content-body md-source-body"
           style={{ display: mode === 'source' ? 'flex' : 'none' }}
         >
-          <MonacoSurface
+          <LazyMonacoSurface
             projectId={projectId}
             path={path}
             zoom={zoom.scale}

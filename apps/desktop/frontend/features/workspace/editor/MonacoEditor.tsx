@@ -7,11 +7,8 @@ import { FileViewActions } from '../files/FileViewActions'
  * 脏跟踪和保存逻辑都在 Surface，状态与句柄经 props 上抛给标签层。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  MonacoSurface,
-  type MonacoSurfaceHandle,
-  type MonacoSurfaceState,
-} from './MonacoSurface'
+import { LazyMonacoSurface } from './LazyMonacoSurface'
+import type { MonacoSurfaceHandle, MonacoSurfaceState } from './MonacoSurface'
 import { getFileName } from './language'
 import type { MonacoEditorProps } from './types'
 import { useSaveFeedback } from './useSaveFeedback'
@@ -108,7 +105,7 @@ export function MonacoEditor({
       <div className="workspace-text-view-tools">
         <PreviewZoom {...zoom} />
       </div>
-      <MonacoSurface
+      <LazyMonacoSurface
         zoom={zoom.scale}
         projectId={props.projectId}
         path={props.path}

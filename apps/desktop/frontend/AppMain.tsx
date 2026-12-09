@@ -2,7 +2,6 @@ import { MediaSettingsPanel } from './features/chat/media/MediaSettingsPanel'
 import { mediaKind } from '@reflexion-os-studio/runtime-client'
 import { useBrowserNavigationFailure } from './features/browser/useBrowserNavigationFailure'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { BrowserSurfacePanel } from './features/browser/BrowserSurfacePanel'
 import {
   useBrowserPanelState,
   setBrowserPanelOpen,
@@ -12,7 +11,17 @@ import type { ViewName } from './hooks/session/useSessionNavigation'
 import { TopBar } from './components/TopBar'
 import { ChatView } from './features/chat/ChatView'
 import { LandingView } from './features/landing/LandingView'
-import { SkillsView } from './features/skills/SkillsView'
+import { isTerminalEntryDisabled } from './features/terminal/entry-switch'
+import { ResizeHandle } from './components/ResizeHandle'
+import { BrowserPanelHeader } from './features/browser/BrowserPanelHeader'
+import { useBrowserSurface } from './features/browser/useBrowserSurface'
+import type { SurfaceTab } from './features/browser/BrowserTabs'
+import { tabIdOf } from './features/workspace/types'
+import './features/browser/browser.css'
+
+const SkillsView = lazy(async () => ({
+  default: (await import('./features/skills/SkillsView')).SkillsView,
+}))
 const AgentRolesView = lazy(async () => ({
   default: (await import('./features/agents/AgentRolesView')).AgentRolesView,
 }))
@@ -20,16 +29,24 @@ const CollaborationPanel = lazy(async () => ({
   default: (await import('./features/chat/collaboration/CollaborationPanel'))
     .CollaborationPanel,
 }))
-import { InstructionsView } from './features/instructions/InstructionsView'
-import { SettingsView } from './features/settings/SettingsView'
-import { FileViewerPanel } from './features/workspace/files/FileViewerPanel'
-import { TerminalPanel } from './features/terminal/TerminalPanel'
-import { isTerminalEntryDisabled } from './features/terminal/entry-switch'
-import { ResizeHandle } from './components/ResizeHandle'
-import { BrowserPanelHeader } from './features/browser/BrowserPanelHeader'
-import { useBrowserSurface } from './features/browser/useBrowserSurface'
-import type { SurfaceTab } from './features/browser/BrowserTabs'
-import { tabIdOf } from './features/workspace/types'
+const InstructionsView = lazy(async () => ({
+  default: (await import('./features/instructions/InstructionsView'))
+    .InstructionsView,
+}))
+const SettingsView = lazy(async () => ({
+  default: (await import('./features/settings/SettingsView')).SettingsView,
+}))
+const FileViewerPanel = lazy(async () => ({
+  default: (await import('./features/workspace/files/FileViewerPanel'))
+    .FileViewerPanel,
+}))
+const TerminalPanel = lazy(async () => ({
+  default: (await import('./features/terminal/TerminalPanel')).TerminalPanel,
+}))
+const BrowserSurfacePanel = lazy(async () => ({
+  default: (await import('./features/browser/BrowserSurfacePanel'))
+    .BrowserSurfacePanel,
+}))
 
 export interface AppMainProps {
   view: ViewName
@@ -91,6 +108,10 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const [mediaClosed, setMediaClosed] = useState(false)
   const mediaModelKey = props.mediaSettings?.modelKey
   const { open: browserOpen } = useBrowserPanelState()
+  const [browserOpened, setBrowserOpened] = useState(browserOpen)
+  useEffect(() => {
+    if (browserOpen) setBrowserOpened(true)
+  }, [browserOpen])
   const browser = useBrowserSurface(browserOpen)
   const [surfaceExpanded, setSurfaceExpanded] = useState(false)
   const fileNavigationNonce = workspace.panel.openTabs.find(
@@ -255,25 +276,25 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         )}
         <div className="content-area">
           <div className="content-main">
-            {view === 'settings' ? (
-              <SettingsView {...props.settings} />
-            ) : view === 'skills' ? (
-              <SkillsView onUseSkill={props.onUseSkill} />
-            ) : view === 'agents' ? (
-              <Suspense fallback={<p>正在加载角色…</p>}>
+            <Suspense fallback={<p role="status">正在加载页面…</p>}>
+              {view === 'settings' ? (
+                <SettingsView {...props.settings} />
+              ) : view === 'skills' ? (
+                <SkillsView onUseSkill={props.onUseSkill} />
+              ) : view === 'agents' ? (
                 <AgentRolesView
                   profiles={props.settings.profiles}
                   initialProjectId={terminal.activeProjectId}
                   confirm={terminal.confirm}
                 />
-              </Suspense>
-            ) : view === 'instructions' ? (
-              <InstructionsView {...props.instructions} />
-            ) : activeSessionId !== null ? (
-              <ChatView {...props.chat} />
-            ) : (
-              <LandingView {...props.landing} />
-            )}
+              ) : view === 'instructions' ? (
+                <InstructionsView {...props.instructions} />
+              ) : activeSessionId !== null ? (
+                <ChatView {...props.chat} />
+              ) : (
+                <LandingView {...props.landing} />
+              )}
+            </Suspense>
           </div>
         </div>
       </div>
@@ -315,16 +336,23 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
             className="workspace-surface"
             style={{ display: visibleTool === 'files' ? 'contents' : 'none' }}
           >
-            <FileViewerPanel {...workspace.panel} />
+            {(visibleTool === 'files' ||
+              workspace.panel.openTabs.length > 0) && (
+              <Suspense fallback={<p role="status">正在加载文件面板…</p>}>
+                <FileViewerPanel {...workspace.panel} />
+              </Suspense>
+            )}
           </div>
           {visibleTool === 'media' && props.mediaSettings && (
             <MediaSettingsPanel {...props.mediaSettings} />
           )}
           {visibleTool === 'terminal' && (
-            <TerminalPanel
-              activeProjectId={terminal.activeProjectId}
-              confirm={terminal.confirm}
-            />
+            <Suspense fallback={<p role="status">正在加载终端…</p>}>
+              <TerminalPanel
+                activeProjectId={terminal.activeProjectId}
+                confirm={terminal.confirm}
+              />
+            </Suspense>
           )}
           {view === 'chat' && collaborationOpen && (
             <div
@@ -355,23 +383,29 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
             className="browser-panel-host"
             style={{ display: browserOpen ? 'flex' : 'none' }}
           >
-            <BrowserSurfacePanel
-              navigationFailure={navigation.failure}
-              onDismissNavigationFailure={navigation.dismiss}
-              visible={browserOpen}
-              browser={browser}
-              onWorkspace={
-                view === 'chat' ? () => selectTool('files') : undefined
-              }
-              onTerminal={
-                view === 'chat' && showTerminal
-                  ? () => selectTool('terminal')
-                  : undefined
-              }
-              onCollaboration={
-                view === 'chat' ? () => selectTool('collaboration') : undefined
-              }
-            />
+            {(browserOpen || browserOpened) && (
+              <Suspense fallback={<p role="status">正在加载浏览器面板…</p>}>
+                <BrowserSurfacePanel
+                  navigationFailure={navigation.failure}
+                  onDismissNavigationFailure={navigation.dismiss}
+                  visible={browserOpen}
+                  browser={browser}
+                  onWorkspace={
+                    view === 'chat' ? () => selectTool('files') : undefined
+                  }
+                  onTerminal={
+                    view === 'chat' && showTerminal
+                      ? () => selectTool('terminal')
+                      : undefined
+                  }
+                  onCollaboration={
+                    view === 'chat'
+                      ? () => selectTool('collaboration')
+                      : undefined
+                  }
+                />
+              </Suspense>
+            )}
           </div>
         </div>
       </div>

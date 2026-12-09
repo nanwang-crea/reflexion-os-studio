@@ -4,6 +4,7 @@ import type { Project } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
 import { listProjects } from '../../api/projects'
 import { getInstruction, saveInstruction } from '../../api/instructions'
+import './instructions.css'
 
 type Scope = 'global' | 'project'
 type Kind = 'agents' | 'memory'
