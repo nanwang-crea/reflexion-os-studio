@@ -94,12 +94,18 @@
 }
 
 .git-badge {
+  display: inline-grid;
   flex: none;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 11px;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
   border: 1px solid var(--border);
   color: var(--text-secondary);
+  cursor: help;
 }
 
 .git-badge-modified {

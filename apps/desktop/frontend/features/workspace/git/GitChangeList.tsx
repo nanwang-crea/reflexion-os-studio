@@ -27,6 +27,15 @@ export const STATUS_LABELS: Record<GitChangeEntry['status'], string> = {
   conflicted: '冲突',
 }
 
+const STATUS_MARKS: Record<GitChangeEntry['status'], string> = {
+  modified: 'M',
+  added: 'A',
+  deleted: 'D',
+  renamed: 'R',
+  untracked: 'U',
+  conflicted: '!',
+}
+
 /** 变更列表区：头部批量操作 + 已暂存/变更分组 + 行内 +/- 暂存操作。 */
 export function GitChangeList(props: GitChangeListProps): React.JSX.Element {
   const staged = props.entries.filter((entry) => entry.staged)
@@ -73,8 +82,13 @@ export function GitChangeList(props: GitChangeListProps): React.JSX.Element {
                 onClick={() => props.onOpen(entry)}
                 title={`在右侧打开 ${entry.path}`}
               >
-                <span className={`git-badge git-badge-${entry.status}`}>
-                  {STATUS_LABELS[entry.status]}
+                <span
+                  className={`git-badge git-badge-${entry.status}`}
+                  role="img"
+                  aria-label={STATUS_LABELS[entry.status]}
+                  title={STATUS_LABELS[entry.status]}
+                >
+                  {STATUS_MARKS[entry.status]}
                 </span>
                 <span className="git-path">{entry.path}</span>
                 {entry.oldPath !== undefined && (
