@@ -205,7 +205,7 @@ terminalServiceBox.current = terminalService
 const shutdown = createRuntimeShutdown(
   {
     remote: () => commandContext.remote?.stop(),
-    videoPreview: () => assetService.videoPreview.stop(),
+    localPreview: () => assetService.localPreview.stop(),
     terminal: () => terminalService.shutdown(),
     system: () => systemRuntime.shutdown(),
     browser: () => browser.shutdown(),

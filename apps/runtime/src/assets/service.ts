@@ -1,4 +1,4 @@
-import { LocalVideoPreview } from './videos/local-preview.js'
+import { LocalFilePreview } from './local-preview.js'
 import { uploadDocumentAsset } from './documents/upload.js'
 import {
   DocumentExtractionSchema,
@@ -102,7 +102,7 @@ function kindOf(mimeType: string): AssetKind {
  * 相对路径（与 file.read 同一安全边界）；导出/下载/系统应用打开属后续阶段。
  */
 export class AssetService {
-  readonly videoPreview = new LocalVideoPreview(this)
+  readonly localPreview = new LocalFilePreview(this)
 
   constructor(
     private readonly store: Store,

@@ -1,5 +1,12 @@
 /* ---------- Git SCM 面板（分支芯片 / 提交框 / 暂存分组） ---------- */
 
+.git-task-scope-note {
+  margin: 8px 14px 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .git-changes-head {
   display: flex;
   align-items: center;

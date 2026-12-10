@@ -6,9 +6,9 @@ import { readBinary, unwatchDir, watchDir } from '../../../api/workspace'
 import { transport } from '../../../lib/transport'
 import type { PreviewKind } from './preview'
 import { formatBytes } from './preview'
+import { StreamFilePreview } from './StreamFilePreview'
 
 const OfficeFilePreview = lazy(() => import('./documents/OfficeFilePreview'))
-const PdfFilePreview = lazy(() => import('./pdf/PdfFilePreview'))
 
 interface BinaryFilePreviewProps {
   projectId: string
@@ -20,47 +20,10 @@ export function BinaryFilePreview(
   props: BinaryFilePreviewProps,
 ): React.JSX.Element {
   const [reload, setReload] = useState(0)
-  const [expanded, setExpanded] = useState(false)
-  const [state, setState] = useState<
-    | { status: 'loading' }
-    | { status: 'error'; message: string }
-    | {
-        status: 'ready'
-        dataUrl: string
-        sizeBytes: number
-      }
-  >({ status: 'loading' })
+  const [layout, setLayout] = useState(false)
   const directory = useMemo(() => parentDirectory(props.path), [props.path])
 
   useEffect(() => {
-    if (props.kind === 'office-legacy') return
-    let cancelled = false
-    setState({ status: 'loading' })
-    setExpanded(false)
-    void readBinary(props.projectId, props.path)
-      .then((result) => {
-        if (cancelled) return
-        setState({
-          status: 'ready',
-          dataUrl: `data:${result.mimeType};base64,${result.dataBase64}`,
-          sizeBytes: result.sizeBytes,
-        })
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setState({
-            status: 'error',
-            message: error instanceof Error ? error.message : String(error),
-          })
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [props.kind, props.path, props.projectId, reload])
-
-  useEffect(() => {
-    if (props.kind === 'office-legacy') return
     let watchId: string | null = null
     let disposed = false
     void watchDir(props.projectId, directory)
@@ -83,16 +46,108 @@ export function BinaryFilePreview(
       unlisten()
       if (watchId !== null) void unwatchDir(watchId).catch(() => {})
     }
-  }, [directory, props.kind, props.path, props.projectId])
+  }, [directory, props.path, props.projectId])
 
   const fileName = props.path.split('/').pop() ?? props.path
-  if (props.kind === 'office-legacy') {
+  const { kind, projectId, path } = props
+  if (kind === 'pdf' || kind === 'video') {
+    return (
+      <StreamFilePreview
+        key={reload}
+        projectId={props.projectId}
+        path={props.path}
+        name={fileName}
+      />
+    )
+  }
+  if (props.kind === 'binary') {
     return (
       <div className="workspace-panel-empty">
-        <p>此文件使用旧版 Office 格式，另存为 .pptx 或 PDF 后即可预览。</p>
+        <p>「{fileName}」是二进制文件，暂不支持预览。</p>
       </div>
     )
   }
+  if (kind === 'document' || kind === 'office-legacy') {
+    const showLayout = kind === 'office-legacy' || layout
+    return (
+      <div className="workspace-tab-page">
+        {kind === 'document' && (
+          <button
+            type="button"
+            className="workspace-preview-mode"
+            onClick={() => setLayout(!showLayout)}
+          >
+            {showLayout ? '内容预览' : '版式预览'}
+          </button>
+        )}
+        {showLayout ? (
+          <StreamFilePreview
+            key={reload}
+            projectId={projectId}
+            path={path}
+            name={fileName}
+            mode="layout"
+          />
+        ) : (
+          <BinaryContentPreview
+            {...props}
+            fileName={fileName}
+            reload={reload}
+          />
+        )}
+      </div>
+    )
+  }
+  return <BinaryContentPreview {...props} fileName={fileName} reload={reload} />
+}
+
+function BinaryContentPreview({
+  projectId,
+  path,
+  kind,
+  reload,
+  fileName,
+}: BinaryFilePreviewProps & {
+  fileName: string
+  reload: number
+}): React.JSX.Element {
+  const [expanded, setExpanded] = useState(false)
+  const [state, setState] = useState<
+    | { status: 'loading' }
+    | { status: 'error'; message: string }
+    | {
+        status: 'ready'
+        dataUrl: string
+        sizeBytes: number
+      }
+  >({ status: 'loading' })
+
+  useEffect(() => {
+    let cancelled = false
+    setState({ status: 'loading' })
+    setExpanded(false)
+    void readBinary(projectId, path)
+      .then((result) => {
+        if (cancelled) return
+        setState({
+          status: 'ready',
+          dataUrl: `data:${result.mimeType};base64,${result.dataBase64}`,
+          sizeBytes: result.sizeBytes,
+        })
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setState({
+            status: 'error',
+            message: error instanceof Error ? error.message : String(error),
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [path, projectId, reload])
+
   if (state.status === 'loading') {
     return <div className="workspace-panel-empty">正在加载 {fileName}…</div>
   }
@@ -105,7 +160,7 @@ export function BinaryFilePreview(
       </div>
     )
   }
-  if (props.kind === 'image') {
+  if (kind === 'image') {
     return (
       <div className="binary-preview binary-preview-image">
         <button
@@ -127,11 +182,7 @@ export function BinaryFilePreview(
       </div>
     )
   }
-  if (
-    props.kind === 'document' ||
-    props.kind === 'spreadsheet' ||
-    props.kind === 'delimited'
-  ) {
+  if (kind === 'document' || kind === 'spreadsheet' || kind === 'delimited') {
     return (
       <Suspense
         fallback={
@@ -141,41 +192,19 @@ export function BinaryFilePreview(
         <OfficeFilePreview
           dataUrl={state.dataUrl}
           name={fileName}
-          spreadsheet={props.kind !== 'document'}
+          spreadsheet={kind !== 'document'}
         />
       </Suspense>
     )
   }
-  if (props.kind === 'pdf') {
-    return (
-      <Suspense
-        fallback={
-          <div className="workspace-panel-empty">正在打开 {fileName}…</div>
-        }
-      >
-        <PdfFilePreview dataUrl={state.dataUrl} name={fileName} />
-      </Suspense>
-    )
-  }
-  if (props.kind === 'audio') {
+  if (kind === 'audio') {
     return (
       <div className="binary-preview binary-preview-media">
         <audio controls src={state.dataUrl} aria-label={fileName} />
       </div>
     )
   }
-  if (props.kind === 'video') {
-    return (
-      <div className="binary-preview binary-preview-media">
-        <video controls src={state.dataUrl} aria-label={fileName} />
-      </div>
-    )
-  }
-  return (
-    <div className="workspace-panel-empty">
-      <p>「{fileName}」是二进制文件，暂不支持预览。</p>
-    </div>
-  )
+  return <div className="workspace-panel-empty">无法预览「{fileName}」。</div>
 }
 
 function parentDirectory(path: string): string {

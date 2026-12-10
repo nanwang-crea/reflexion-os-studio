@@ -29,17 +29,17 @@ pub(crate) fn ensure_low_label(path: &Path) -> Result<(), String> {
     if set.contains(&key) {
         return Ok(());
     }
-    apply_low_label(path)
-        .map_err(|error| format!("low integrity label failed for {key}: {error}"))?;
+    label_temporary_root(path)?;
     set.insert(key);
     Ok(())
 }
 
-fn apply_low_label(path: &Path) -> Result<(), String> {
+pub(crate) fn label_temporary_root(path: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     let mut object: Vec<u16> = path.as_os_str().encode_wide().collect();
     object.push(0);
-    unsafe { set_label(object).map_err(|error| error.to_string()) }
+    unsafe { set_label(object) }
+        .map_err(|error| format!("low integrity label failed for {}: {error}", path.display()))
 }
 
 unsafe fn set_label(mut object: Vec<u16>) -> windows::core::Result<()> {

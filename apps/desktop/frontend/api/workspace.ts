@@ -1,6 +1,8 @@
 import type {
   ExternalEditor,
   FileLocationAction,
+  WorkspacePreview,
+  WorkspacePreviewRange,
 } from '@reflexion-os-studio/contracts'
 import type {
   ChangedFile,
@@ -368,5 +370,33 @@ export function onWorkspaceIndexEvent(
     if (event.type.startsWith('workspace.index.')) {
       handler(event as WorkspaceIndexEvent)
     }
+  })
+}
+
+export function openWorkspacePreview(
+  projectId: string,
+  path: string,
+  mode: 'file' | 'layout',
+) {
+  return request<WorkspacePreview>('workspace.preview.open', {
+    projectId,
+    path,
+    mode,
+  })
+}
+
+export async function releaseWorkspacePreview(token: string): Promise<void> {
+  await request('workspace.preview.release', { token })
+}
+
+export function readWorkspacePreview(
+  token: string,
+  offset: number,
+  length: number,
+) {
+  return request<WorkspacePreviewRange>('workspace.preview.read', {
+    token,
+    offset,
+    length,
   })
 }

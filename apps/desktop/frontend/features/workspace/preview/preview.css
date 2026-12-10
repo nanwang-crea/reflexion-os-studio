@@ -217,3 +217,13 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
+
+.workspace-preview-mode {
+  flex: none;
+  padding: 4px 8px;
+}
+
+.workspace-tab-page > .workspace-preview-mode {
+  align-self: flex-end;
+  margin: 8px 12px;
+}

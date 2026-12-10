@@ -39,9 +39,9 @@ export const assetCommandHandlers: Record<string, CommandHandler> = {
       typeof p.videoOffset === 'number' ? p.videoOffset : undefined,
     ),
   'asset.video_preview': (p, { assets }) =>
-    assets.videoPreview.open(requireString(p, 'assetId')),
+    assets.localPreview.open(requireString(p, 'assetId')),
   'asset.video_preview.release': (p, { assets }) => {
-    assets.videoPreview.release(requireString(p, 'token'))
+    assets.localPreview.release(requireString(p, 'token'))
     return { ok: true }
   },
   'asset.delete': async (p, { assets, store, agent }) => {

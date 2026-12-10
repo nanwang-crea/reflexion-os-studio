@@ -165,6 +165,7 @@ Runtime 的 SQLite 实现统一收敛在 `apps/runtime/src/store/`：根层负�
 - ResourceLink：UI 导航引用，不拥有内容，可指向 WorkspaceFile、Asset 或 ExternalUrl；由 Resource Router 决定查看器、Browser Surface 或系统打开方式。
 - ToolOutput：工具结果的版本化 canonical envelope，同时保存回填模型的 `content`、结构化 `data`、`resourceLinks` 与 `changedFiles`。`tool_calls.result_json` 新记录统一写入该结构；旧任意 JSON 在 Store 读取边界按需包装，不做破坏性迁移。模型上下文与 Artifact UI 必须从同一 ToolOutput 投影，禁止各自猜测工具私有字段。
 - Workspace：文件树、文件统计、代码/文档查看和 Git 摘要是按需/异步投影，不允许 UI 直接读取任意本地路径。
+- 工作区 PDF 和视频通过桌面专用的本地预览授权按字节范围读取。PDF 经 typed RPC 提供给 PDF.js，视频复用资产视频的回环服务。Rust 校验路径并持有只读文件句柄。Office 版式预览按需在本机隔离进程中生成临时 PDF，并复用同一读取链路。macOS 从应用目录发现 LibreOffice，Windows 从程序目录发现，Linux 从系统路径发现。未安装转换器或沙箱不可用时，侧栏保留已有内容预览。
 
 ## 9. 依赖规则
 

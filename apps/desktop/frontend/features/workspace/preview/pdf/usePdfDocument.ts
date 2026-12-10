@@ -7,6 +7,7 @@ import {
 } from 'unpdf/pdfjs'
 // The standalone PDF.js bundle initializes its message handler in a worker.
 import workerUrl from 'unpdf/pdfjs?url'
+import { WorkspacePdfRange } from './WorkspacePdfRange'
 import { PdfCMapFactory } from './PdfCMapFactory'
 
 const WORKER_SHUTDOWN_TIMEOUT_MS = 2_000
@@ -18,16 +19,7 @@ type PdfState =
   | { status: 'ready'; document: PdfDocument }
   | { status: 'error'; message: string }
 
-function decodePdf(dataUrl: string): Uint8Array {
-  const bytes = atob(dataUrl.slice(dataUrl.indexOf(',') + 1))
-  const data = new Uint8Array(bytes.length)
-  for (let index = 0; index < bytes.length; index++) {
-    data[index] = bytes.charCodeAt(index)
-  }
-  return data
-}
-
-export function usePdfDocument(dataUrl: string): PdfState {
+export function usePdfDocument(token: string, sizeBytes: number): PdfState {
   const [state, setState] = useState<PdfState>({ status: 'loading' })
 
   useEffect(() => {
@@ -56,10 +48,33 @@ export function usePdfDocument(dataUrl: string): PdfState {
       thread = undefined
     }
 
+    const closeDocument = (): void => {
+      const task = loading
+      loading = undefined
+      if (!task) {
+        if (!shutdownTimer) closeThread()
+        return
+      }
+      // Some WebViews terminate the thread before it can acknowledge the destroy request.
+      if (thread)
+        shutdownTimer = setTimeout(closeThread, WORKER_SHUTDOWN_TIMEOUT_MS)
+      void task
+        .destroy()
+        .catch(() => {})
+        .finally(closeThread)
+    }
+
     const open = (): void => {
       try {
+        const range = new WorkspacePdfRange(token, sizeBytes, (error) => {
+          fail(error)
+          closeDocument()
+        })
         const task = getDocument({
-          data: decodePdf(dataUrl),
+          range,
+          disableStream: true,
+          disableAutoFetch: true,
+          rangeChunkSize: 128 * 1024,
           worker,
           useWasm: false,
           useSystemFonts: true,
@@ -121,19 +136,8 @@ export function usePdfDocument(dataUrl: string): PdfState {
 
     return () => {
       active = false
-      if (!loading) {
-        closeThread()
-        return
-      }
-      // Bound the shutdown wait if the worker stops responding without an error.
-      if (thread) {
-        shutdownTimer = setTimeout(closeThread, WORKER_SHUTDOWN_TIMEOUT_MS)
-      }
-      void loading
-        .destroy()
-        .catch(() => {})
-        .finally(closeThread)
+      closeDocument()
     }
-  }, [dataUrl])
+  }, [sizeBytes, token])
   return state
 }

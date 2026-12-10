@@ -52,9 +52,44 @@ pub(crate) fn exec(
     token: HANDLE,
     on_spawn: &dyn Fn(u32),
 ) -> Result<ShellOutcome, String> {
+    exec_command(
+        request,
+        token,
+        None,
+        format!("cmd.exe /C {}", quote_arg(&request.command)),
+        on_spawn,
+    )
+}
+
+pub(crate) fn exec_argv(
+    request: &SandboxRequest,
+    token: HANDLE,
+    argv: &[String],
+    on_spawn: &dyn Fn(u32),
+) -> Result<ShellOutcome, String> {
+    let program = argv.first().ok_or("Missing executable")?;
+    let command = argv
+        .iter()
+        .map(|arg| quote_arg(arg))
+        .collect::<Vec<_>>()
+        .join(" ");
+    exec_command(request, token, Some(program), command, on_spawn)
+}
+
+fn exec_command(
+    request: &SandboxRequest,
+    token: HANDLE,
+    program: Option<&str>,
+    command: String,
+    on_spawn: &dyn Fn(u32),
+) -> Result<ShellOutcome, String> {
     // 写边界先行：任一 root 打标签失败 → 整体失败（fail-closed，不启动进程）。
     for root in &request.writable_roots {
-        acl::ensure_low_label(root)?;
+        if program.is_some() {
+            acl::label_temporary_root(root)?;
+        } else {
+            acl::ensure_low_label(root)?;
+        }
     }
     let sandbox_temp = sandbox_temp_dir()?;
     acl::ensure_low_label(&sandbox_temp)?;
@@ -64,10 +99,14 @@ pub(crate) fn exec(
         let (stderr_read, stderr_write) = inheritable_pipe()?;
 
         // 命令行引用规则与 std::process::Command 一致（含尾随反斜杠翻倍）。
-        let mut cmdline: Vec<u16> = format!("cmd.exe /C {}", quote_arg(&request.command))
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        let to_wide = |value: &str| {
+            value
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect::<Vec<_>>()
+        };
+        let program = program.map(to_wide);
+        let mut cmdline = to_wide(&command);
         let cwd: Vec<u16> = request
             .cwd
             .as_os_str()
@@ -86,7 +125,9 @@ pub(crate) fn exec(
         let mut pi = PROCESS_INFORMATION::default();
         CreateProcessAsUserW(
             Some(token),
-            None,
+            program
+                .as_ref()
+                .map_or(PCWSTR::null(), |value| PCWSTR(value.as_ptr())),
             Some(PWSTR(cmdline.as_mut_ptr())),
             None,
             None,

@@ -27,7 +27,11 @@ export * from './commands/params.js'
 export type {
   ExternalEditor,
   FileLocationAction,
+  WorkspacePreview,
+  WorkspacePreviewRange,
 } from './commands/workspace.js'
+
+export { WORKSPACE_PREVIEW_RANGE_BYTES } from './commands/workspace.js'
 
 export const CommandSchemaRegistry = {
   ...remoteCommands,

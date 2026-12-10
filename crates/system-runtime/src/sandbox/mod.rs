@@ -158,6 +158,43 @@ pub(crate) fn provider() -> &'static dyn SandboxProvider {
     PROVIDER.get_or_init(select).as_ref()
 }
 
+/// Launch a fixed application with arguments, using the installed sandbox provider.
+pub(crate) fn execute_application(
+    request: &SandboxRequest,
+    argv: &[String],
+    on_spawn: &dyn Fn(u32),
+) -> Result<ShellOutcome, String> {
+    let provider = provider();
+    if !provider.supports_access(request.access) {
+        return Err("此系统的应用沙箱不可用".into());
+    }
+    #[cfg(windows)]
+    {
+        let token = windows::token::restricted_token().ok_or("Windows 应用沙箱不可用")?;
+        windows::launch::exec_argv(request, token, argv, on_spawn)
+    }
+    #[cfg(not(windows))]
+    {
+        let mut launcher = provider.wrap(request).ok_or("此系统的应用沙箱不可用")?;
+        let prefix = launcher
+            .strip_suffix(&[
+                "/bin/sh".to_string(),
+                "-c".to_string(),
+                request.command.clone(),
+            ])
+            .ok_or("无法启动应用沙箱")?;
+        launcher.truncate(prefix.len());
+        launcher.extend_from_slice(argv);
+        crate::shell::execute_argv(
+            &launcher,
+            &[("TMPDIR", request.cwd.to_string_lossy().into_owned())],
+            &request.cwd,
+            request.timeout_ms,
+            on_spawn,
+        )
+    }
+}
+
 fn select() -> Box<dyn SandboxProvider> {
     #[cfg(windows)]
     {

@@ -78,7 +78,14 @@ fn sender() -> &'static SyncSender<Job> {
                 let read = matches!(
                     job.request["method"].as_str(),
                     Some(
-                        "file.read" | "file.read_binary" | "file.list" | "file.glob" | "file.grep"
+                        "file.read"
+                            | "file.read_binary"
+                            | "file.list"
+                            | "file.glob"
+                            | "file.grep"
+                            | "file.preview.open"
+                            | "file.preview.read"
+                            | "file.preview.release"
                     )
                 );
                 if read {

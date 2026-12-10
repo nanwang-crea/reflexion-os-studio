@@ -360,17 +360,22 @@ export function GitChanges(props: GitChangesProps): React.JSX.Element {
         agentAvailable={props.activeSessionId !== null}
         onChange={setSource}
       />
+      {source === 'agent' && (
+        <div className="git-task-scope-note" role="note">
+          当前任务视图仅筛选文件变更；暂存操作按文件生效。提交仍会提交整个 Git
+          暂存区，包含其他已暂存文件。
+        </div>
+      )}
       {source === 'agent' ? (
         <GitChangeList
           entries={agentChangesState.entries}
           truncated={false}
           busy={false}
           busyLabel={null}
-          readOnly
           emptyLabel="当前任务还没有记录文件变更。"
           onOpen={openEntry}
-          onStagePaths={() => {}}
-          onUnstagePaths={() => {}}
+          onStagePaths={(paths) => runPaths('stage', paths)}
+          onUnstagePaths={(paths) => runPaths('unstage', paths)}
           onRefresh={() => {
             void agentChangesState.refresh().catch(() => {})
           }}

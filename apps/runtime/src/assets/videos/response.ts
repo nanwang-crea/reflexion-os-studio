@@ -2,9 +2,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { pipeline } from 'node:stream/promises'
 import type { AssetService } from '../service.js'
 
-function byteRange(header: string, size: number) {
+export function byteRange(header: string, size: number) {
   const match = /^bytes=(\d*)-(\d*)$/i.exec(header)
-  if (!match || (!match[1] && !match[2])) return
+  if (size === 0 || !match || (!match[1] && !match[2])) return
+  if (
+    match
+      .slice(1)
+      .some((value) => value && !Number.isSafeInteger(Number(value)))
+  )
+    return
   const start = match[1]
     ? Number(match[1])
     : Math.max(0, size - Number(match[2]))

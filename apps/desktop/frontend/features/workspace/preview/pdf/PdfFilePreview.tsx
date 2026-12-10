@@ -3,13 +3,15 @@ import { usePdfDocument } from './usePdfDocument'
 import './pdf-preview.css'
 
 export default function PdfFilePreview({
-  dataUrl,
+  token,
+  sizeBytes,
   name,
 }: {
-  dataUrl: string
+  token: string
+  sizeBytes: number
   name: string
 }): React.JSX.Element {
-  const state = usePdfDocument(dataUrl)
+  const state = usePdfDocument(token, sizeBytes)
   if (state.status === 'ready') {
     return <PdfReader document={state.document} name={name} />
   }

@@ -51,6 +51,9 @@ fn handle_request_sync(request: &Value) -> (Value, bool) {
         Some("workspace.external_editors") => finish(id, filesystem::external_apps::list()),
         Some("workspace.file_location") => finish(id, filesystem::external_apps::location(params)),
         Some("workspace.open_in_editor") => finish(id, filesystem::external_apps::open(params)),
+        Some("file.preview.open") => finish(id, filesystem::preview::open(params)),
+        Some("file.preview.read") => finish(id, filesystem::preview::read(params)),
+        Some("file.preview.release") => finish(id, filesystem::preview::release(params)),
         Some("file.read_binary") => finish(id, handlers::handle_file_read_binary(params)),
         Some("file.list") => finish(id, handlers::handle_file_list(params)),
         Some("file.glob") => finish(id, handlers::handle_file_glob(params)),
@@ -256,6 +259,10 @@ fn main() {
             computer::dispatch::submit(request);
             continue;
         }
+        if request["method"] == "file.preview.open" && request["params"]["layout"] == true {
+            filesystem::preview::submit_layout(request, handle_request_sync);
+            continue;
+        }
         if request
             .get("method")
             .and_then(Value::as_str)
@@ -276,6 +283,7 @@ fn main() {
 
     // 关停统一回收（shutdown 与 stdin EOF 两条路径都收敛到这里）：
     // 所有活跃终端会话并行 close，不留孤儿 PTY 子进程。
+    filesystem::preview::shutdown();
     computer::dispatch::shutdown();
     let reaped = terminal::service::close_all();
     watcher::stop_all();

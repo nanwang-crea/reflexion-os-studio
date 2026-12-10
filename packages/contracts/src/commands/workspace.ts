@@ -17,6 +17,8 @@ export type FileLocationAction = z.infer<typeof FileLocationActionSchema>
 const ExternalEditorSchema = z.enum(['word', 'cursor', 'idea', 'vscode'])
 export type ExternalEditor = z.infer<typeof ExternalEditorSchema>
 
+export const WORKSPACE_PREVIEW_RANGE_BYTES = 512 * 1024
+
 export const workspaceCommands = {
   'workspace.file_mutate': {
     params: z.object({
@@ -130,6 +132,39 @@ export const workspaceCommands = {
       editor: ExternalEditorSchema,
     }),
     result: z.object({ ok: z.literal(true) }),
+  },
+  'workspace.preview.open': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      projectId: z.string().min(1),
+      path: z.string().min(1),
+      mode: z.enum(['file', 'layout']),
+    }),
+    result: z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('video'),
+        url: z.string().url(),
+        token: z.string().min(1),
+      }),
+      z.object({
+        kind: z.literal('pdf'),
+        sizeBytes: z.number().int().nonnegative(),
+        token: z.string().min(1),
+      }),
+    ]),
+  },
+  'workspace.preview.read': {
+    params: z.object({
+      requestId: RequestIdSchema,
+      token: z.string().min(1),
+      offset: z.number().int().nonnegative(),
+      length: z.number().int().positive().max(WORKSPACE_PREVIEW_RANGE_BYTES),
+    }),
+    result: z.object({ dataBase64: z.string() }),
+  },
+  'workspace.preview.release': {
+    params: z.object({ requestId: RequestIdSchema, token: z.string().min(1) }),
+    result: z.object({ released: z.literal(true) }),
   },
   'workspace.read_binary': {
     params: z.object({
@@ -364,3 +399,10 @@ export const workspaceCommands = {
   },
   // ---------- Asset（Phase 1B 第二阶段）：内容入 Store，引用与元数据落库 ----------
 }
+
+export type WorkspacePreview = z.infer<
+  (typeof workspaceCommands)['workspace.preview.open']['result']
+>
+export type WorkspacePreviewRange = z.infer<
+  (typeof workspaceCommands)['workspace.preview.read']['result']
+>

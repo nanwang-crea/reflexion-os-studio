@@ -6,6 +6,7 @@ import { CommandError } from '../agent/errors.js'
 import { extractRevision } from '../agent/tools/read-state.js'
 import { requireString, type CommandHandler } from '../command-utils.js'
 import { workspaceFileMutationHandlers } from './handlers-files-mutate.js'
+import { workspacePreviewHandlers } from './preview/handlers.js'
 import { workspaceFileState } from './file-state.js'
 import { workspaceGitCommandHandlers } from './handlers-git.js'
 import {
@@ -23,6 +24,7 @@ import {
  * Git 域（状态/diff/历史/写操作）在 handlers-git.ts，按域合并进本表。
  */
 export const workspaceCommandHandlers: Record<string, CommandHandler> = {
+  ...workspacePreviewHandlers,
   'workspace.index.start': (p, { store, workspace }) => {
     const projectId = requireString(p, 'projectId')
     const project = store.projects.get(projectId)
