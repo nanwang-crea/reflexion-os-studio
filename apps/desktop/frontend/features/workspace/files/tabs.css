@@ -5,7 +5,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 38px;
+  min-height: 37px;
   padding: 0;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-sidebar);
@@ -16,8 +16,10 @@
   flex: 1;
   position: relative;
   display: flex;
-  gap: 0;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
+  padding: 3px 6px;
   overflow-x: auto;
   /* 保留触控板和 Shift + 滚轮的横向滚动。 */
   scrollbar-width: none;
@@ -80,8 +82,8 @@
 /* 拖拽排序的插入指示线：随指针移动实时预览落点 */
 .file-tabs-drop-line {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 4px;
+  bottom: 4px;
   left: 0;
   z-index: 1;
   width: 2px;
@@ -89,21 +91,22 @@
   pointer-events: none;
 }
 
-/* IDE 风格：连续扁平标签，活动文件用底部强调线标识。 */
 .file-tab {
   position: relative;
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   max-width: 260px;
-  min-height: 38px;
-  padding-right: 6px;
-  color: var(--text-muted);
+  height: 30px;
+  padding-right: 4px;
+  color: var(--text-secondary);
   cursor: grab;
   background: transparent;
   border: 0;
-  border-right: 1px solid var(--border-subtle);
-  border-radius: 0;
+  border-radius: 9px;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
 }
 
 .file-tab:active {
@@ -111,8 +114,7 @@
 }
 
 .file-tab:hover {
-  background: var(--bg-hover);
-  color: var(--text-secondary);
+  background: var(--bg);
 }
 
 .file-tab.dragging {
@@ -124,17 +126,7 @@
 
 .file-tab.active {
   color: var(--text);
-  background: var(--bg-editor);
-}
-
-.file-tab.active::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  z-index: 2;
-  background: var(--accent-solid);
-  pointer-events: none;
+  background: var(--bg-elevated);
 }
 
 .file-tab-main {
@@ -143,12 +135,12 @@
   align-items: center;
   gap: 6px;
   align-self: stretch;
-  min-height: 38px;
+  min-height: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 7px 10px;
-  border-radius: 0;
+  padding: 0 6px 0 10px;
+  border-radius: 9px;
   background: transparent;
   color: inherit;
   font-size: 12px;
@@ -217,10 +209,6 @@
 .file-tab-icon svg {
   width: 14px;
   height: 14px;
-}
-
-.file-tab.active .file-tab-icon {
-  color: var(--accent);
 }
 
 .file-tab-main:focus-visible,
