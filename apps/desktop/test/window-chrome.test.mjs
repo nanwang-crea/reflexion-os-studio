@@ -70,6 +70,10 @@ test('shared headers expose drag regions while unified tabs remain interactive',
     assert.match(html, /data-tab-id="file:1" data-tauri-drag-region="false"/)
     assert.match(html, /role="tab"/)
     assert.match(html, /aria-label="关闭 a.ts"/)
+    assert.match(
+      html,
+      /browser-tabstrip-spacer"><\/div><div class="surface-header-actions">.*aria-label="新建网页标签".*aria-label="放大右侧面板".*aria-label="收起右侧面板"/,
+    )
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

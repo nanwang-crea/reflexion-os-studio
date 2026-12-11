@@ -44,3 +44,39 @@
   margin: 10px 0;
   text-align: center;
 }
+
+.md .md-editable-paragraph {
+  position: relative;
+  padding-inline-end: 28px;
+}
+
+.md-edit-paragraph {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  opacity: 0;
+}
+
+.md-editable-paragraph:hover > .md-edit-paragraph,
+.md-edit-paragraph:focus-visible {
+  opacity: 1;
+}
+
+.md-edit-paragraph:hover {
+  background: var(--bg-hover);
+}
+
+@media (hover: none) {
+  .md-edit-paragraph {
+    opacity: 1;
+  }
+}

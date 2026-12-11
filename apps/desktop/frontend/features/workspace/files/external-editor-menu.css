@@ -1,25 +1,14 @@
-.workspace-file-external {
-  align-self: center;
-  margin: 4px 7px;
-}
-
 .file-open-with {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 46px;
-  min-height: 28px;
-  padding: 0 6px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 7px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
-}
-
-.file-open-with > svg {
-  width: 11px;
-  height: 11px;
 }
 
 .file-open-with:hover:not(:disabled, [aria-disabled='true']),
@@ -52,6 +41,10 @@
   border-radius: 5px;
   cursor: default;
   outline: none;
+}
+
+.external-editor-item[data-disabled] {
+  opacity: 0.5;
 }
 
 .external-editor-item[data-highlighted] {
@@ -102,10 +95,4 @@
 .external-glyph-terminal {
   background: var(--bg-active);
   color: var(--text);
-}
-
-.file-open-with .external-editor-glyph {
-  flex-basis: 17px;
-  width: 17px;
-  height: 17px;
 }

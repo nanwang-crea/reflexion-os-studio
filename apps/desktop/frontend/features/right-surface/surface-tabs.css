@@ -185,3 +185,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.surface-file-action {
+  flex: none;
+}
+
+.surface-file-action:empty {
+  display: none;
+}
+
+.surface-header-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.surface-header-actions > button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+}

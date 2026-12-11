@@ -93,3 +93,13 @@ export function flushMdChunks(state: MdChunkerState): string[] {
   state.fence = null
   return block.trim() === '' ? [] : [block]
 }
+
+/** Each emitted chunk retains its trailing separator lines from the source. */
+export function locateMdChunks(chunks: readonly string[]) {
+  let lineOffset = 0
+  return chunks.map((text) => {
+    const chunk = { text, lineOffset }
+    lineOffset += text.split('\n').length
+    return chunk
+  })
+}

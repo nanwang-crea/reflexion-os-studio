@@ -18,6 +18,7 @@
 }
 
 .content-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -48,35 +49,6 @@
   align-items: center;
   gap: 4px;
   flex: none;
-}
-
-.content-edit-status {
-  flex: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-.content-save-status {
-  color: var(--ok);
-  font-size: 11px;
-  animation: content-status-in 0.16s ease-out;
-}
-
-.content-conflict-status {
-  color: var(--warning-text);
-  font-size: 11px;
-}
-
-@keyframes content-status-in {
-  from {
-    opacity: 0;
-    transform: translateY(1px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 .content-close {
@@ -112,20 +84,6 @@
 
 .content-head .file-action {
   padding-inline: 8px;
-}
-
-.file-save-action {
-  min-width: 52px;
-  padding: 4px 11px;
-  border-radius: 6px;
-  background: var(--accent-solid);
-  color: var(--on-accent);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.file-save-action:hover:not(:disabled) {
-  background: var(--accent-solid-hover);
 }
 
 .jump-form input {
@@ -205,16 +163,6 @@
 
 .content-more .ghost {
   width: 100%;
-  font-size: 12px;
-}
-
-.workspace-text-view-tools {
-  display: flex;
-  flex: none;
-  justify-content: flex-end;
-  padding: 2px 8px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
   font-size: 12px;
 }
 

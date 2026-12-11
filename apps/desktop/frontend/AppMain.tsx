@@ -115,6 +115,10 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const { view, activeSessionId, notice, workspace, terminal } = props
   const navigation = useBrowserNavigationFailure(activeSessionId)
   const surfaceRef = useRef<HTMLDivElement>(null)
+  const [fileActionsTarget, setFileActionsTarget] =
+    useState<HTMLDivElement | null>(null)
+  const [externalActionTarget, setExternalActionTarget] =
+    useState<HTMLDivElement | null>(null)
   const [activeTool, setActiveTool] = useState<
     'files' | 'terminal' | 'collaboration' | 'media' | null
   >(null)
@@ -219,6 +223,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const visibleTool = browserOpen
     ? null
     : (tools.find((tab) => tab.id === activeTool)?.id ?? tools[0]?.id)
+  const filesVisible = visibleTool === 'files'
   const surfaceOpen =
     browserOpen || (visibleTool !== undefined && visibleTool !== null)
   const fileTabs = buildFileTabs(
@@ -393,6 +398,8 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         <div className="right-surface-content">
           <SurfaceHeader
             tabs={surface.tabs}
+            fileActionsRef={setFileActionsTarget}
+            externalActionRef={setExternalActionTarget}
             activeId={activeId}
             onReorder={surface.reorder}
             newPageDisabled={(browser.state?.tabs.length ?? 0) >= 24}
@@ -407,12 +414,17 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           />
           <div
             className="workspace-surface"
-            style={{ display: visibleTool === 'files' ? 'contents' : 'none' }}
+            style={{ display: filesVisible ? 'contents' : 'none' }}
           >
-            {(visibleTool === 'files' ||
-              workspace.panel.openTabs.length > 0) && (
+            {(filesVisible || workspace.panel.openTabs.length > 0) && (
               <Suspense fallback={<p role="status">正在加载文件面板…</p>}>
-                <FileViewerPanel {...workspace.panel} />
+                <FileViewerPanel
+                  {...workspace.panel}
+                  fileActionsTarget={filesVisible ? fileActionsTarget : null}
+                  externalActionTarget={
+                    filesVisible ? externalActionTarget : null
+                  }
+                />
               </Suspense>
             )}
           </div>

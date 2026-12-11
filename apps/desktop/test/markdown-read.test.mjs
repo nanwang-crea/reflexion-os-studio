@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
+import { createRequire } from 'node:module'
 import { build } from 'esbuild'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const directory = mkdtempSync(join(tmpdir(), 'reflexion-md-read-'))
 after(() => rmSync(directory, { recursive: true, force: true }))
-const outfile = join(directory, 'read-lines.mjs')
+const outfile = join(directory, 'read-lines.cjs')
 await build({
   absWorkingDir: root,
   stdin: {
@@ -17,11 +18,17 @@ await build({
       export { relativeWorkspaceResource } from './frontend/features/workspace/preview/links'
       export { parseResourceLink } from './frontend/components/markdown/md-core-types'
       export { splitReadLines } from './frontend/features/workspace/preview/read-lines'
-      export { createMdChunkerState, feedMdLines, flushMdChunks } from './frontend/features/workspace/preview/md-chunks'`,
+      export { createMdChunkerState, feedMdLines, flushMdChunks, locateMdChunks } from './frontend/features/workspace/preview/md-chunks'
+      import { createElement } from 'react'
+      import { renderToStaticMarkup } from 'react-dom/server'
+      import { EditableMarkdown } from './frontend/features/workspace/preview/EditableMarkdown'
+      export const renderEditable = (text, lineOffset) => renderToStaticMarkup(createElement(EditableMarkdown, { text, lineOffset, onEditLine() {} }))`,
     resolveDir: root,
   },
   bundle: true,
-  format: 'esm',
+  format: 'cjs',
+  platform: 'node',
+  jsx: 'automatic',
   outfile,
 })
 const {
@@ -32,7 +39,9 @@ const {
   createMdChunkerState,
   feedMdLines,
   flushMdChunks,
-} = await import(pathToFileURL(outfile).href)
+  locateMdChunks,
+  renderEditable,
+} = createRequire(import.meta.url)(outfile)
 
 test('原文分页不把末尾分隔符算作额外一行，保留真实空行', () => {
   for (const separator of ['\n', '\r\n']) {
@@ -70,7 +79,22 @@ test('围栏跨分页时不跳过代码或闭合行', () => {
     const rendered = blocks.join('\n')
     assert.match(rendered, /const a = 1\nconst b = 2\n```/)
     assert.match(rendered, /尾段/)
+    assert.deepEqual(
+      locateMdChunks(blocks).map(({ lineOffset }) => lineOffset + 1),
+      [1, 3, 8],
+    )
   }
+})
+
+test('Markdown paragraph actions use source lines and leave links clickable', () => {
+  const html = renderEditable(
+    '第一段 [帮助](https://example.com)\n续行\n\n第二段',
+    7,
+  )
+  assert.match(html, /<a class="md-link" href="https:\/\/example.com"/)
+  assert.match(html, /aria-label="编辑第 8 行"/)
+  assert.match(html, /aria-label="编辑第 11 行"/)
+  assert.doesNotMatch(html, /aria-label="编辑第 9 行"/)
 })
 
 test('message links recover only line fragments proven by the original Markdown', () => {

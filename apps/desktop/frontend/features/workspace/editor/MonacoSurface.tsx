@@ -34,9 +34,6 @@ import { normalizeLineEndings, preserveLineEndings } from './file-format'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { showToast } from '../../../components/Toast'
 
-/** 文件读取行上限（Rust 侧 MAX_READ_LIMIT=10000 会再钳制）。 */
-const SURFACE_READ_LIMIT = 50_000
-
 /** 上抛给宿主的编辑内核状态（仅变化时通知）。 */
 export interface MonacoSurfaceState {
   loading: boolean
@@ -67,6 +64,7 @@ export interface MonacoSurfaceProps {
   path: string
   initialLine?: number
   initialLineNonce?: number
+  focusRevealedLine?: boolean
   /** 外部强制只读（与大小/截断守卫取与）。 */
   readOnly?: boolean
   zoom?: number
@@ -99,6 +97,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     path,
     initialLine,
     initialLineNonce,
+    focusRevealedLine,
     readOnly,
     zoom = 1,
     onStateChange,
@@ -140,7 +139,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     void (async () => {
       try {
         const result = await readFile(projectId, path, {
-          limit: SURFACE_READ_LIMIT,
+          limit: EDITOR_CONFIG.READ_LINE_LIMIT,
         })
         if (disposed) return
         const editable =
@@ -205,10 +204,10 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
   }, [path, projectId])
 
   // 首次异步挂载与同一行重复点击都使用最新定位请求，不重建编辑器。
-  const pendingLineRef = useRef(initialLine)
+  const pendingLineRef = useRef({ line: initialLine, focus: focusRevealedLine })
   const revealTargetLine = useCallback((): void => {
     const editor = editorRef.current
-    const line = pendingLineRef.current
+    const { line, focus } = pendingLineRef.current
     const node = editor?.getDomNode()
     if (
       !editor ||
@@ -219,16 +218,27 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     )
       return
     // 浏览器/协作面板切回时可能先更新行号、后显示编辑器；保留请求到布局就绪。
-    pendingLineRef.current = undefined
+    pendingLineRef.current = { line: undefined, focus: undefined }
     // 从隐藏标签切回时先同步尺寸，再计算居中位置。
     editor.layout()
     editor.setPosition({ lineNumber: line, column: 1 })
     editor.revealLineInCenter(line)
+    if (focus) editor.focus()
   }, [])
   useEffect(() => {
-    pendingLineRef.current = initialLine
+    pendingLineRef.current = { line: initialLine, focus: focusRevealedLine }
+  }, [initialLine, initialLineNonce, focusRevealedLine])
+
+  // Loading can delay a pending navigation, but it must not recreate a consumed one.
+  useEffect(() => {
     if (!loading) revealTargetLine()
-  }, [initialLine, initialLineNonce, loading, revealTargetLine])
+  }, [
+    initialLine,
+    initialLineNonce,
+    focusRevealedLine,
+    loading,
+    revealTargetLine,
+  ])
 
   // 状态上抛（去重，避免宿主随键击重渲染）。
   useEffect(() => {

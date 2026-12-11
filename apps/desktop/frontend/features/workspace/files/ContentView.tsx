@@ -1,21 +1,7 @@
 import { MonacoEditor } from '../editor/MonacoEditor'
-import type { MonacoSurfaceHandle } from '../editor/MonacoSurface'
-import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
+import type { MonacoEditorProps } from '../editor/types'
 
-interface ContentViewProps {
-  actionTarget: HTMLDivElement | null
-  projectId: string
-  path: string
-  initialLine?: number
-  initialLineNonce?: number
-  readOnly?: boolean
-  onDirtyChange?: (path: string, dirty: boolean) => void
-  confirm?: (state: ConfirmDialogState) => Promise<boolean>
-  registerSurface?: (
-    path: string,
-    getter: (() => MonacoSurfaceHandle | null) | null,
-  ) => void
-}
+type ContentViewProps = Omit<MonacoEditorProps, 'onContentChange'>
 
 /**
  * Monaco 单文件编辑器：替代原有纯文本行渲染，提供语法高亮、折叠、
@@ -25,6 +11,7 @@ export function ContentView(props: ContentViewProps): React.JSX.Element {
   return (
     <MonacoEditor
       actionTarget={props.actionTarget}
+      tableView={props.tableView}
       projectId={props.projectId}
       path={props.path}
       initialLine={props.initialLine}

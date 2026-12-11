@@ -12,12 +12,7 @@ import {
 import { showToast } from '../../../components/Toast'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { IS_MAC, IS_WINDOWS } from '../../../lib/platform'
-import {
-  ChevronIcon,
-  CopyIcon,
-  FolderIcon,
-  TerminalIcon,
-} from '../../../ui/icons'
+import { CopyIcon, FolderIcon, TerminalIcon } from '../../../ui/icons'
 import './external-editor-menu.css'
 
 const editorNames: Record<ExternalEditor, string> = {
@@ -126,17 +121,71 @@ export function ExternalEditorMenu({
   }
 
   return (
-    <div className="workspace-file-external">
-      <DropdownMenu.Root open={menuOpen} onOpenChange={changeMenuOpen}>
-        <DropdownMenu.Trigger asChild>
-          <button
-            type="button"
-            className="file-open-with"
-            data-tauri-drag-region="false"
-            disabled={disabled}
-            aria-disabled={opening || undefined}
-            aria-label="用其他应用打开"
-            title="用其他应用打开"
+    <DropdownMenu.Root open={menuOpen} onOpenChange={changeMenuOpen}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          className="file-open-with"
+          data-tauri-drag-region="false"
+          disabled={disabled}
+          aria-disabled={opening || undefined}
+          aria-label="打开方式"
+          title="打开方式"
+        >
+          <FolderIcon />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="external-editor-menu"
+          data-browser-occluder
+          sideOffset={4}
+          align="end"
+          collisionPadding={8}
+        >
+          {editors.map((editor) => (
+            <DropdownMenu.Item
+              key={editor}
+              className="external-editor-item"
+              textValue={editorNames[editor]}
+              onSelect={() => void open(editor)}
+            >
+              <span
+                className={`external-editor-glyph external-glyph-${editor}`}
+                aria-hidden="true"
+              >
+                {editorGlyphs[editor]}
+              </span>
+              {editorNames[editor]}
+            </DropdownMenu.Item>
+          ))}
+          {editors.length === 0 && (
+            <DropdownMenu.Label
+              className="external-editor-status"
+              role="status"
+            >
+              {installed.status === 'loading'
+                ? '正在检查已安装的应用…'
+                : installed.status === 'error'
+                  ? '无法获取应用列表'
+                  : '未找到支持的编辑器'}
+            </DropdownMenu.Label>
+          )}
+          <DropdownMenu.Item
+            className="external-editor-item"
+            onSelect={() => void handleFileLocation('terminal')}
+          >
+            <span
+              className="external-editor-glyph external-glyph-terminal"
+              aria-hidden="true"
+            >
+              <TerminalIcon />
+            </span>
+            在终端中打开
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className="external-editor-item"
+            onSelect={() => void handleFileLocation('reveal')}
           >
             <span
               className="external-editor-glyph external-glyph-folder"
@@ -144,82 +193,20 @@ export function ExternalEditorMenu({
             >
               <FolderIcon />
             </span>
-            <ChevronIcon />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content
-            className="external-editor-menu"
-            data-browser-occluder
-            sideOffset={4}
-            align="end"
-            collisionPadding={8}
+            {fileManagerName}
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator className="external-editor-separator" />
+          <DropdownMenu.Item
+            className="external-editor-item"
+            onSelect={() => void handleFileLocation('copy_path')}
           >
-            {editors.map((editor) => (
-              <DropdownMenu.Item
-                key={editor}
-                className="external-editor-item"
-                textValue={editorNames[editor]}
-                onSelect={() => void open(editor)}
-              >
-                <span
-                  className={`external-editor-glyph external-glyph-${editor}`}
-                  aria-hidden="true"
-                >
-                  {editorGlyphs[editor]}
-                </span>
-                {editorNames[editor]}
-              </DropdownMenu.Item>
-            ))}
-            {editors.length === 0 && (
-              <DropdownMenu.Label
-                className="external-editor-status"
-                role="status"
-              >
-                {installed.status === 'loading'
-                  ? '正在检查已安装的应用…'
-                  : installed.status === 'error'
-                    ? '无法获取应用列表'
-                    : '未找到支持的编辑器'}
-              </DropdownMenu.Label>
-            )}
-            <DropdownMenu.Item
-              className="external-editor-item"
-              onSelect={() => void handleFileLocation('terminal')}
-            >
-              <span
-                className="external-editor-glyph external-glyph-terminal"
-                aria-hidden="true"
-              >
-                <TerminalIcon />
-              </span>
-              在终端中打开
-            </DropdownMenu.Item>
-            <DropdownMenu.Item
-              className="external-editor-item"
-              onSelect={() => void handleFileLocation('reveal')}
-            >
-              <span
-                className="external-editor-glyph external-glyph-folder"
-                aria-hidden="true"
-              >
-                <FolderIcon />
-              </span>
-              {fileManagerName}
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator className="external-editor-separator" />
-            <DropdownMenu.Item
-              className="external-editor-item"
-              onSelect={() => void handleFileLocation('copy_path')}
-            >
-              <span className="external-editor-glyph" aria-hidden="true">
-                <CopyIcon />
-              </span>
-              复制路径
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-    </div>
+            <span className="external-editor-glyph" aria-hidden="true">
+              <CopyIcon />
+            </span>
+            复制路径
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }

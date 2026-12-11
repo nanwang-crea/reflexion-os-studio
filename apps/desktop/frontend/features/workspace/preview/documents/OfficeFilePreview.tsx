@@ -22,7 +22,7 @@ export default function OfficeFilePreview({
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
-  const { onKeyDown, ...zoom } = useTextZoom()
+  const { onKeyDown, zoom } = useTextZoom()
   const state = useDocumentPreview(dataUrl, extension, spreadsheet)
   const searchTerm = query.trim()
   const [matches, setMatches] = useState(0)

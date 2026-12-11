@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react'
+import { FileViewActions } from './FileViewActions'
 import { ContentView } from './ContentView'
 import { BinaryFilePreview } from '../preview/BinaryFilePreview'
 
@@ -27,31 +28,17 @@ export function DelimitedFileView({
 
   return (
     <div className="content-view">
-      <div className="workspace-text-view-tools">
-        <div
-          className="file-mode-switch"
-          role="group"
-          aria-label="表格或源文件"
-        >
-          <button
-            type="button"
-            aria-pressed={!source}
-            onClick={() => setSource(false)}
-          >
-            表格预览
-          </button>
-          <button
-            type="button"
-            aria-pressed={source}
-            onClick={() => {
-              setEditorOpened(true)
-              setSource(true)
-            }}
-          >
-            文本编辑
-          </button>
-        </div>
-      </div>
+      {!editorOpened && (
+        <FileViewActions
+          target={props.actionTarget}
+          editing={false}
+          modeLabel="文本编辑"
+          onModeChange={() => {
+            setEditorOpened(true)
+            setSource(true)
+          }}
+        />
+      )}
       {editorOpened && (
         <div
           className="content-view"
@@ -59,8 +46,11 @@ export function DelimitedFileView({
         >
           <ContentView
             {...props}
-            actionTarget={source ? props.actionTarget : null}
             onDirtyChange={reportDirty}
+            tableView={{
+              showingPreview: !source,
+              setShowingPreview: (preview) => setSource(!preview),
+            }}
           />
         </div>
       )}

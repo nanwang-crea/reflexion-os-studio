@@ -71,3 +71,11 @@ export function PreviewZoom({
     </div>
   )
 }
+
+export function PreviewZoomFeedback({ scale }: { scale: number }) {
+  return (
+    <output className="preview-zoom-feedback" aria-label="缩放比例">
+      {Math.round(scale * 100)}%
+    </output>
+  )
+}

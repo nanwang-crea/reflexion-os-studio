@@ -1,10 +1,11 @@
-import { PreviewZoom } from '../../../components/preview/PreviewZoom'
+import { PreviewZoomFeedback } from '../../../components/preview/PreviewZoom'
 import { useTextZoom } from '../../../components/preview/useTextZoom'
 import { FileViewActions } from '../files/FileViewActions'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
-import { MarkdownCore } from '../../../components/markdown/md-core'
+import { EditableMarkdown } from './EditableMarkdown'
+import { locateMdChunks } from './md-chunks'
 import { LazyMonacoSurface } from '../editor/LazyMonacoSurface'
 import type {
   MonacoSurfaceHandle,
@@ -17,20 +18,6 @@ import { useSaveFeedback } from '../editor/useSaveFeedback'
 
 /** 预览视图形态：默认富预览，可无损切换到编辑器。 */
 export type MarkdownPreviewViewMode = 'preview' | 'source'
-
-/** 块级 memo：text 不变的块在追加加载时不重渲染。 */
-const MemoMdBlock = memo(function MemoMdBlock(props: {
-  text: string
-  onResourceClick?: (link: ResourceLink) => void
-}): React.JSX.Element {
-  return (
-    <MarkdownCore
-      text={props.text}
-      bare
-      onResourceClick={props.onResourceClick}
-    />
-  )
-})
 
 interface MarkdownFilePreviewProps {
   actionTarget: HTMLDivElement | null
@@ -67,16 +54,29 @@ export function MarkdownFilePreview(
   props: MarkdownFilePreviewProps,
 ): React.JSX.Element {
   const { projectId, path, onResourceClick, confirm, onDirtyChange } = props
-  const { onKeyDown, ...zoom } = useTextZoom()
+  const { onKeyDown, zoom, viewRef, showScale } = useTextZoom(true)
   const [mode, setMode] = useState<MarkdownPreviewViewMode>('preview')
   const [editorOpened, setEditorOpened] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
+  const [paragraphTarget, setParagraphTarget] = useState<{
+    line: number
+    nonce: number
+  }>()
+  const openParagraph = useCallback((line: number) => {
+    setParagraphTarget((previous) => ({
+      line,
+      nonce: (previous?.nonce ?? 0) + 1,
+    }))
+    setEditorOpened(true)
+    setMode('source')
+  }, [])
   // 显式重载计数：用户刷新或保存后重新读文件。
   const [reloadTick, setReloadTick] = useState(0)
   const [surfaceState, setSurfaceState] = useState<MonacoSurfaceState | null>(
     null,
   )
   useEffect(() => {
+    setParagraphTarget(undefined)
     if (props.initialLine === undefined) return
     setEditorOpened(true)
     setMode('source')
@@ -86,6 +86,8 @@ export function MarkdownFilePreview(
   const wasDirtyRef = useRef(false)
   const { feed, loading, error, loadingMore, sentinelRef } =
     useMdIncrementalFeed(projectId, path, reloadTick)
+  const blocks = feed?.blocks
+  const positionedBlocks = useMemo(() => locateMdChunks(blocks ?? []), [blocks])
 
   const fileName = path.split('/').pop() ?? path
   const savedRecently = useSaveFeedback(surfaceState?.saveVersion ?? 0)
@@ -115,14 +117,6 @@ export function MarkdownFilePreview(
       setDraft(null)
     })()
   }, [confirm, fileName, surfaceState?.dirty])
-
-  const handleSave = useCallback(async (): Promise<void> => {
-    const saved = await surfaceRef.current?.save()
-    if (saved) {
-      setDraft(null)
-      setReloadTick((tick) => tick + 1)
-    }
-  }, [])
 
   const handleReload = useCallback((): void => {
     void (async () => {
@@ -220,9 +214,9 @@ export function MarkdownFilePreview(
         tabIndex={0}
       >
         <div className="md" style={{ zoom: zoom.scale }}>
-          <MarkdownCore
+          <EditableMarkdown
             text={draft}
-            bare
+            onEditLine={openParagraph}
             onResourceClick={handleResourceClick}
           />
         </div>
@@ -241,10 +235,12 @@ export function MarkdownFilePreview(
           <div className="content-hint">空文件</div>
         )}
         <div className="md" style={{ zoom: zoom.scale }}>
-          {feed.blocks.map((block, index) => (
-            <MemoMdBlock
-              key={index}
-              text={block}
+          {positionedBlocks.map(({ text, lineOffset }) => (
+            <EditableMarkdown
+              key={lineOffset}
+              text={text}
+              lineOffset={lineOffset}
+              onEditLine={feed.canEdit ? openParagraph : undefined}
               onResourceClick={handleResourceClick}
             />
           ))}
@@ -267,23 +263,25 @@ export function MarkdownFilePreview(
     mode === 'preview' ? () => setReloadTick((tick) => tick + 1) : undefined
 
   return (
-    <div className="content-view" onKeyDownCapture={onKeyDown}>
+    <div className="content-view" ref={viewRef} onKeyDownCapture={onKeyDown}>
+      {showScale && <PreviewZoomFeedback scale={zoom.scale} />}
       <FileViewActions
         target={props.actionTarget}
         state={surfaceState}
         saved={savedRecently}
         editing={mode === 'source'}
+        modeLabel={
+          mode === 'preview' && feed?.canEdit === false ? '查看源码' : undefined
+        }
+        zoom={zoom}
         onModeChange={(edit) =>
           handleViewModeChange(edit ? 'source' : 'preview')
         }
         onReload={surfaceState?.externalChanged ? handleReload : refreshPreview}
         refreshDisabled={!surfaceState?.externalChanged && loading}
         onDiscard={handleDiscard}
-        onSave={() => void handleSave()}
+        onSave={() => void surfaceRef.current?.save()}
       />
-      <div className="workspace-text-view-tools">
-        <PreviewZoom {...zoom} />
-      </div>
       {editorOpened && (
         <div
           className="content-body md-source-body"
@@ -293,8 +291,9 @@ export function MarkdownFilePreview(
             projectId={projectId}
             path={path}
             zoom={zoom.scale}
-            initialLine={props.initialLine}
-            initialLineNonce={props.initialLineNonce}
+            initialLine={paragraphTarget?.line ?? props.initialLine}
+            initialLineNonce={paragraphTarget?.nonce ?? props.initialLineNonce}
+            focusRevealedLine={paragraphTarget !== undefined}
             ref={surfaceRef}
             onStateChange={handleSurfaceState}
             onContentChange={setDraft}
@@ -303,6 +302,11 @@ export function MarkdownFilePreview(
       )}
       {mode === 'preview' && (
         <div className="content-body md-preview-body">
+          {surfaceState?.dirty && surfaceState.error && (
+            <div className="content-hint" role="status">
+              {surfaceState.error}
+            </div>
+          )}
           {error !== null && feed !== null && feed.blocks.length > 0 && (
             <div className="content-hint" role="status">
               {friendlyReadError(error)}

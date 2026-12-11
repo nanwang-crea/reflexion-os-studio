@@ -1,5 +1,6 @@
-import { PreviewZoom } from '../../../components/preview/PreviewZoom'
+import { PreviewZoomFeedback } from '../../../components/preview/PreviewZoom'
 import { useTextZoom } from '../../../components/preview/useTextZoom'
+import { showToast } from '../../../components/Toast'
 import { FileViewActions } from '../files/FileViewActions'
 /**
  * Monaco 单文件编辑器完整视图：轻量状态/操作栏 + 无头内核
@@ -15,12 +16,13 @@ import { useSaveFeedback } from './useSaveFeedback'
 
 export function MonacoEditor({
   actionTarget,
+  tableView,
   confirm,
   onDirtyChange,
   registerSurface,
   ...props
 }: MonacoEditorProps): React.JSX.Element {
-  const { onKeyDown, ...zoom } = useTextZoom()
+  const { onKeyDown, zoom, viewRef, showScale } = useTextZoom(true)
   const [surface, setSurface] = useState<MonacoSurfaceState>({
     loading: true,
     error: null,
@@ -35,6 +37,7 @@ export function MonacoEditor({
   const surfaceRef = useRef<MonacoSurfaceHandle>(null)
   const fileName = getFileName(props.path)
   const editable = props.readOnly !== true
+  const showingTable = tableView?.showingPreview === true
   const savedRecently = useSaveFeedback(surface.saveVersion)
 
   const handleDiscard = useCallback((): void => {
@@ -85,26 +88,38 @@ export function MonacoEditor({
   return (
     <div
       className="content-view monaco-editor-container"
-      onKeyDownCapture={onKeyDown}
+      ref={viewRef}
+      onKeyDownCapture={showingTable ? undefined : onKeyDown}
     >
+      {showScale && <PreviewZoomFeedback scale={zoom.scale} />}
       <FileViewActions
         target={actionTarget}
         state={surface}
         saved={savedRecently}
-        editing={surface.editMode}
-        onModeChange={
-          editable && surface.canEdit
-            ? (edit) => surfaceRef.current?.setEditMode(edit)
-            : undefined
+        editing={tableView ? !showingTable : surface.editMode}
+        modeLabel={
+          tableView ? (showingTable ? '文本编辑' : '表格预览') : undefined
         }
-        onCopy={() => void surfaceRef.current?.copyText()}
+        zoom={showingTable ? undefined : zoom}
+        onModeChange={
+          tableView
+            ? (edit) => tableView.setShowingPreview(!edit)
+            : editable && surface.canEdit
+              ? (edit) => surfaceRef.current?.setEditMode(edit)
+              : undefined
+        }
+        onCopy={
+          showingTable ? undefined : () => void surfaceRef.current?.copyText()
+        }
         onReload={surface.externalChanged ? handleReload : undefined}
         onDiscard={handleDiscard}
-        onSave={() => void surfaceRef.current?.save()}
+        onSave={() => {
+          void surfaceRef.current?.save().then((ok) => {
+            if (!ok && showingTable)
+              showToast('保存失败，请切回文本编辑查看错误。', 'error')
+          })
+        }}
       />
-      <div className="workspace-text-view-tools">
-        <PreviewZoom {...zoom} />
-      </div>
       <LazyMonacoSurface
         zoom={zoom.scale}
         projectId={props.projectId}

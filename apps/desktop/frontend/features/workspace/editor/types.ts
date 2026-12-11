@@ -4,6 +4,10 @@ import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
 /** 编辑内核脏状态上抛（仅脏/净切换时触发）。 */
 export interface MonacoEditorProps {
   actionTarget: HTMLDivElement | null
+  tableView?: {
+    showingPreview: boolean
+    setShowingPreview: (preview: boolean) => void
+  }
   projectId: string
   path: string
   initialLine?: number
@@ -39,6 +43,7 @@ export interface MonacoDiffEditorProps {
 
 /** 编辑器配置常量。 */
 export const EDITOR_CONFIG = {
+  READ_LINE_LIMIT: 10_000, // Matches the Rust file.read line limit.
   /** 超过此大小进入只读模式（字节）。 */
   EDIT_READ_ONLY_THRESHOLD: 500 * 1024, // 500KB — matches Rust file.read limit
 } as const

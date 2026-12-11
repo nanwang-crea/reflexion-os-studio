@@ -29,7 +29,11 @@ export function MarkdownCore(props: MarkdownCoreProps): React.JSX.Element {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={urlTransform}
-        components={MARKDOWN_COMPONENTS}
+        components={
+          props.components
+            ? { ...MARKDOWN_COMPONENTS, ...props.components }
+            : MARKDOWN_COMPONENTS
+        }
       >
         {props.text}
       </ReactMarkdown>

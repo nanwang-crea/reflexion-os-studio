@@ -1,3 +1,4 @@
+import type { Components } from 'react-markdown'
 /** Markdown 内核共享类型与纯逻辑（无渲染依赖）。 */
 import {
   parseResourceUri,
@@ -12,6 +13,8 @@ export interface MarkdownCoreProps {
   caret?: boolean
   /** 去掉外层 .md 容器：预览按块拼装时由宿主统一提供容器。 */
   bare?: boolean
+  /** Overrides for a non-streamed Markdown view. */
+  components?: Components
   /** 资源引用（workspace:// asset:// http(s)://）点击回调；宿主按类型分发。 */
   onResourceClick?: (link: ResourceLink) => void
 }

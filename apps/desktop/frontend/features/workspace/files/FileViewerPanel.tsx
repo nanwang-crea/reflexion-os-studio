@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom'
 import { EmptyState } from '../../../components/feedback/EmptyState'
-import { useCallback, useImperativeHandle, useRef, useState } from 'react'
+import { useCallback, useImperativeHandle, useRef } from 'react'
 import type { Ref } from 'react'
 import type { Project, ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
@@ -27,6 +28,8 @@ export interface FileViewerPanelHandle {
 }
 
 interface FileViewerPanelProps {
+  fileActionsTarget?: HTMLDivElement | null
+  externalActionTarget?: HTMLDivElement | null
   /** 当前激活项目；null 时展示占位提示。 */
   project: Project | null
   /** Rust System Runtime 可用性：文件读取依赖它。 */
@@ -60,7 +63,7 @@ export function FileViewerPanel(
   props: FileViewerPanelProps,
 ): React.JSX.Element {
   const { project } = props
-  const [fileActions, setFileActions] = useState<HTMLDivElement | null>(null)
+  const fileActions = props.fileActionsTarget ?? null
   const activeTab =
     props.openTabs.find((tab) => tabIdOf(tab) === props.activeTabId) ?? null
   // 仅当激活标签是 diff 时非空：narrow 到 const，规避闭包内 activeTab 收窄丢失。
@@ -118,29 +121,29 @@ export function FileViewerPanel(
 
   return (
     <div className="workspace-panel">
-      {activeTab !== null && activeTab.mode !== 'diff' && (
-        <div className="workspace-file-toolbar">
-          <div className="workspace-file-actions" ref={setFileActions} />
-          {isDesktopHost && !isRemoteClient && (
-            <ExternalEditorMenu
-              key={`${project.id}:${activeTab.path}`}
-              projectId={project.id}
-              path={activeTab.path}
-              disabled={!props.systemReady}
-              beforeOpen={async () => {
-                if (!props.dirtyPaths.has(activeTab.path)) return true
-                const confirmed = await props.confirm({
-                  title: '先保存文件？',
-                  message:
-                    '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
-                  confirmLabel: '保存并打开',
-                })
-                return confirmed && (await saveDirty(activeTab.path))
-              }}
-            />
-          )}
-        </div>
-      )}
+      {activeTab !== null &&
+        activeTab.mode !== 'diff' &&
+        props.externalActionTarget &&
+        isDesktopHost &&
+        !isRemoteClient &&
+        createPortal(
+          <ExternalEditorMenu
+            key={`${project.id}:${activeTab.path}`}
+            projectId={project.id}
+            path={activeTab.path}
+            disabled={!props.systemReady}
+            beforeOpen={async () => {
+              if (!props.dirtyPaths.has(activeTab.path)) return true
+              const confirmed = await props.confirm({
+                title: '先保存文件？',
+                message: '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
+                confirmLabel: '保存并打开',
+              })
+              return confirmed && (await saveDirty(activeTab.path))
+            }}
+          />,
+          props.externalActionTarget,
+        )}
       {props.openTabs.length === 0 && (
         <div className="workspace-panel-empty">
           <EmptyState

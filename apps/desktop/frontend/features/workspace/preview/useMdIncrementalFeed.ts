@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readFile } from '../../../api/workspace'
+import { EDITOR_CONFIG } from '../editor/types'
 import { splitReadLines } from './read-lines'
 import {
   createMdChunkerState,
@@ -28,6 +29,7 @@ export interface PreviewFeed {
   /** 下一批读取的 0-based 起始行号。 */
   nextLine: number
   totalLines: number
+  canEdit: boolean
   exhausted: boolean
   capReached: boolean
 }
@@ -81,6 +83,9 @@ export function useMdIncrementalFeed(
           chunker,
           nextLine,
           totalLines: result.totalLines,
+          canEdit:
+            result.totalLines <= EDITOR_CONFIG.READ_LINE_LIMIT &&
+            result.sizeBytes < EDITOR_CONFIG.EDIT_READ_ONLY_THRESHOLD,
           exhausted,
           capReached: false,
         })
@@ -121,6 +126,7 @@ export function useMdIncrementalFeed(
         chunker: feed.chunker,
         nextLine,
         totalLines: feed.totalLines,
+        canEdit: feed.canEdit,
         exhausted,
         capReached,
       })

@@ -26,21 +26,36 @@ test('shared surface expands files, retains drafts across browser switches and r
       absWorkingDir: desktop,
       stdin: {
         contents: `
-          import React, { useState } from 'react';
+          import React, { useCallback, useState } from 'react';
           import { createRoot } from 'react-dom/client';
           import { AppMain } from './frontend/AppMain';
           import { nextSurfaceTabSequence } from './frontend/features/right-surface/tab-order';
           import './frontend/features/browser/browser.css';
           import './frontend/features/workspace/workspace.css';
+          import './frontend/styles/style.css';
           function Fixture() {
             const [open, setOpen] = useState(true);
             const [width, setWidth] = useState(460);
             const [session, setSession] = useState('s1');
             const [activeFile, setActiveFile] = useState('a.md');
+            const [dirtyPaths, setDirtyPaths] = useState(() => new Set());
+            const onDirtyChange = useCallback((path, dirty) => setDirtyPaths((before) => {
+              if (before.has(path) === dirty) return before;
+              const next = new Set(before);
+              if (dirty) next.add(path);
+              else next.delete(path);
+              return next;
+            }), []);
             const [tabs, setTabs] = useState(() => [
               { path: 'a.md', openedAt: nextSurfaceTabSequence() },
               { path: 'game/.gitignore', openedAt: nextSurfaceTabSequence() },
             ]);
+            window.openCsv = () => {
+              const nonce = nextSurfaceTabSequence();
+              setTabs((current) => [...current, { path: 'sample.csv', openedAt: nonce, nonce }]);
+              setActiveFile('sample.csv');
+              setOpen(true);
+            };
             window.openDiff = () => {
               const nonce = nextSurfaceTabSequence();
               setTabs((current) => [...current, { path: 'game/readme.ts', mode: 'diff', openedAt: nonce, nonce }]);
@@ -55,7 +70,7 @@ test('shared surface expands files, retains drafts across browser switches and r
             window.changeSession = () => setSession('s2');
             return <AppMain view="chat" activeSessionId={session} topBar={{}}
               notice={null} onDismissNotice={() => {}} chat={{}} landing={{}} settings={{}} instructions={{}} onUseSkill={() => {}}
-              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: tabs, activeTabId: activeFile, onSelectTab: setActiveFile, onRequestCloseTab: requestCloseTab, dirtyPaths: new Set() }}}
+              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: tabs, activeTabId: activeFile, onSelectTab: setActiveFile, onRequestCloseTab: requestCloseTab, dirtyPaths, onDirtyChange }}}
               terminal={{open: false, onToggle() {}, activeProjectId: null, confirm: async () => true}} />;
           }
           createRoot(document.getElementById('root')).render(<Fixture />);
@@ -74,19 +89,25 @@ test('shared surface expands files, retains drafts across browser switches and r
         {
           name: 'surface-fixtures',
           setup(build) {
+            build.onLoad({ filter: /lib[/\\]environment\.ts$/ }, () => ({
+              contents:
+                'export const isDesktopHost = true; export const isRemoteClient = false;',
+            }))
             build.onLoad({ filter: /[/\\]MonacoSurface\.tsx$/ }, () => ({
               contents: `
                 import {useEffect, useImperativeHandle, useState} from 'react'
                 export function MonacoSurface({ref, onStateChange}) {
                   const [editMode, setEditMode] = useState(true)
+                  const [dirty, setDirty] = useState(false)
                   useImperativeHandle(ref, () => ({
                     setEditMode,
+                    save: async () => { setDirty(false); return true },
                     copyText: () => { window.copied = true },
                   }), [])
                   useEffect(() => {
-                    onStateChange({editMode, canEdit: true, dirty: false, error: null, loading: false, saveVersion: 0})
-                  }, [editMode, onStateChange])
-                  return <div className="monaco-body">普通文本</div>
+                    onStateChange({editMode, canEdit: true, dirty, error: null, loading: false, saveVersion: 0})
+                  }, [dirty, editMode, onStateChange])
+                  return <div className="monaco-body"><textarea aria-label="普通文本" readOnly={!editMode} onChange={() => setDirty(true)} /></div>
                 }
               `,
               loader: 'tsx',
@@ -123,7 +144,7 @@ test('shared surface expands files, retains drafts across browser switches and r
             build.onLoad(
               {
                 filter:
-                  /(?:TopBar|ChatView|LandingView|SkillsView|SettingsView|InstructionsView|AgentRolesView|CollaborationPanel|TerminalPanel|DiffViewer|MarkdownFilePreview|BrowserSurfacePanel)\.tsx$/,
+                  /(?:TopBar|ChatView|LandingView|SkillsView|SettingsView|InstructionsView|AgentRolesView|CollaborationPanel|TerminalPanel|DiffViewer|BinaryFilePreview|MarkdownFilePreview|BrowserSurfacePanel)\.tsx$/,
               },
               ({ path }) => {
                 const name = path.split('/').at(-1).replace('.tsx', '')
@@ -131,6 +152,8 @@ test('shared surface expands files, retains drafts across browser switches and r
                 if (name === 'TopBar')
                   body =
                     '<button onClick={props.onToggleWorkspace}>打开工作区</button>'
+                if (name === 'BinaryFilePreview')
+                  body = '<div>表格预览内容</div>'
                 if (name === 'MarkdownFilePreview')
                   body =
                     '<div className="md-preview-body"><textarea aria-label="文件草稿" defaultValue="原文" /></div>'
@@ -188,21 +211,66 @@ test('shared surface expands files, retains drafts across browser switches and r
     const draft = page.getByRole('textbox', { name: '文件草稿' })
     await draft.fill('未保存草稿')
     await page.getByRole('tab', { name: '.gitignore', exact: true }).click()
-    const fileActions = page
-      .locator('.workspace-file-toolbar')
-      .getByRole('group', { name: '文件操作', exact: true })
-    await fileActions.getByRole('button', { name: '复制全文' }).click()
-    assert.equal(await page.evaluate(() => window.copied), true)
-    await fileActions.getByRole('button', { name: '预览' }).click()
-    await fileActions
-      .getByRole('button', { name: '预览', pressed: true })
-      .waitFor()
-    assert.equal(
-      await fileActions
-        .getByRole('button', { name: '预览' })
-        .getAttribute('aria-pressed'),
-      'true',
+    const fileActions = nav.getByRole('group', {
+      name: '文件操作',
+      exact: true,
+    })
+    const openWith = nav.getByRole('button', { name: '打开方式', exact: true })
+    await openWith.waitFor()
+    assert.equal(await page.locator('.workspace-file-toolbar').count(), 0)
+    assert.deepEqual(
+      await nav
+        .locator('.surface-header-actions button')
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getAttribute('aria-label')),
+        ),
+      [
+        '更多文件操作',
+        '新建网页标签',
+        '打开方式',
+        '放大右侧面板',
+        '收起右侧面板',
+      ],
     )
+    assert.equal(await fileActions.getByRole('button').count(), 1)
+    const moreActions = fileActions.getByRole('button', {
+      name: '更多文件操作',
+    })
+    const textEditor = page.getByRole('textbox', { name: '普通文本' })
+    await textEditor.dispatchEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      metaKey: true,
+    })
+    await page
+      .getByRole('status', { name: '缩放比例' })
+      .filter({ hasText: '125%' })
+      .waitFor()
+    await textEditor.press('ControlOrMeta+0')
+    await textEditor.fill('正文修改')
+    await nav
+      .getByRole('tab', { name: '.gitignore（未保存）', exact: true })
+      .waitFor()
+    assert.equal(await fileActions.getByRole('button').count(), 1)
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '保存', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await textEditor.press('ControlOrMeta+s')
+    await nav.getByRole('tab', { name: '.gitignore', exact: true }).waitFor()
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '复制全文' }).click()
+    assert.equal(await page.evaluate(() => window.copied), true)
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '放大', exact: true }).click()
+    await page.getByText('缩放 · 125%', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '预览', exact: true }).click()
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '编辑', exact: true }).waitFor()
+    await page.keyboard.press('Escape')
     assert.equal(
       await page.locator('.monaco-editor-container .content-head').count(),
       0,
@@ -225,6 +293,7 @@ test('shared surface expands files, retains drafts across browser switches and r
       .getByRole('tab', { name: '新标签页', exact: true, selected: true })
       .waitFor()
     assert.equal(await draft.isVisible(), false)
+    assert.equal(await openWith.count(), 0)
     assert.equal(
       await nav.getByRole('button', { name: '还原分栏' }).isVisible(),
       true,
@@ -364,6 +433,20 @@ test('shared surface expands files, retains drafts across browser switches and r
       Math.round((await page.locator('.workspace-panel').boundingBox()).width),
       600,
     )
+    await page.evaluate(() => window.openCsv())
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '文本编辑', exact: true }).click()
+    await textEditor.fill('name,value\nexample,1')
+    await nav
+      .getByRole('tab', { name: 'sample.csv（未保存）', exact: true })
+      .waitFor()
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '表格预览', exact: true }).click()
+    await page.getByText('表格预览内容', { exact: true }).waitFor()
+    await moreActions.click()
+    await page.getByRole('menuitem', { name: '保存', exact: true }).click()
+    await nav.getByRole('tab', { name: 'sample.csv', exact: true }).waitFor()
+    await page.getByText('表格预览内容', { exact: true }).waitFor()
   } finally {
     await browser?.close()
     await new Promise((resolve) => server.close(resolve))

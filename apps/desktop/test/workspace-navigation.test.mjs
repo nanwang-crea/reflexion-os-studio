@@ -47,6 +47,9 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
               () => ({
                 contents: `
           window.directoryChecks=[]; window.reads=[]; const listeners=new Set(); let id=0;
+          window.emitWorkspaceChange = (path) => {
+            for (const listener of listeners) listener({ type: 'workspace.changed', projectId: 'p', path });
+          };
           export const newRequestId=()=>String(++id);
           export const transport={onEvent:(listener)=>{listeners.add(listener);return()=>listeners.delete(listener)},request:async(method,params)=>{
             if(method==='workspace.list_dir'){
@@ -57,7 +60,11 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
             }
             if(method==='workspace.read_file'){
               window.reads.push(params.path);
-              const content=params.path==='docs/guide.md'?'[打开源码](../apps/src/a.ts#L51)':${JSON.stringify(source)};
+              if (window.holdNextRead === params.path) {
+                window.holdNextRead = undefined;
+                await new Promise((resolve) => { window.resumeRead = resolve; });
+              }
+              const content=params.path==='docs/guide.md'?'[打开源码](../apps/src/a.ts#L51)\\n\\n第二段正文':${JSON.stringify(source)};
               const lines=content.split('\\n'); const offset=params.offset??0; const selected=lines.slice(offset,offset+(params.limit??200));
               return {content:selected.join('\\n'),sizeBytes:content.length,totalLines:lines.length,offset,readComplete:offset===0&&selected.length===lines.length,readToken:'synthetic'};
             }
@@ -215,6 +222,34 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
     assert.equal(
       await page.evaluate(() => window.editors[0].getValue()),
       edited,
+    )
+    await page.getByRole('tab', { name: 'guide.md', exact: true }).click()
+    await click('编辑第 3 行')
+    await page.waitForFunction(() => {
+      const editor = window.editors.at(-1)
+      return editor?.hasTextFocus() && editor.getPosition()?.lineNumber === 3
+    })
+    const focusTarget = page.getByRole('button', {
+      name: '标准引用',
+      exact: true,
+    })
+    await focusTarget.focus()
+    const editorCount = await page.evaluate(() => window.editors.length)
+    await page.evaluate(() => {
+      window.holdNextRead = 'docs/guide.md'
+      window.emitWorkspaceChange('docs/guide.md')
+    })
+    await page.locator('.md-source-body').getByText('加载中…').waitFor()
+    await page.evaluate(() => window.resumeRead())
+    await page.waitForFunction(
+      (count) => window.editors.length > count,
+      editorCount,
+    )
+    assert.equal(
+      await focusTarget.evaluate(
+        (element) => element === document.activeElement,
+      ),
+      true,
     )
     await page.waitForTimeout(200)
     const commits = await page.evaluate(() => window.commits)
