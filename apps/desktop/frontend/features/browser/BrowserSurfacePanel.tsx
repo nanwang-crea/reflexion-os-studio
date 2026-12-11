@@ -201,6 +201,7 @@ export function BrowserSurfacePanel({
           open={menuOpen}
           onOpenChange={setMenuOpen}
           available={state?.available === true}
+          hasActiveTab={activeTab !== undefined}
           credentialsAvailable={!agentTab && credentialsAvailable}
           onSettings={() => setSettingsOpen(true)}
           onFind={() => setFindOpen(true)}
@@ -224,7 +225,7 @@ export function BrowserSurfacePanel({
           }
         />
       </header>
-      {findOpen && (
+      {findOpen && activeTab && (
         <form
           className="browser-toolbar"
           onSubmit={(event) => {

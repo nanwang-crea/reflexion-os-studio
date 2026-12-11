@@ -103,7 +103,6 @@ export interface ReadyAppProps {
   openDiff: Panel['openDiff']
   selectTab: Panel['selectTab']
   requestCloseTab: (tabId: string) => Promise<void>
-  reorderTabs: (ids: string[]) => void
   setTabDirty: Panel['setTabDirty']
   guardDirtyBuffersThen: () => Promise<boolean>
   guardedResetWorkspaceFiles: () => Promise<boolean>

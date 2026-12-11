@@ -232,12 +232,14 @@ test('composer stays accessible while browser, terminal and window are resized',
           await page.locator('.main-chat-column .terminal-panel').count(),
           0,
         )
-        await page.getByRole('tab', { name: '新标签页', exact: true }).click()
+        await page
+          .getByRole('button', { name: '新建网页标签', exact: true })
+          .click()
         await page.getByRole('tab', { name: '终端', exact: true }).waitFor()
         await page.getByRole('tab', { name: '终端', exact: true }).click()
         await page.locator('.right-surface .terminal-panel').waitFor()
         await page
-          .getByRole('button', { name: '关闭标签 终端', exact: true })
+          .getByRole('button', { name: '关闭 终端', exact: true })
           .click()
         assert.equal(await page.locator('.terminal-panel').count(), 0)
       }

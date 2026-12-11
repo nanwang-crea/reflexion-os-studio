@@ -18,9 +18,11 @@ export function BrowserIcon({
     | 'restore'
     | 'chat'
     | 'settings'
+    | 'diff'
 }): React.JSX.Element {
   if (name === 'settings') return <GearIcon size={16} />
   const paths = {
+    diff: 'M7 3h7l4 4v14H7zM14 3v5h4M10 12h5m-2.5-2.5v5M10 17h5',
     chat: 'M20 11a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 14-5Z M9 11h6',
     expand: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
     restore: 'M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5',

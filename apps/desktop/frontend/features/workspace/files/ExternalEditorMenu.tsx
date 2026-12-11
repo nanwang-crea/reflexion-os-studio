@@ -126,7 +126,7 @@ export function ExternalEditorMenu({
   }
 
   return (
-    <div className="file-tabs-external">
+    <div className="workspace-file-external">
       <DropdownMenu.Root open={menuOpen} onOpenChange={changeMenuOpen}>
         <DropdownMenu.Trigger asChild>
           <button

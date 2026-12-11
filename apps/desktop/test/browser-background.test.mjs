@@ -25,7 +25,7 @@ test('Agent page opens and receives native bounds while animation frames are sus
       absWorkingDir: desktop,
       stdin: {
         contents: `
-          import React, { useRef, useState } from 'react';
+          import React, { useLayoutEffect, useRef, useState } from 'react';
           import { createRoot } from 'react-dom/client';
           import { useBrowserNavigationFailure } from './frontend/features/browser/useBrowserNavigationFailure';
           import { BrowserNavigationFailure } from './frontend/features/browser/BrowserNavigationFailure';
@@ -42,7 +42,11 @@ test('Agent page opens and receives native bounds while animation frames are sus
             window.switchSession = setSession;
             window.closePanel = () => setBrowserPanelOpen(false);
             const open = useBrowserPanelOpen();
-            const { state } = useBrowserSurface(open);
+            const { state, control } = useBrowserSurface(open);
+            window.runBrowserRace = () => control({ kind: 'status' });
+            useLayoutEffect(() => {
+              if (state) (window.browserRevisions ??= []).push(state.revision);
+            }, [state]);
             const ref = useRef(null);
             useBrowserViewport(ref, open, state?.available === true, state?.activeTabId ?? null);
             return <div data-session={session} data-open={open}>{slot && <div ref={ref} style={{width: 400, height: 300}} />}{navigation.failure && <BrowserNavigationFailure failure={navigation.failure} onDismiss={navigation.dismiss} />}</div>;
@@ -67,8 +71,20 @@ test('Agent page opens and receives native bounds while animation frames are sus
             let state = {revision: 0, available: true, tabs: [], activeTabId: null, status: 'idle'};
             window.layouts = [];
             export const browserSurface = {
-              subscribe: async listener => { window.emit = () => listener(state = {...state, revision: 1, activeTabId: 1, tabs: [{id: 1, control: 'agent', status: 'ready', url: 'https://example.com'}]}); return () => {}; },
-              control: async action => { if (action.kind === 'layout') window.layouts.push(action); return state; }
+              subscribe: async listener => {
+                window.emitBrowserState = listener;
+                window.emit = () => listener(state = {...state, revision: 1, activeTabId: 1, tabs: [{id: 1, control: 'agent', status: 'ready', url: 'https://example.com'}]});
+                return () => {};
+              },
+              control: async action => {
+                if (action.kind === 'layout') window.layouts.push(action);
+                if (action.kind === 'status' && window.raceNextStatus) {
+                  const stale = {...state, revision: 2};
+                  window.emitBrowserState(state = {...state, revision: 3, activeTabId: null, tabs: []});
+                  return stale;
+                }
+                return state;
+              }
             };
             export const browserSession = {attach: async () => state};
           `,
@@ -334,6 +350,22 @@ test('Agent page opens and receives native bounds while animation frames are sus
     await page.evaluate(() => window.switchSession('other'))
     await page.getByRole('alert').waitFor({ state: 'detached' })
     assert.equal(await page.evaluate(() => window.navigationSubscriptions), 1)
+    await page.evaluate(async () => {
+      window.browserRevisions = []
+      window.raceNextStatus = true
+      await window.runBrowserRace()
+    })
+    await page.waitForFunction(
+      () => window.browserRevisions.at(-1) === 3,
+      null,
+      {
+        polling: 50,
+      },
+    )
+    assert.deepEqual(
+      await page.evaluate(() => window.browserRevisions),
+      [0, 1, 3],
+    )
     await page.evaluate(() => window.unmount())
     assert.equal(await page.evaluate(() => window.navigationSubscriptions), 0)
     assert.equal(

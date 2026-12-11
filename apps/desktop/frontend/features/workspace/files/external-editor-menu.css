@@ -1,8 +1,6 @@
-.file-tabs-external {
-  grid-column: 2;
-  grid-row: 1;
+.workspace-file-external {
   align-self: center;
-  margin: 0 7px;
+  margin: 4px 7px;
 }
 
 .file-open-with {

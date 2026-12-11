@@ -13,10 +13,21 @@ import { ChatView } from './features/chat/ChatView'
 import { LandingView } from './features/landing/LandingView'
 import { isTerminalEntryDisabled } from './features/terminal/entry-switch'
 import { ResizeHandle } from './components/ResizeHandle'
-import { BrowserPanelHeader } from './features/browser/BrowserPanelHeader'
+import { SurfaceHeader } from './features/right-surface/SurfaceHeader'
+import {
+  useSurfaceTabOrder,
+  type SurfaceTab,
+} from './features/right-surface/useSurfaceTabOrder'
+import {
+  buildFileTabs,
+  buildPageTabs,
+  fileSurfaceTabId,
+} from './features/right-surface/content-tabs'
 import { useBrowserSurface } from './features/browser/useBrowserSurface'
-import type { SurfaceTab } from './features/browser/BrowserTabs'
 import { tabIdOf } from './features/workspace/types'
+import { useAppHotkeys } from './hooks/useAppHotkeys'
+import { showToast } from './components/Toast'
+import type { FileViewerPanelHandle } from './features/workspace/files/FileViewerPanel'
 import './features/browser/browser.css'
 
 const SkillsView = lazy(async () => ({
@@ -82,7 +93,10 @@ export interface AppMainProps {
     /** 工作区、浏览器与协作共用的右侧面板宽度。 */
     width: number
     setWidth: Dispatch<SetStateAction<number>>
-    panel: ComponentProps<typeof FileViewerPanel>
+    panel: ComponentProps<typeof FileViewerPanel> & {
+      onSelectTab: (id: string) => void
+      ref?: React.RefObject<FileViewerPanelHandle | null>
+    }
   }
   terminal: {
     open: boolean
@@ -114,17 +128,23 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   }, [browserOpen])
   const browser = useBrowserSurface(browserOpen)
   const [surfaceExpanded, setSurfaceExpanded] = useState(false)
-  const fileNavigationNonce = workspace.panel.openTabs.find(
+  const activeFileTab = workspace.panel.openTabs.find(
     (tab) => tabIdOf(tab) === workspace.panel.activeTabId,
-  )?.nonce
-  const fileTabId = workspace.panel.activeTabId
+  )
+  const fileNavigationNonce = activeFileTab?.nonce
+  const handledFileNavigation = useRef(0)
   useEffect(() => {
-    if (view !== 'chat') return
-    if (fileTabId && workspace.open) {
+    if (
+      fileNavigationNonce === undefined ||
+      fileNavigationNonce <= handledFileNavigation.current
+    )
+      return
+    handledFileNavigation.current = fileNavigationNonce
+    if (view === 'chat' && workspace.open) {
       setActiveTool('files')
       setBrowserPanelOpen(false)
     }
-  }, [fileTabId, fileNavigationNonce, view, workspace.open])
+  }, [fileNavigationNonce, view, workspace.open])
   useEffect(() => {
     setSurfaceExpanded(false)
   }, [activeSessionId])
@@ -191,6 +211,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         id: 'files',
         title: '文件',
         icon: 'folder',
+        placeholder: true,
         select: () => selectTool('files'),
         close: () => closeTool('files'),
       })
@@ -200,6 +221,55 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
     : (tools.find((tab) => tab.id === activeTool)?.id ?? tools[0]?.id)
   const surfaceOpen =
     browserOpen || (visibleTool !== undefined && visibleTool !== null)
+  const fileTabs = buildFileTabs(
+    workspace.panel.openTabs,
+    workspace.panel.dirtyPaths,
+    (id) => {
+      workspace.panel.onSelectTab(id)
+      selectTool('files')
+    },
+    workspace.panel.onRequestCloseTab,
+  )
+  const pageTabs = buildPageTabs(browser, showBrowser)
+  const activeId = browserOpen
+    ? (
+        pageTabs.find(
+          (tab) => tab.id === `browser-${browser.state?.activeTabId}`,
+        ) ?? pageTabs[0]
+      )?.id
+    : visibleTool === 'files' && activeFileTab
+      ? fileSurfaceTabId(activeFileTab)
+      : (visibleTool ?? undefined)
+  const surface = useSurfaceTabOrder(
+    [
+      ...tools.filter((tab) => tab.id !== 'files' || fileTabs.length === 0),
+      ...fileTabs.map((tab) => ({ ...tab, hidden: view !== 'chat' })),
+      ...pageTabs,
+    ],
+    activeId,
+    surfaceOpen ? `${view}:${workspace.panel.project?.id ?? ''}` : null,
+  )
+  useAppHotkeys({
+    saveActive: () => {
+      if (
+        visibleTool !== 'files' ||
+        !activeFileTab ||
+        activeFileTab.mode === 'diff'
+      )
+        return
+      if (!workspace.panel.dirtyPaths.has(activeFileTab.path)) return
+      void workspace.panel.ref?.current
+        ?.saveDirty(activeFileTab.path)
+        .then((ok) => {
+          if (!ok) showToast('保存失败，请在编辑器中查看错误', 'error')
+        })
+    },
+    closeActiveTab: () => {
+      const tab = surface.tabs.find((tab) => tab.id === activeId)
+      if (tab?.icon === 'file' || tab?.icon === 'diff' || tab?.icon === 'globe')
+        tab.close?.()
+    },
+  })
   useEffect(() => {
     if (!surfaceOpen) setSurfaceExpanded(false)
   }, [surfaceOpen])
@@ -321,13 +391,16 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           }}
         />
         <div className="right-surface-content">
-          <BrowserPanelHeader
-            state={browser.state}
-            control={browser.control}
-            browserActive={browserOpen}
-            toolTabs={tools}
-            activeTool={visibleTool}
-            onSelectBrowser={showBrowser}
+          <SurfaceHeader
+            tabs={surface.tabs}
+            activeId={activeId}
+            onReorder={surface.reorder}
+            newPageDisabled={(browser.state?.tabs.length ?? 0) >= 24}
+            onNewPage={() => {
+              showBrowser()
+              if (browser.state?.available !== false)
+                void browser.control({ kind: 'newtab' })
+            }}
             expanded={surfaceExpanded}
             onToggleExpanded={() => setSurfaceExpanded((expanded) => !expanded)}
             onCollapse={closeSurface}

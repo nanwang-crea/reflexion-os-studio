@@ -34,7 +34,7 @@ test('desktop window chrome excludes iOS/iPadOS while preserving Apple keyboard 
   }
 })
 
-test('shared headers expose drag regions while file tabs retain their own drag-sort behavior', async () => {
+test('shared headers expose drag regions while unified tabs remain interactive', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'window-chrome-'))
   try {
     const outfile = join(directory, 'headers.cjs')
@@ -46,16 +46,14 @@ test('shared headers expose drag regions while file tabs retain their own drag-s
         contents: `
       import React from 'react';
       import {renderToStaticMarkup} from 'react-dom/server';
-      import {FileTabs} from './frontend/features/workspace/files/FileTabs';
       import {GitSourceTabs} from './frontend/features/workspace/git/GitSourceTabs';
       import {TopBar} from './frontend/components/TopBar';
-      import {BrowserPanelHeader} from './frontend/features/browser/BrowserPanelHeader';
+      import {SurfaceHeader} from './frontend/features/right-surface/SurfaceHeader';
       const noop=()=>{};
       module.exports=renderToStaticMarkup(<>
         <TopBar contextTitle="测试标题" runtimeState="runtime-ready" statusLabel="" onToggleSidebar={noop} />
-        <FileTabs openTabs={[{path:'src/a.ts',mode:'content'}]} activeTabId="src/a.ts" dirtyPaths={new Set()} onSelectTab={noop} onCloseTab={noop} onReorderTabs={noop}/>
         <GitSourceTabs source="workspace" workspaceCount={1} agentCount={0} agentAvailable={false} onChange={noop}/>
-        <BrowserPanelHeader state={null} control={async()=>{}} expanded={false} onToggleExpanded={noop} onCollapse={noop}/>
+        <SurfaceHeader tabs={[{id:"file:1", title:"a.ts", icon:"file", select:noop, close:noop}]} activeId="file:1" onReorder={noop} onNewPage={noop} expanded={false} onToggleExpanded={noop} onCollapse={noop}/>
       </>);
     `,
       },
@@ -68,11 +66,8 @@ test('shared headers expose drag regions while file tabs retain their own drag-s
       logLevel: 'silent',
     })
     const html = createRequire(import.meta.url)(outfile)
-    assert.equal((html.match(/data-tauri-drag-region="deep"/g) ?? []).length, 4)
-    assert.match(
-      html,
-      /data-tab-path="src\/a.ts" data-tauri-drag-region="false"/,
-    )
+    assert.equal((html.match(/data-tauri-drag-region="deep"/g) ?? []).length, 3)
+    assert.match(html, /data-tab-id="file:1" data-tauri-drag-region="false"/)
     assert.match(html, /role="tab"/)
     assert.match(html, /aria-label="关闭 a.ts"/)
   } finally {

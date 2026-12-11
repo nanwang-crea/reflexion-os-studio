@@ -1,3 +1,4 @@
+import { nextSurfaceTabSequence } from '../right-surface/tab-order'
 import { setBrowserPanelOpen } from './panel-state'
 import { browserAddressUrl } from '@reflexion-os-studio/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -20,7 +21,18 @@ export function useBrowserSurface(visible = true) {
   const ownedTab = useRef(false)
   const active = state?.tabs.find((tab) => tab.id === state.activeTabId)
   ownedTab.current = active?.control === 'agent' || active?.control === 'paused'
-  const revision = useRef(-1)
+  const latestRevision = useRef(-1)
+  const committedRevision = useRef(-1)
+  const tabOpenedAt = useRef(new Map<number, number>())
+  const observeTabs = useCallback((snapshot: BrowserSnapshot): boolean => {
+    if (snapshot.revision < latestRevision.current) return false
+    latestRevision.current = snapshot.revision
+    for (const { id } of snapshot.tabs) {
+      if (!tabOpenedAt.current.has(id))
+        tabOpenedAt.current.set(id, nextSurfaceTabSequence())
+    }
+    return true
+  }, [])
   const agentTabs = useRef(new Set<number>())
   const recorded = useRef(new Map<number, string>())
   useEffect(() => {
@@ -49,17 +61,25 @@ export function useBrowserSurface(visible = true) {
     for (const id of recorded.current.keys())
       if (!ids.has(id)) recorded.current.delete(id)
   }, [state?.tabs, settings.storageMode, settings.saveHistory, settings.mode])
-  const accept = useCallback((next: BrowserSnapshot) => {
-    if (next.revision < revision.current) return
-    revision.current = next.revision
-    const agents = next.tabs.filter(
-      (tab) => tab.control === 'agent' || tab.control === 'paused',
-    )
-    if (agents.some((tab) => !agentTabs.current.has(tab.id)))
-      setBrowserPanelOpen(true)
-    agentTabs.current = new Set(agents.map((tab) => tab.id))
-    setState(next)
-  }, [])
+  const accept = useCallback(
+    (next: BrowserSnapshot) => {
+      if (next.revision <= committedRevision.current || !observeTabs(next))
+        return
+      committedRevision.current = next.revision
+      const liveIds = new Set(next.tabs.map(({ id }) => id))
+      for (const id of tabOpenedAt.current.keys()) {
+        if (!liveIds.has(id)) tabOpenedAt.current.delete(id)
+      }
+      const agents = next.tabs.filter(
+        (tab) => tab.control === 'agent' || tab.control === 'paused',
+      )
+      if (agents.some((tab) => !agentTabs.current.has(tab.id)))
+        setBrowserPanelOpen(true)
+      agentTabs.current = new Set(agents.map((tab) => tab.id))
+      setState(next)
+    },
+    [observeTabs],
+  )
   useEffect(() => {
     let disposed = false
     let unlisten: (() => void) | undefined
@@ -67,8 +87,13 @@ export function useBrowserSurface(visible = true) {
     let buffered: BrowserSnapshot | null = null
     void browserSurface
       .subscribe((next) => {
-        if (disposed) return
-        if (!buffered || next.revision >= buffered.revision) buffered = next
+        if (
+          disposed ||
+          next.revision <= committedRevision.current ||
+          !observeTabs(next)
+        )
+          return
+        buffered = next
         if (frame === null)
           frame = setTimeout(() => {
             frame = null
@@ -95,7 +120,7 @@ export function useBrowserSurface(visible = true) {
       buffered = null
       unlisten?.()
     }
-  }, [accept])
+  }, [accept, observeTabs])
   useEffect(() => {
     if (!visible || settings.mode === 'system') return
     let disposed = false
@@ -167,6 +192,7 @@ export function useBrowserSurface(visible = true) {
   }, [])
   return {
     state,
+    tabOpenedAt: tabOpenedAt.current,
     error:
       error ??
       (slowLoad && state?.status === 'loading'

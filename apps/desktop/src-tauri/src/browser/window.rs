@@ -74,22 +74,19 @@ pub fn control(app: &AppHandle, action: Action) -> Result<Snapshot, String> {
             });
             result?;
             platform::close_tab(tab_id);
-            if state::snapshot(app).tabs.is_empty() {
-                state::update(app, |state| {
-                    let _ = state.add_tab(None);
-                });
+            if state::snapshot(app).active_tab_id.is_some() {
+                platform::attach(app)?;
             }
-            platform::attach(app)?;
         }
-        Action::Attach if platform::available() => {
-            if state::snapshot(app).tabs.is_empty() {
-                state::update(app, |state| {
-                    let _ = state.add_tab(None);
-                });
+        Action::Attach => {
+            if platform::available() && state::snapshot(app).active_tab_id.is_some() {
+                platform::attach(app)?;
             }
-            platform::attach(app)?;
         }
-        Action::Attach | Action::Status | Action::Layout { .. } if !platform::available() => {}
+        Action::Navigate { url } if state::snapshot(app).tabs.is_empty() => {
+            return control(app, Action::Newtab { url: Some(url) });
+        }
+        Action::Status | Action::Layout { .. } if !platform::available() => {}
         Action::Closeuser => {
             #[cfg(all(
                 feature = "cef-browser",

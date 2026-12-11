@@ -119,3 +119,26 @@
     animation: none;
   }
 }
+
+.workspace-file-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--bg-editor);
+}
+
+.workspace-file-toolbar:has(> .workspace-file-actions:only-child:empty) {
+  display: none;
+}
+
+.workspace-file-actions {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.workspace-file-actions:not(:empty) {
+  padding: 4px 10px;
+}

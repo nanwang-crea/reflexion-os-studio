@@ -78,7 +78,6 @@ function Fixture() {
           dirtyPaths: panel.dirtyPaths,
           onSelectTab: panel.selectTab,
           onRequestCloseTab: panel.closeTab,
-          onReorderTabs: panel.reorderTabs,
           onDirtyChange: panel.setTabDirty,
           confirm: async () => true,
           onResourceClick: openResource,

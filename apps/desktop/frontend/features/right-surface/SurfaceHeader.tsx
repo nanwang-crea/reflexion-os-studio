@@ -1,24 +1,40 @@
-import type { ComponentProps } from 'react'
-import { BrowserTabs } from './BrowserTabs'
-import { BrowserIcon } from './BrowserIcon'
+import { useRef, type ComponentProps } from 'react'
+import { BrowserIcon } from '../browser/BrowserIcon'
+import { SurfaceTabs } from './SurfaceTabs'
 
-export function BrowserPanelHeader({
+export function SurfaceHeader({
   expanded,
   onToggleExpanded,
   onCollapse,
+  onNewPage,
+  newPageDisabled,
   ...tabs
-}: ComponentProps<typeof BrowserTabs> & {
+}: Omit<ComponentProps<typeof SurfaceTabs>, 'newPageRef'> & {
   expanded: boolean
   onToggleExpanded: () => void
   onCollapse: () => void
-}): React.JSX.Element {
+  onNewPage: () => void
+  newPageDisabled: boolean
+}) {
+  const newPageRef = useRef<HTMLButtonElement>(null)
   return (
     <nav
       aria-label="右侧面板"
       className="browser-tabstrip right-surface-browser-header"
       data-tauri-drag-region="deep"
     >
-      <BrowserTabs {...tabs} />
+      <SurfaceTabs {...tabs} newPageRef={newPageRef} />
+      <button
+        type="button"
+        className="browser-icon-button"
+        ref={newPageRef}
+        title="新建网页标签"
+        aria-label="新建网页标签"
+        disabled={newPageDisabled}
+        onClick={onNewPage}
+      >
+        +
+      </button>
       <div className="browser-tabstrip-spacer" />
       <button
         type="button"

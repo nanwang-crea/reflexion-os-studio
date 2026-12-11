@@ -7,6 +7,7 @@ export function BrowserMenu({
   open,
   onOpenChange,
   available,
+  hasActiveTab,
   credentialsAvailable,
   onImport,
   onNewTab,
@@ -24,6 +25,7 @@ export function BrowserMenu({
   open: boolean
   onOpenChange: (open: boolean) => void
   available: boolean
+  hasActiveTab: boolean
   credentialsAvailable: boolean
   onImport: () => void
   onNewTab: () => void
@@ -109,7 +111,7 @@ export function BrowserMenu({
             <DropdownMenu.Item
               key={factor}
               className="browser-menu-item"
-              disabled={!available}
+              disabled={!available || !hasActiveTab}
               onSelect={() => onZoom(factor)}
             >
               缩放 {factor * 100}%
@@ -118,14 +120,14 @@ export function BrowserMenu({
           <DropdownMenu.Separator className="browser-menu-separator" />
           <DropdownMenu.Item
             className="browser-menu-item"
-            disabled={!available}
+            disabled={!available || !hasActiveTab}
             onSelect={onFind}
           >
             在页面中查找
           </DropdownMenu.Item>
           <DropdownMenu.Item
             className="browser-menu-item"
-            disabled={!available}
+            disabled={!available || !hasActiveTab}
             onSelect={onPrint}
           >
             打印

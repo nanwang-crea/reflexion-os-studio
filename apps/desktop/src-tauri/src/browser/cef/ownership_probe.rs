@@ -21,7 +21,9 @@ pub fn start(app: &tauri::AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(500));
         let result = (|| -> Result<(), String> {
-            control(&app, Action::Attach)?;
+            if !control(&app, Action::Attach)?.tabs.is_empty() {
+                return Err("opening an empty panel created a tab".into());
+            }
             let url = std::env::var("CEF_OWNERSHIP_PROBE_URL").ok();
             for round in 0..30 {
                 let snapshot = control(&app, Action::Newtab { url: url.clone() })?;
@@ -40,7 +42,10 @@ pub fn start(app: &tauri::AppHandle) {
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 control(&app, Action::Reload)?;
-                control(&app, Action::Closetab { tab_id: id })?;
+                let closed = control(&app, Action::Closetab { tab_id: id })?;
+                if !closed.tabs.is_empty() || closed.active_tab_id.is_some() {
+                    return Err("closing the final tab opened a replacement".into());
+                }
                 crate::logging::write(&format!("[ownership-probe] round {}/30", round + 1));
             }
             crate::logging::write("[ownership-probe] idle sampling window (15s)");

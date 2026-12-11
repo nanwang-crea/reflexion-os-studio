@@ -1,3 +1,4 @@
+import { nextSurfaceTabSequence } from '../../features/right-surface/tab-order'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
@@ -31,8 +32,6 @@ export interface WorkspacePanelState {
   closeTab: (id: string) => void
   /** 按 tabId 激活标签。 */
   selectTab: (id: string) => void
-  /** 按拖拽结果重新排序标签：ids 为新的 tabId 打开顺序。 */
-  reorderTabs: (ids: string[]) => void
   /** 切换项目时清空属于上一个项目的文件标签与聚焦。 */
   resetWorkspaceFiles: () => void
   /** git checkout/pull 后强制所有文本标签从磁盘重载（bump reloadNonce）。 */
@@ -98,15 +97,14 @@ export function useWorkspacePanel(
     localStorage.setItem('reflexion.workspaceWidth', String(workspaceWidth))
   }, [workspaceWidth])
 
-  const navigationNonceRef = useRef(0)
   const openFile = useCallback((path: string, line?: number): void => {
-    const nonce = ++navigationNonceRef.current
+    const nonce = nextSurfaceTabSequence()
     setOpenTabs((tabs) => {
       // 只在 content 标签里找同路径项：仅有 diff 标签时应新建 content 标签。
       const existing = tabs.find(
         (tab) => tab.path === path && tab.mode !== 'diff',
       )
-      if (!existing) return [...tabs, { path, line, nonce }]
+      if (!existing) return [...tabs, { path, line, nonce, openedAt: nonce }]
       // 每次打开都发出导航意图；无行号时保留编辑器位置，不沿用旧定位请求。
       return tabs.map((tab) =>
         tab === existing ? { ...tab, line, nonce } : tab,
@@ -118,7 +116,7 @@ export function useWorkspacePanel(
 
   const openDiff = useCallback(
     (path: string, options: DiffOpenOptions = {}): void => {
-      const nonce = ++navigationNonceRef.current
+      const nonce = nextSurfaceTabSequence()
       setOpenTabs((tabs) => {
         const existing = tabs.find(
           (tab) => tab.path === path && tab.mode === 'diff',
@@ -145,7 +143,10 @@ export function useWorkspacePanel(
               : tab,
           )
         }
-        return [...tabs, { path, mode: 'diff', nonce, ...options }]
+        return [
+          ...tabs,
+          { path, mode: 'diff', nonce, openedAt: nonce, ...options },
+        ]
       })
       setActiveTabId(`${path}#diff`)
       setWorkspaceOpen(true)
@@ -229,18 +230,6 @@ export function useWorkspacePanel(
     setActiveTabId(id)
   }, [])
 
-  const reorderTabs = useCallback((ids: string[]): void => {
-    setOpenTabs((tabs) => {
-      const byId = new Map(tabs.map((tab) => [tabIdOf(tab), tab]))
-      const next: OpenFileTab[] = []
-      for (const id of ids) {
-        const tab = byId.get(id)
-        if (tab !== undefined) next.push(tab)
-      }
-      return next
-    })
-  }, [])
-
   const resetWorkspaceFiles = useCallback((): void => {
     setOpenTabs([])
     setActiveTabId(null)
@@ -275,7 +264,6 @@ export function useWorkspacePanel(
     openDiff,
     closeTab,
     selectTab,
-    reorderTabs,
     resetWorkspaceFiles,
     reloadAllTextTabs,
     dirtyPaths,

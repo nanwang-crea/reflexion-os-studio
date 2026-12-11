@@ -100,13 +100,7 @@ pub async fn browser_control(
     if let Action::Fillcontact { contact } = action {
         return super::cef::fill_contact(app, contact).await;
     }
-    on_main(app, move |app| {
-        if matches!(action, Action::Navigate { .. }) && state::snapshot(app).tabs.is_empty() {
-            window::control(app, Action::Attach)?;
-        }
-        window::control(app, action)
-    })
-    .await
+    on_main(app, move |app| window::control(app, action)).await
 }
 
 pub(super) async fn on_main<T: Send + 'static>(

@@ -22,11 +22,9 @@ import {
 } from './hooks/session/useSessionNavigation'
 import { useApprovalResolution } from './hooks/permissions/useApprovalResolution'
 import type { SessionData } from './api/sessions'
-import { showToast } from './components/Toast'
 import { STATUS_LABELS } from './components/TopBar'
 import type { FileViewerPanelHandle } from './features/workspace/files/FileViewerPanel'
 import { useWorkspaceTabGuard } from './hooks/workspace/useWorkspaceTabGuard'
-import { useAppHotkeys } from './hooks/useAppHotkeys'
 import { useSessionActions } from './hooks/session/useSessionActions'
 import { useResourceRouter } from './hooks/useResourceRouter'
 import {
@@ -83,7 +81,6 @@ export default function App() {
     openDiff,
     closeTab,
     selectTab,
-    reorderTabs,
     resetWorkspaceFiles,
     reloadAllTextTabs,
     dirtyPaths,
@@ -183,19 +180,6 @@ export default function App() {
       setNotice,
       filePanelRef,
     })
-  useAppHotkeys({
-    saveActive: () => {
-      if (view !== 'chat' || !workspaceOpen) return
-      if (activeFilePath === null || !dirtyPaths.has(activeFilePath)) return
-      void filePanelRef.current?.saveDirty(activeFilePath).then((ok) => {
-        if (ok === false) showToast('保存失败，请在编辑器中查看错误', 'error')
-      })
-    },
-    closeActiveTab: () => {
-      if (view !== 'chat' || !workspaceOpen) return
-      if (activeTabId !== null) void requestCloseTab(activeTabId)
-    },
-  })
 
   const {
     bootstrap,
@@ -462,7 +446,6 @@ export default function App() {
       openDiff={openDiff}
       selectTab={selectTab}
       requestCloseTab={requestCloseTab}
-      reorderTabs={reorderTabs}
       setTabDirty={setTabDirty}
       guardDirtyBuffersThen={guardDirtyBuffersThen}
       guardedResetWorkspaceFiles={guardedResetWorkspaceFiles}

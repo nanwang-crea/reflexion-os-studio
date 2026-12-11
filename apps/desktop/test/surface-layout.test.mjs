@@ -29,6 +29,7 @@ test('shared surface expands files, retains drafts across browser switches and r
           import React, { useState } from 'react';
           import { createRoot } from 'react-dom/client';
           import { AppMain } from './frontend/AppMain';
+          import { nextSurfaceTabSequence } from './frontend/features/right-surface/tab-order';
           import './frontend/features/browser/browser.css';
           import './frontend/features/workspace/workspace.css';
           function Fixture() {
@@ -36,10 +37,25 @@ test('shared surface expands files, retains drafts across browser switches and r
             const [width, setWidth] = useState(460);
             const [session, setSession] = useState('s1');
             const [activeFile, setActiveFile] = useState('a.md');
+            const [tabs, setTabs] = useState(() => [
+              { path: 'a.md', openedAt: nextSurfaceTabSequence() },
+              { path: 'game/.gitignore', openedAt: nextSurfaceTabSequence() },
+            ]);
+            window.openDiff = () => {
+              const nonce = nextSurfaceTabSequence();
+              setTabs((current) => [...current, { path: 'game/readme.ts', mode: 'diff', openedAt: nonce, nonce }]);
+              setActiveFile('game/readme.ts#diff');
+              setOpen(true);
+            };
+            function requestCloseTab(id) {
+              if (window.cancelClose) return;
+              setTabs((current) => current.filter(({ path, mode }) => (mode === 'diff' ? path + '#diff' : path) !== id));
+              if (activeFile === id) setActiveFile('a.md');
+            }
             window.changeSession = () => setSession('s2');
             return <AppMain view="chat" activeSessionId={session} topBar={{}}
               notice={null} onDismissNotice={() => {}} chat={{}} landing={{}} settings={{}} instructions={{}} onUseSkill={() => {}}
-              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: [{ path: 'a.md' }, { path: 'game/.gitignore' }], activeTabId: activeFile, onSelectTab: setActiveFile, dirtyPaths: new Set(), width: 580 }}}
+              workspace={{open, setOpen, width, setWidth, panel: { project: { id: 'p1' }, systemReady: true, openTabs: tabs, activeTabId: activeFile, onSelectTab: setActiveFile, onRequestCloseTab: requestCloseTab, dirtyPaths: new Set() }}}
               terminal={{open: false, onToggle() {}, activeProjectId: null, confirm: async () => true}} />;
           }
           createRoot(document.getElementById('root')).render(<Fixture />);
@@ -77,25 +93,37 @@ test('shared surface expands files, retains drafts across browser switches and r
             }))
             build.onLoad({ filter: /useBrowserSurface\.ts$/ }, () => ({
               contents: `
-                import { useState } from 'react'
+                import { useRef, useState } from 'react'
+                import { nextSurfaceTabSequence } from './frontend/features/right-surface/tab-order'
                 export function useBrowserSurface() {
                   const [state, setState] = useState({
-                    available: true, activeTabId: 1,
-                    tabs: [{ id: 1, title: '新标签页' }]
+                    available: true, activeTabId: null, tabs: []
                   })
-                  return { state, control: async (action) => {
-                    if (action.kind === 'newtab')
-                      setState({ ...state, activeTabId: 2, tabs: [...state.tabs, { id: 2, title: '第二页' }] })
+                  const [tabOpenedAt] = useState(() => new Map())
+                  const nextId = useRef(0)
+                  return { state, tabOpenedAt, control: async (action) => {
+                    if (action.kind === 'newtab') {
+                      const id = ++nextId.current
+                      tabOpenedAt.set(id, nextSurfaceTabSequence())
+                      const title = id === 2 ? '第二页' : '新标签页'
+                      setState({ ...state, activeTabId: id, tabs: [...state.tabs, { id, title }] })
+                    }
+                    if (action.kind === 'closetab') {
+                      const tabs = state.tabs.filter(({ id }) => id !== action.tabId)
+                      const activeTabId = state.activeTabId === action.tabId ? tabs[0]?.id ?? null : state.activeTabId
+                      setState({ ...state, activeTabId, tabs })
+                    }
                     if (action.kind === 'selecttab')
                       setState({ ...state, activeTabId: action.tabId })
                   } }
                 }
               `,
+              resolveDir: desktop,
             }))
             build.onLoad(
               {
                 filter:
-                  /(?:TopBar|ChatView|LandingView|SkillsView|SettingsView|InstructionsView|AgentRolesView|CollaborationPanel|TerminalPanel|MarkdownFilePreview|BrowserSurfacePanel)\.tsx$/,
+                  /(?:TopBar|ChatView|LandingView|SkillsView|SettingsView|InstructionsView|AgentRolesView|CollaborationPanel|TerminalPanel|DiffViewer|MarkdownFilePreview|BrowserSurfacePanel)\.tsx$/,
               },
               ({ path }) => {
                 const name = path.split('/').at(-1).replace('.tsx', '')
@@ -159,9 +187,9 @@ test('shared surface expands files, retains drafts across browser switches and r
     const nav = page.getByRole('navigation', { name: '右侧面板', exact: true })
     const draft = page.getByRole('textbox', { name: '文件草稿' })
     await draft.fill('未保存草稿')
-    await page.getByRole('button', { name: '.gitignore', exact: true }).click()
+    await page.getByRole('tab', { name: '.gitignore', exact: true }).click()
     const fileActions = page
-      .locator('.file-tabs')
+      .locator('.workspace-file-toolbar')
       .getByRole('group', { name: '文件操作', exact: true })
     await fileActions.getByRole('button', { name: '复制全文' }).click()
     assert.equal(await page.evaluate(() => window.copied), true)
@@ -179,7 +207,7 @@ test('shared surface expands files, retains drafts across browser switches and r
       await page.locator('.monaco-editor-container .content-head').count(),
       0,
     )
-    await page.getByRole('button', { name: 'a.md', exact: true }).click()
+    await page.getByRole('tab', { name: 'a.md', exact: true }).click()
     assert.equal(await fileActions.count(), 0)
     assert.equal(await draft.inputValue(), '未保存草稿')
     await nav.getByRole('button', { name: '放大右侧面板', exact: true }).click()
@@ -188,13 +216,20 @@ test('shared surface expands files, retains drafts across browser switches and r
       Math.round((await page.locator('.workspace-panel').boundingBox()).width),
       1200,
     )
-    await nav.getByRole('tab', { name: '新标签页', exact: true }).click()
+    assert.equal(
+      await nav.getByRole('tab', { name: '新标签页', exact: true }).count(),
+      0,
+    )
+    await nav.getByRole('button', { name: '新建网页标签', exact: true }).click()
+    await nav
+      .getByRole('tab', { name: '新标签页', exact: true, selected: true })
+      .waitFor()
     assert.equal(await draft.isVisible(), false)
     assert.equal(
       await nav.getByRole('button', { name: '还原分栏' }).isVisible(),
       true,
     )
-    await nav.getByRole('tab', { name: '文件', exact: true }).click()
+    await nav.getByRole('tab', { name: 'a.md', exact: true }).click()
     assert.equal(await draft.inputValue(), '未保存草稿')
     assert.equal(
       Math.round((await page.locator('.workspace-panel').boundingBox()).width),
@@ -220,16 +255,16 @@ test('shared surface expands files, retains drafts across browser switches and r
       472,
     )
     await page.getByRole('button', { name: '协作', exact: true }).click()
-    await nav.getByRole('button', { name: '新标签页', exact: true }).click()
+    await nav.getByRole('button', { name: '新建网页标签', exact: true }).click()
     await nav.getByRole('tab', { name: '第二页', exact: true }).waitFor()
-    assert.equal(await nav.getByRole('tab').count(), 4)
+    assert.equal(await nav.getByRole('tab').count(), 5)
     assert.equal(
       await nav
         .getByRole('tab', { name: '第二页', exact: true })
         .getAttribute('aria-selected'),
       'true',
     )
-    for (const surface of ['文件', '新标签页', '协作', '新标签页']) {
+    for (const surface of ['a.md', '新标签页', '协作', '新标签页']) {
       await nav.getByRole('tab', { name: surface, exact: true }).click()
       assert.equal(
         Math.round((await page.locator('.right-surface').boundingBox()).width),
@@ -237,7 +272,84 @@ test('shared surface expands files, retains drafts across browser switches and r
         `${surface} shares the width adjusted in browser`,
       )
     }
-    await nav.getByRole('tab', { name: '文件', exact: true }).click()
+    await page.evaluate(() => window.openDiff())
+    const diff = nav.getByRole('tab', {
+      name: 'readme.ts（差异）',
+      exact: true,
+    })
+    await diff.waitFor()
+    const orderedTabs = () => nav.locator('.surface-tab-name').allTextContents()
+    assert.deepEqual(await orderedTabs(), [
+      'a.md',
+      '.gitignore',
+      '新标签页',
+      '协作',
+      '第二页',
+      'readme.ts（差异）',
+    ])
+    await page.setViewportSize({ width: 600, height: 700 })
+    await nav.getByRole('button', { name: '查看全部标签' }).click()
+    await page.getByRole('menuitem', { name: 'a.md' }).click()
+    assert.equal(await draft.inputValue(), '未保存草稿')
+    await page.setViewportSize({ width: 1200, height: 800 })
+    await nav.getByRole('button', { name: '放大右侧面板' }).click()
+    const firstPage = nav.getByRole('tab', { name: '新标签页', exact: true })
+    const source = await diff.boundingBox()
+    const target = await firstPage.boundingBox()
+    await page.mouse.move(source.x + 10, source.y + source.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(target.x + 2, target.y + target.height / 2, {
+      steps: 10,
+    })
+    await page.mouse.up()
+    assert.deepEqual(await orderedTabs(), [
+      'a.md',
+      '.gitignore',
+      'readme.ts（差异）',
+      '新标签页',
+      '协作',
+      '第二页',
+    ])
+    await diff.click()
+    const closeDiff = nav.getByRole('button', {
+      name: '关闭 readme.ts（差异）',
+      exact: true,
+    })
+    await page.evaluate(() => {
+      window.cancelClose = true
+    })
+    await closeDiff.click()
+    assert.equal(await diff.getAttribute('aria-selected'), 'true')
+    await page.evaluate(() => {
+      window.cancelClose = false
+    })
+    await closeDiff.click()
+    await firstPage.and(nav.getByRole('tab', { selected: true })).waitFor()
+    await nav
+      .getByRole('button', { name: '关闭 新标签页', exact: true })
+      .click()
+    await nav
+      .getByRole('tab', { name: '协作', exact: true, selected: true })
+      .waitFor()
+    await nav
+      .getByRole('button', { name: '关闭 第二页', exact: true })
+      .press('Space')
+    await page.waitForFunction(
+      () => document.activeElement?.textContent === '协作',
+    )
+    await nav
+      .getByRole('tab', { name: '第二页', exact: true })
+      .waitFor({ state: 'detached' })
+    assert.equal(
+      await nav.getByRole('tab', { name: '新标签页', exact: true }).count(),
+      0,
+    )
+    await nav.getByRole('button', { name: '新建网页标签', exact: true }).click()
+    await nav
+      .getByRole('tab', { name: '新标签页', exact: true, selected: true })
+      .waitFor()
+    await nav.getByRole('button', { name: '还原分栏' }).click()
+    await nav.getByRole('tab', { name: 'a.md', exact: true }).click()
     await nav.getByRole('button', { name: '放大右侧面板' }).click()
     await page.evaluate(() => window.changeSession())
     await nav.getByRole('button', { name: '放大右侧面板' }).waitFor()

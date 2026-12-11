@@ -207,7 +207,6 @@ export function ReadyApp(props: ReadyAppProps): React.JSX.Element {
             dirtyPaths: props.dirtyPaths,
             onSelectTab: props.selectTab,
             onRequestCloseTab: props.requestCloseTab,
-            onReorderTabs: props.reorderTabs,
             onDirtyChange: props.setTabDirty,
             confirm: props.confirm,
             onResourceClick: props.handleResourceClick,

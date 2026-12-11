@@ -8,7 +8,6 @@ import { ContentView } from './ContentView'
 import { DiffViewer } from '../git/DiffViewer'
 import { isDesktopHost, isRemoteClient } from '../../../lib/environment'
 import { ExternalEditorMenu } from './ExternalEditorMenu'
-import { FileTabs } from './FileTabs'
 import { MarkdownFilePreview } from '../preview/MarkdownFilePreview'
 import { DelimitedFileView } from './DelimitedFileView'
 import { BinaryFilePreview } from '../preview/BinaryFilePreview'
@@ -38,12 +37,8 @@ interface FileViewerPanelProps {
   activeTabId: string | null
   /** 已修改未保存的文件路径集合。 */
   dirtyPaths: Set<string>
-  /** 以下回调一律携带 tabId（content=path / diff=path#diff），非 path。 */
-  onSelectTab: (id: string) => void
   /** 关闭请求：经 App 层守卫（脏文件弹确认）后才真正 closeTab。 */
   onRequestCloseTab: (id: string) => void
-  /** 拖拽排序完成后回调：ids 为新的 tabId 打开顺序。 */
-  onReorderTabs: (ids: string[]) => void
   /** 编辑内核脏状态上抛（App 存入 dirtyPaths）。 */
   onDirtyChange: (path: string, dirty: boolean) => void
   /** Markdown 源码→预览切换守卫用的应用级确认弹窗。 */
@@ -123,40 +118,30 @@ export function FileViewerPanel(
 
   return (
     <div className="workspace-panel">
-      {props.openTabs.length > 0 ? (
-        <FileTabs
-          openTabs={props.openTabs}
-          activeTabId={props.activeTabId}
-          dirtyPaths={props.dirtyPaths}
-          onSelectTab={props.onSelectTab}
-          onCloseTab={props.onRequestCloseTab}
-          onReorderTabs={props.onReorderTabs}
-          externalAction={
-            isDesktopHost &&
-            !isRemoteClient &&
-            activeTab !== null &&
-            activeTab.mode !== 'diff' ? (
-              <ExternalEditorMenu
-                key={`${project.id}:${activeTab.path}`}
-                projectId={project.id}
-                path={activeTab.path}
-                disabled={!props.systemReady}
-                beforeOpen={async () => {
-                  if (!props.dirtyPaths.has(activeTab.path)) return true
-                  const confirmed = await props.confirm({
-                    title: '先保存文件？',
-                    message:
-                      '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
-                    confirmLabel: '保存并打开',
-                  })
-                  return confirmed && (await saveDirty(activeTab.path))
-                }}
-              />
-            ) : undefined
-          }
-          actionsRef={setFileActions}
-        />
-      ) : (
+      {activeTab !== null && activeTab.mode !== 'diff' && (
+        <div className="workspace-file-toolbar">
+          <div className="workspace-file-actions" ref={setFileActions} />
+          {isDesktopHost && !isRemoteClient && (
+            <ExternalEditorMenu
+              key={`${project.id}:${activeTab.path}`}
+              projectId={project.id}
+              path={activeTab.path}
+              disabled={!props.systemReady}
+              beforeOpen={async () => {
+                if (!props.dirtyPaths.has(activeTab.path)) return true
+                const confirmed = await props.confirm({
+                  title: '先保存文件？',
+                  message:
+                    '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
+                  confirmLabel: '保存并打开',
+                })
+                return confirmed && (await saveDirty(activeTab.path))
+              }}
+            />
+          )}
+        </div>
+      )}
+      {props.openTabs.length === 0 && (
         <div className="workspace-panel-empty">
           <EmptyState
             icon={<FolderIcon />}
