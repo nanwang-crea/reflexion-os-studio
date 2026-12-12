@@ -1,0 +1,14 @@
+diff --git a/esm/vs/platform/clipboard/browser/clipboardService.js b/esm/vs/platform/clipboard/browser/clipboardService.js
+index 63add80ad8f0d082d345698e7eeffe900a8dee4c..3293ea743e25288485734a8b8c69894bc9ee44c9 100644
+--- a/esm/vs/platform/clipboard/browser/clipboardService.js
++++ b/esm/vs/platform/clipboard/browser/clipboardService.js
+@@ -69,6 +69,9 @@ let BrowserClipboardService = class BrowserClipboardService extends Disposable {
+     installWebKitWriteTextWorkaround() {
+         const handler = () => {
+             const currentWritePromise = new DeferredPromise();
++            // WebKit may reject write() before consuming the ClipboardItem promise.
++            // Observe cancellation here as well, keeping the original promise for WebKit.
++            void currentWritePromise.p.catch(() => {});
+             // Cancel the previous promise since we just created a new one in response to this new event
+             if (this.webKitPendingClipboardWritePromise && !this.webKitPendingClipboardWritePromise.isSettled) {
+                 this.webKitPendingClipboardWritePromise.cancel();

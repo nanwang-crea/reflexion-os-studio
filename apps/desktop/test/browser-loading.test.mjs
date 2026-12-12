@@ -131,4 +131,13 @@ test('surface tabs reconcile delayed browser snapshots without resetting drag or
     webpage.id,
   )
   assert.equal(tabAfterClose(dragged, new Set(dragged), file.id), undefined)
+  const afterCloseAndOpen = new Set([diff.id, file.id, secondPage.id])
+  assert.equal(
+    tabAfterClose(dragged, afterCloseAndOpen, webpage.id, secondPage.id),
+    undefined,
+  )
+  assert.equal(
+    tabAfterClose(dragged, afterCloseAndOpen, webpage.id, diff.id),
+    file.id,
+  )
 })

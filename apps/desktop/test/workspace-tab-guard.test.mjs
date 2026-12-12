@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 
 const built = await build({
   stdin: {
-    contents: `export { useWorkspaceTabGuard } from './frontend/hooks/workspace/useWorkspaceTabGuard'`,
+    contents: `export { useWorkspaceTabGuard } from './frontend/hooks/workspace/useWorkspaceTabGuard'
+      export { tabIdOf } from './frontend/features/workspace/types'`,
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true,
@@ -89,8 +90,9 @@ function setup(t, host = desktop) {
   }
   const render = () => {
     cursor = 0
-    host.useWorkspaceTabGuard(deps)
+    const guard = host.useWorkspaceTabGuard(deps)
     h.mounted = true
+    return guard
   }
   render()
   const cleanup = effects[0]()
@@ -114,6 +116,70 @@ function setup(t, host = desktop) {
     },
   }
 }
+
+test('a dirty filename ending in #diff is guarded separately from the diff tab', async (t) => {
+  const s = setup(t)
+  const diff = { path: 'notes.txt', mode: 'diff' }
+  const content = { path: 'notes.txt#diff' }
+  const closed = []
+  const prompts = []
+  s.deps.openTabs = [diff, content]
+  s.deps.dirtyPaths = new Set([content.path])
+  s.deps.closeTab = (id) => closed.push(id)
+  s.deps.confirmAction = async (dialog) => {
+    prompts.push(dialog)
+    return 'cancel'
+  }
+  const { requestCloseTab } = s.render()
+  const diffId = desktop.tabIdOf(diff)
+  const contentId = desktop.tabIdOf(content)
+  assert.notEqual(diffId, contentId)
+  await requestCloseTab(contentId)
+  assert.equal(prompts.length, 1)
+  assert.match(prompts[0].message, /notes\.txt#diff/)
+  assert.deepEqual(closed, [])
+  await requestCloseTab(diffId)
+  assert.deepEqual(closed, [diffId])
+  assert.equal(prompts.length, 1)
+})
+
+test('save and close keeps the tab when the editor still has unsaved content', async (t) => {
+  const s = setup(t)
+  s.deps.openTabs = [{ path: 'notes.txt' }]
+  s.deps.dirtyPaths = new Set(['notes.txt'])
+  s.deps.confirmAction = async () => 'confirm'
+  const closed = []
+  s.deps.closeTab = (id) => closed.push(id)
+  s.deps.filePanelRef.current = { saveDirty: async () => false }
+  const { requestCloseTab } = s.render()
+  await requestCloseTab('content:notes.txt')
+  assert.deepEqual(closed, [])
+  assert.match(s.notices[0], /已保留标签页/)
+})
+
+test('switching projects keeps a draft edited after the discard prompt opened', async (t) => {
+  const s = setup(t)
+  let draft = {}
+  let resets = 0
+  s.deps.dirtyPaths = new Set(['notes.txt'])
+  s.deps.filePanelRef.current = {
+    getDirtyDrafts: () => new Map([['notes.txt', draft]]),
+  }
+  s.deps.resetWorkspaceFiles = () => {
+    resets++
+  }
+  s.deps.confirmAction = async () => {
+    draft = {}
+    return 'tertiary'
+  }
+  const guard = s.render()
+  assert.equal(await guard.guardedResetWorkspaceFiles(), false)
+  assert.equal(resets, 0)
+  assert.match(s.notices[0], /未保存修改/)
+  s.deps.confirmAction = async () => 'tertiary'
+  assert.equal(await guard.guardedResetWorkspaceFiles(), true)
+  assert.equal(resets, 1)
+})
 
 test('browser never accesses a Tauri window and protects only dirty buffers', (t) => {
   globalThis.window = new EventTarget()

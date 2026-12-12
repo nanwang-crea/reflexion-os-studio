@@ -12,7 +12,12 @@ import {
 import { showToast } from '../../../components/Toast'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { IS_MAC, IS_WINDOWS } from '../../../lib/platform'
-import { CopyIcon, FolderIcon, TerminalIcon } from '../../../ui/icons'
+import {
+  ChevronIcon,
+  CopyIcon,
+  FolderIcon,
+  TerminalIcon,
+} from '../../../ui/icons'
 import './external-editor-menu.css'
 
 const editorNames: Record<ExternalEditor, string> = {
@@ -133,6 +138,8 @@ export function ExternalEditorMenu({
           title="打开方式"
         >
           <FolderIcon />
+          <span>打开</span>
+          <ChevronIcon />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

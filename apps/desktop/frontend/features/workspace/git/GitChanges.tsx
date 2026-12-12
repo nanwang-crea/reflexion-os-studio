@@ -1,3 +1,4 @@
+import type { WorkspaceTabGuard } from '../../../hooks/workspace/useWorkspaceTabGuard'
 import { GitInstallNotice } from './GitInstallNotice'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GitChangeEntry } from '@reflexion-os-studio/runtime-client'
@@ -19,7 +20,11 @@ import { classifyGitError, isGitUnavailable } from '../../../lib/git-errors'
 import { BranchPicker } from './BranchPicker'
 import { GitChangeList } from './GitChangeList'
 import { GitCommitBox } from './GitCommitBox'
-import type { OpenDiffHandler } from '../types'
+import type {
+  DirtyDrafts,
+  ReloadWorkspaceTabs,
+  OpenDiffHandler,
+} from '../types'
 import type { WorkspaceGitStatus } from '../../../hooks/workspace/useWorkspaceGitStatus'
 import { GitSourceTabs } from './GitSourceTabs'
 import { useAgentChanges } from './useAgentChanges'
@@ -35,9 +40,9 @@ interface GitChangesProps {
   onOpenFile: (path: string) => void
   onOpenDiff?: OpenDiffHandler
   /** 切分支/pull 前的脏 buffer 守卫（返回 false 中止）；必选注入，缺省不得放行。 */
-  guardDirtyBuffersThen: () => Promise<boolean>
+  guardDirtyBuffersThen: WorkspaceTabGuard['guardDirtyBuffersThen']
   /** checkout/pull 成功后强制重载全部文本标签；缺省跳过（Rust 侧凭陈旧 revision 拒绝覆盖，fail-safe）。 */
-  reloadAllTextTabs?: () => void
+  reloadAllTextTabs?: ReloadWorkspaceTabs
   /** Git 面板每次完成刷新后的回调：文件树 git 徽章随变更联动刷新。 */
   onAfterMutation?: () => void
   /** 由父级 workspace 事件 Hook 维护的共享状态快照，避免重复订阅事件。 */
@@ -196,13 +201,18 @@ export function GitChanges(props: GitChangesProps): React.JSX.Element {
       setError(null)
       let attempted = false
       try {
+        let discardedDrafts: DirtyDrafts | undefined
         if (options.guard) {
-          const proceed = await guardDirtyBuffersThen()
+          const proceed = await guardDirtyBuffersThen({
+            onDiscard: (drafts) => {
+              discardedDrafts = drafts
+            },
+          })
           if (!proceed) return false
         }
         attempted = true
         await action()
-        if (options.reloadTabs) reloadAllTextTabs?.()
+        if (options.reloadTabs) reloadAllTextTabs?.(discardedDrafts)
         return true
       } catch (error_) {
         setError(error_ instanceof Error ? error_.message : String(error_))

@@ -16,12 +16,24 @@ const require = createRequire(
 )
 process.env.PLAYWRIGHT_BROWSERS_PATH = browserWorkerPaths().browsers
 const { chromium } = require('playwright')
-const source = Array.from(
-  { length: 150 },
-  (_, index) => `// source line ${index + 1}`,
+const source = Array.from({ length: 150 }, (_, index) =>
+  index === 79
+    ? `// ${'long-source-token'.repeat(36)}`
+    : `// source line ${index + 1}`,
 ).join('\n')
 const links =
   '[省略项目](workspace://apps/src/a.ts#L47) [标准引用](workspace://p/apps/src/a.ts#L47) [另一个位置](workspace://p/apps/src/a.ts#L80) [其他项目](workspace://other/apps/src/a.ts#L2) [未知项目](workspace://00000000-0000-0000-0000-000000000000/apps/src/a.ts#L2) [Markdown](workspace://p/docs/guide.md)'
+const markdown = [
+  '[打开源码](../apps/src/a.ts#L51)',
+  '',
+  '第二段正文',
+  '',
+  '# ' + 'long-heading'.repeat(30),
+  '',
+  '```text',
+  'long-code-token'.repeat(30),
+  '```',
+].join('\n')
 
 test('file citations open the real Monaco viewer, repeat line jumps, preserve drafts and activate the file surface', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'workspace-navigation-'))
@@ -55,6 +67,11 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
             if(method==='workspace.list_dir'){
               window.directoryChecks.push([params.projectId,params.path]);
               if(window.holdDirectory)return new Promise(resolve=>window.resolveDirectory=()=>resolve({entries:[],truncated:false,returnedCount:0}));
+              if(params.path==='apps/src'){
+                if(params.offset===50)return {entries:[{path:'apps/src/nested',kind:'dir',sizeBytes:0},{path:'apps/src/peer.ts',kind:'file',sizeBytes:100}],truncated:false,returnedCount:2};
+                return {entries:[{path:'apps/src/review.ts',kind:'file',sizeBytes:100}],truncated:true,returnedCount:1,nextOffset:50};
+              }
+              if(params.path==='apps/src/nested')return {entries:[],truncated:true,returnedCount:0};
               if(params.path!=='apps')throw new Error('Directory not found');
               return {entries:[],truncated:false,returnedCount:0};
             }
@@ -64,12 +81,17 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
                 window.holdNextRead = undefined;
                 await new Promise((resolve) => { window.resumeRead = resolve; });
               }
-              const content=params.path==='docs/guide.md'?'[打开源码](../apps/src/a.ts#L51)\\n\\n第二段正文':${JSON.stringify(source)};
+              const content=params.path==='docs/guide.md'?${JSON.stringify(markdown)}:${JSON.stringify(source)};
               const lines=content.split('\\n'); const offset=params.offset??0; const selected=lines.slice(offset,offset+(params.limit??200));
               return {content:selected.join('\\n'),sizeBytes:content.length,totalLines:lines.length,offset,readComplete:offset===0&&selected.length===lines.length,readToken:'synthetic'};
             }
             if(method==='workspace.watch_dir')return {watchId:'synthetic'};
             if(method==='workspace.unwatch_dir')return {removed:true};
+            if(method==='workspace.write_file'){
+              window.writtenContent=params.content;
+              if(window.holdWrite)await new Promise(resolve=>window.resumeWrite=resolve);
+              return {readToken:'next-revision'};
+            }
             throw new Error('Unexpected fixture request: '+method);
           }};
         `,
@@ -152,6 +174,10 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
       )
     await click('省略项目')
     await page.locator('.monaco-editor-instance').waitFor()
+    assert.equal(
+      await page.locator('.workspace-panel').getAttribute('data-fit-width'),
+      'true',
+    )
     await position(47).catch(async (error) => {
       await page.screenshot({
         path: '/tmp/reflexion-file-navigation-failure.png',
@@ -189,6 +215,17 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
     await position(47)
     await click('另一个位置')
     await position(80)
+    await page.waitForFunction(() => {
+      const editor = window.editors[0]
+      return editor.getScrollWidth() <= editor.getLayoutInfo().contentWidth + 12
+    })
+    assert.match(
+      await page.evaluate(() =>
+        window.editors[0].getModel().getLineContent(80),
+      ),
+      /long-source-token/,
+    )
+
     const edited = source + '\n// unsaved draft'
     await page.evaluate((value) => window.editors[0].setValue(value), edited)
     await page.getByText('未保存', { exact: true }).waitFor()
@@ -217,6 +254,19 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
     assert.equal(await page.evaluate(() => window.directoryChecks.length), 1)
     await click('Markdown')
     await page.getByRole('link', { name: '打开源码', exact: true }).waitFor()
+    const preview = page.locator('.md-preview-scroll')
+    assert.equal(
+      await preview.locator('.md-h1').evaluate((heading) => {
+        return getComputedStyle(heading).overflowWrap
+      }),
+      'anywhere',
+    )
+    assert.equal(
+      await preview.locator('.md-pre code').evaluate((code) => {
+        return getComputedStyle(code).whiteSpace
+      }),
+      'pre-wrap',
+    )
     await page.getByRole('link', { name: '打开源码', exact: true }).click()
     await position(51)
     assert.equal(
@@ -256,6 +306,55 @@ test('file citations open the real Monaco viewer, repeat line jumps, preserve dr
     await page.waitForTimeout(400)
     assert.equal(await page.evaluate(() => window.commits), commits)
     assert.deepEqual(errors, [])
+
+    await click('标准引用')
+    await page.evaluate(() => {
+      window.holdWrite = true
+      window.pendingSave = window.saveFile('apps/src/a.ts')
+    })
+    await page.waitForFunction(() => typeof window.resumeWrite === 'function')
+    assert.equal(await page.evaluate(() => window.writtenContent), edited)
+    const latest = edited + '\n// typed while saving'
+    const saved = await page.evaluate((value) => {
+      window.editors[0].setValue(value)
+      window.holdWrite = false
+      window.resumeWrite()
+      return window.pendingSave
+    }, latest)
+    assert.equal(saved, false)
+    assert.equal(
+      await page.evaluate(() => window.editors[0].getValue()),
+      latest,
+    )
+    assert.equal(
+      await page.evaluate(() => window.saveFile('apps/src/a.ts')),
+      true,
+    )
+    assert.equal(await page.evaluate(() => window.writtenContent), latest)
+    const breadcrumbs = page.getByRole('navigation', { name: '文件路径' })
+    await breadcrumbs.getByRole('button', { name: '浏览目录 src' }).click()
+    await page.getByRole('menuitem', { name: '下一页' }).click()
+    await page.getByRole('menuitem', { name: 'nested' }).click()
+    await page
+      .getByText('目录结果不完整，部分条目无法读取或已达到上限')
+      .waitFor()
+    await page.getByRole('menuitem', { name: '返回上一级' }).click()
+    await page.getByRole('menuitem', { name: 'peer.ts' }).click()
+    await page
+      .getByRole('tab', { name: 'peer.ts', exact: true, selected: true })
+      .waitFor()
+
+    await page.evaluate(() => window.openDiff())
+    await page
+      .getByRole('tab', { name: 'review.ts（差异）', selected: true })
+      .waitFor()
+    await breadcrumbs
+      .getByRole('button', { name: '浏览 review.ts 所在目录' })
+      .click()
+    await page.getByRole('menuitem', { name: 'review.ts', exact: true }).click()
+    await page
+      .getByRole('tab', { name: 'review.ts', exact: true, selected: true })
+      .waitFor()
 
     await page.goto(url)
     await page.evaluate(() => {

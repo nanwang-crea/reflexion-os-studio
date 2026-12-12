@@ -1,3 +1,5 @@
+import type { WorkspaceTabGuard } from '../../../../hooks/workspace/useWorkspaceTabGuard'
+import type { DirtyDrafts, ReloadWorkspaceTabs } from '../../types'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { mutateWorkspaceFile } from '../../../../api/workspace-files'
@@ -26,10 +28,10 @@ export function FileTreeContextMenu({
   projectId: string
   systemReady: boolean
   children: ReactNode
-  guardDirtyBuffersThen: () => Promise<boolean>
+  guardDirtyBuffersThen: WorkspaceTabGuard['guardDirtyBuffersThen']
   onRefresh: () => void
   onOpenFile: (path: string) => void
-  reloadAllTextTabs?: () => void
+  reloadAllTextTabs?: ReloadWorkspaceTabs
 }) {
   const [target, setTarget] = useState({ path: '.', directory: true })
   const [action, setAction] = useState<TreeAction | null>(null)
@@ -57,7 +59,16 @@ export function FileTreeContextMenu({
     if (action === null) return
     if (action === 'move' && name === target.path.split('/').pop()) return
     const destructive = action === 'move' || action === 'delete'
-    if (destructive && !(await guardDirtyBuffersThen())) return
+    let discardedDrafts: DirtyDrafts | undefined
+    if (
+      destructive &&
+      !(await guardDirtyBuffersThen({
+        onDiscard: (drafts) => {
+          discardedDrafts = drafts
+        },
+      }))
+    )
+      return
     if (!alive.current) return
     const path =
       action === 'create' || action === 'mkdir'
@@ -69,7 +80,7 @@ export function FileTreeContextMenu({
         : { action, path }
     await mutateWorkspaceFile(projectId, mutation)
     if (!alive.current) return
-    if (destructive) reloadAllTextTabs?.()
+    if (destructive) reloadAllTextTabs?.(discardedDrafts)
     onRefresh()
     if (action === 'create') onOpenFile(path)
     showToast('文件操作已完成', 'success')

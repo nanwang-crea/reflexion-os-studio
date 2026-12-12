@@ -13,6 +13,11 @@
   border-left: 1px solid var(--border-subtle);
 }
 
+.workspace-panel[data-fit-width] {
+  --file-text-wrap: anywhere;
+  --file-code-white-space: pre-wrap;
+}
+
 .workspace-panel-empty {
   flex: 1;
   display: flex;

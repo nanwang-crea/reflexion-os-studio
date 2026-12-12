@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import * as monaco from 'monaco-editor'
 import { useTheme } from '../../../lib/theme/useTheme'
 import { getResolvedTheme } from '../../../lib/theme'
 import { registerThemes } from './monaco'
 import { getLanguageForFile } from './language'
+import { FileFitWidthContext } from '../FileDisplayLayout'
 import './monaco-worker'
 
 interface MonacoDiffSurfaceProps {
@@ -19,6 +20,7 @@ export function MonacoDiffSurface({
 }: MonacoDiffSurfaceProps): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const { resolved } = useTheme()
+  const fitWidth = useContext(FileFitWidthContext)
   const language = getLanguageForFile(path)
 
   useEffect(() => {
@@ -30,6 +32,9 @@ export function MonacoDiffSurface({
       theme: `reflexion-${getResolvedTheme()}`,
       readOnly: true,
       renderSideBySide: true,
+      useInlineViewWhenSpaceIsLimited: fitWidth,
+      renderSideBySideInlineBreakpoint: 640,
+      diffWordWrap: fitWidth ? 'on' : 'off',
       automaticLayout: true,
       scrollBeyondLastLine: false,
       fontSize: 13,
@@ -46,7 +51,7 @@ export function MonacoDiffSurface({
       originalModel.dispose()
       modifiedModel.dispose()
     }
-  }, [original, modified, language])
+  }, [original, modified, language, fitWidth])
 
   useEffect(() => {
     monaco.editor.setTheme(`reflexion-${resolved}`)

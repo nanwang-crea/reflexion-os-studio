@@ -64,7 +64,7 @@ export const DEFAULT_EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions
     smoothScrolling: true,
     cursorBlinking: 'smooth',
     cursorSmoothCaretAnimation: 'on',
-    wordWrap: 'off',
+    wrappingIndent: 'same',
     automaticLayout: true,
     tabSize: 2,
   }

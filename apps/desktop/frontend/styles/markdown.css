@@ -15,6 +15,10 @@
 
 /* ---------- Markdown 渲染 ---------- */
 
+.md {
+  overflow-wrap: var(--file-text-wrap, inherit);
+}
+
 .md > :last-child {
   margin-bottom: 0;
 }
@@ -111,7 +115,7 @@
   border: none;
   padding: 0;
   font-size: inherit;
-  white-space: pre;
+  white-space: var(--file-code-white-space, pre);
 }
 
 .md-pre::after {

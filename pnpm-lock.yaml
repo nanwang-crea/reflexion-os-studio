@@ -8,6 +8,9 @@ overrides:
   pdfjs-dist>@napi-rs/canvas: '-'
 
 patchedDependencies:
+  monaco-editor@0.56.0:
+    hash: mmnyudb4yrr3wecw2jyhc765d4
+    path: patches/monaco-editor@0.56.0.patch
   playwright-core@1.64.0-alpha-1790635538000:
     hash: fgjujn6rfvetzindafxcwm4fd4
     path: patches/playwright-core@1.64.0-alpha-1790635538000.patch
@@ -42,7 +45,7 @@ importers:
     dependencies:
       '@monaco-editor/react':
         specifier: ^4.7.0
-        version: 4.7.0(monaco-editor@0.56.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 4.7.0(monaco-editor@0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@radix-ui/react-context-menu':
         specifier: ^2.2
         version: 2.4.1(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -87,7 +90,7 @@ importers:
         version: 0.8.2
       monaco-editor:
         specifier: ^0.56.0
-        version: 0.56.0
+        version: 0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4)
       qrcode:
         specifier: 1.5.4
         version: 1.5.4
@@ -136,7 +139,7 @@ importers:
         version: 7.3.6(@types/node@22.20.1)(yaml@2.9.1)
       vite-plugin-monaco-editor:
         specifier: ^1.1.0
-        version: 1.1.0(monaco-editor@0.56.0)
+        version: 1.1.0(monaco-editor@0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4))
 
   apps/runtime:
     dependencies:
@@ -3258,10 +3261,10 @@ snapshots:
     dependencies:
       state-local: 1.0.7
 
-  '@monaco-editor/react@4.7.0(monaco-editor@0.56.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@monaco-editor/react@4.7.0(monaco-editor@0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@monaco-editor/loader': 1.7.0
-      monaco-editor: 0.56.0
+      monaco-editor: 0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
 
@@ -5246,7 +5249,7 @@ snapshots:
     dependencies:
       brace-expansion: 1.1.18
 
-  monaco-editor@0.56.0:
+  monaco-editor@0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4):
     dependencies:
       dompurify: 3.4.8
       marked: 14.0.0
@@ -5779,9 +5782,9 @@ snapshots:
       '@types/unist': 3.0.3
       vfile-message: 4.0.3
 
-  vite-plugin-monaco-editor@1.1.0(monaco-editor@0.56.0):
+  vite-plugin-monaco-editor@1.1.0(monaco-editor@0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4)):
     dependencies:
-      monaco-editor: 0.56.0
+      monaco-editor: 0.56.0(patch_hash=mmnyudb4yrr3wecw2jyhc765d4)
 
   vite@7.3.6(@types/node@22.20.1)(yaml@2.9.1):
     dependencies:

@@ -30,6 +30,7 @@ test('shared surface expands files, retains drafts across browser switches and r
           import { createRoot } from 'react-dom/client';
           import { AppMain } from './frontend/AppMain';
           import { nextSurfaceTabSequence } from './frontend/features/right-surface/tab-order';
+          import { tabIdOf } from './frontend/features/workspace/types';
           import './frontend/features/browser/browser.css';
           import './frontend/features/workspace/workspace.css';
           import './frontend/styles/style.css';
@@ -37,7 +38,7 @@ test('shared surface expands files, retains drafts across browser switches and r
             const [open, setOpen] = useState(true);
             const [width, setWidth] = useState(460);
             const [session, setSession] = useState('s1');
-            const [activeFile, setActiveFile] = useState('a.md');
+            const [activeFile, setActiveFile] = useState(tabIdOf({ path: 'a.md' }));
             const [dirtyPaths, setDirtyPaths] = useState(() => new Set());
             const onDirtyChange = useCallback((path, dirty) => setDirtyPaths((before) => {
               if (before.has(path) === dirty) return before;
@@ -53,19 +54,19 @@ test('shared surface expands files, retains drafts across browser switches and r
             window.openCsv = () => {
               const nonce = nextSurfaceTabSequence();
               setTabs((current) => [...current, { path: 'sample.csv', openedAt: nonce, nonce }]);
-              setActiveFile('sample.csv');
+              setActiveFile(tabIdOf({ path: 'sample.csv' }));
               setOpen(true);
             };
             window.openDiff = () => {
               const nonce = nextSurfaceTabSequence();
               setTabs((current) => [...current, { path: 'game/readme.ts', mode: 'diff', openedAt: nonce, nonce }]);
-              setActiveFile('game/readme.ts#diff');
+              setActiveFile(tabIdOf({ path: 'game/readme.ts', mode: 'diff' }));
               setOpen(true);
             };
             function requestCloseTab(id) {
               if (window.cancelClose) return;
-              setTabs((current) => current.filter(({ path, mode }) => (mode === 'diff' ? path + '#diff' : path) !== id));
-              if (activeFile === id) setActiveFile('a.md');
+              setTabs((current) => current.filter((tab) => tabIdOf(tab) !== id));
+              if (activeFile === id) setActiveFile(tabIdOf({ path: 'a.md' }));
             }
             window.changeSession = () => setSession('s2');
             return <AppMain view="chat" activeSessionId={session} topBar={{}}
@@ -102,8 +103,9 @@ test('shared surface expands files, retains drafts across browser switches and r
                   useImperativeHandle(ref, () => ({
                     setEditMode,
                     save: async () => { setDirty(false); return true },
+                    dirtyDraft: () => dirty ? {} : null,
                     copyText: () => { window.copied = true },
-                  }), [])
+                  }), [dirty])
                   useEffect(() => {
                     onStateChange({editMode, canEdit: true, dirty, error: null, loading: false, saveVersion: 0})
                   }, [dirty, editMode, onStateChange])
@@ -211,26 +213,54 @@ test('shared surface expands files, retains drafts across browser switches and r
     const draft = page.getByRole('textbox', { name: '文件草稿' })
     await draft.fill('未保存草稿')
     await page.getByRole('tab', { name: '.gitignore', exact: true }).click()
-    const fileActions = nav.getByRole('group', {
-      name: '文件操作',
-      exact: true,
-    })
-    const openWith = nav.getByRole('button', { name: '打开方式', exact: true })
+    const fileContext = page.locator('.workspace-file-context')
+    assert.equal(await fileContext.count(), 1)
+    assert.equal(
+      await fileContext.getAttribute('data-active-file'),
+      'game/.gitignore',
+    )
+    assert.equal(
+      await fileContext.getByRole('navigation', { name: '文件路径' }).count(),
+      1,
+    )
+    const fileActions = page
+      .locator('.workspace-file-context')
+      .getByRole('group', {
+        name: '文件操作',
+        exact: true,
+      })
+    const openWith = page
+      .locator('.workspace-file-context')
+      .getByRole('button', { name: '打开方式', exact: true })
     await openWith.waitFor()
-    assert.equal(await page.locator('.workspace-file-toolbar').count(), 0)
+    await page
+      .getByRole('navigation', { name: '文件路径' })
+      .getByRole('button', { name: '浏览目录 game' })
+      .waitFor()
+    const breadcrumbs = fileContext.getByRole('navigation', {
+      name: '文件路径',
+    })
+    await breadcrumbs.getByRole('button', { name: '浏览目录 项目' }).click()
+    await page.getByRole('menu').waitFor()
+    await page.setViewportSize({ width: 600, height: 700 })
+    await page.getByRole('menu').waitFor({ state: 'hidden' })
+    const ancestors = breadcrumbs.getByRole('button', { name: '上级目录' })
+    await ancestors.click()
+    await page.getByRole('menuitem', { name: '项目', exact: true }).waitFor()
+    assert.equal(
+      await page.getByRole('menuitem', { name: 'game', exact: true }).count(),
+      0,
+    )
+    await page.keyboard.press('Escape')
+    assert.equal(await openWith.isVisible(), true)
+    await page.setViewportSize({ width: 1200, height: 800 })
     assert.deepEqual(
       await nav
         .locator('.surface-header-actions button')
         .evaluateAll((buttons) =>
           buttons.map((button) => button.getAttribute('aria-label')),
         ),
-      [
-        '更多文件操作',
-        '新建网页标签',
-        '打开方式',
-        '放大右侧面板',
-        '收起右侧面板',
-      ],
+      ['新建网页标签', '放大右侧面板', '收起右侧面板'],
     )
     assert.equal(await fileActions.getByRole('button').count(), 1)
     const moreActions = fileActions.getByRole('button', {
@@ -293,7 +323,8 @@ test('shared surface expands files, retains drafts across browser switches and r
       .getByRole('tab', { name: '新标签页', exact: true, selected: true })
       .waitFor()
     assert.equal(await draft.isVisible(), false)
-    assert.equal(await openWith.count(), 0)
+    assert.equal(await openWith.isVisible(), false)
+    assert.equal(await fileContext.count(), 0)
     assert.equal(
       await nav.getByRole('button', { name: '还原分栏' }).isVisible(),
       true,
@@ -360,6 +391,8 @@ test('shared surface expands files, retains drafts across browser switches and r
     await nav.getByRole('button', { name: '查看全部标签' }).click()
     await page.getByRole('menuitem', { name: 'a.md' }).click()
     assert.equal(await draft.inputValue(), '未保存草稿')
+    assert.equal(await fileContext.getAttribute('data-active-file'), 'a.md')
+    assert.equal(await fileContext.count(), 1)
     await page.setViewportSize({ width: 1200, height: 800 })
     await nav.getByRole('button', { name: '放大右侧面板' }).click()
     const firstPage = nav.getByRole('tab', { name: '新标签页', exact: true })
@@ -427,6 +460,8 @@ test('shared surface expands files, retains drafts across browser switches and r
     await page.getByRole('button', { name: '打开工作区' }).click()
     await nav.getByRole('button', { name: '放大右侧面板' }).waitFor()
     assert.equal(await draft.inputValue(), '未保存草稿')
+    assert.equal(await fileContext.getAttribute('data-active-file'), 'a.md')
+    assert.equal(await fileContext.count(), 1)
     await page.setViewportSize({ width: 600, height: 700 })
     await nav.getByRole('button', { name: '放大右侧面板' }).click()
     assert.equal(

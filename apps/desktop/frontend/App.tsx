@@ -24,6 +24,7 @@ import { useApprovalResolution } from './hooks/permissions/useApprovalResolution
 import type { SessionData } from './api/sessions'
 import { STATUS_LABELS } from './components/TopBar'
 import type { FileViewerPanelHandle } from './features/workspace/files/FileViewerPanel'
+import type { ReloadWorkspaceTabs } from './features/workspace/types'
 import { useWorkspaceTabGuard } from './hooks/workspace/useWorkspaceTabGuard'
 import { useSessionActions } from './hooks/session/useSessionActions'
 import { useResourceRouter } from './hooks/useResourceRouter'
@@ -170,6 +171,19 @@ export default function App() {
   )
 
   const filePanelRef = useRef<FileViewerPanelHandle>(null)
+  const reloadWorkspaceTabs = useCallback<ReloadWorkspaceTabs>(
+    (discardedDrafts) => {
+      const preserve = new Set<string>()
+      const discard = new Set<string>()
+      for (const [path, draft] of filePanelRef.current?.getDirtyDrafts() ??
+        []) {
+        if (draft === discardedDrafts?.get(path)) discard.add(path)
+        else preserve.add(path)
+      }
+      reloadAllTextTabs(preserve, discard)
+    },
+    [reloadAllTextTabs],
+  )
   const { requestCloseTab, guardDirtyBuffersThen, guardedResetWorkspaceFiles } =
     useWorkspaceTabGuard({
       openTabs,
@@ -449,7 +463,7 @@ export default function App() {
       setTabDirty={setTabDirty}
       guardDirtyBuffersThen={guardDirtyBuffersThen}
       guardedResetWorkspaceFiles={guardedResetWorkspaceFiles}
-      reloadAllTextTabs={reloadAllTextTabs}
+      reloadAllTextTabs={reloadWorkspaceTabs}
       loadOlderHistory={loadOlderHistory}
       refreshSessionData={refreshSessionData}
       refreshProjects={refreshProjects}

@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor/editor/editor.api'
 import { AppMain } from '../../frontend/AppMain'
 import { useWorkspacePanel } from '../../frontend/hooks/workspace/useWorkspacePanel'
 import { useResourceRouter } from '../../frontend/hooks/useResourceRouter'
+import type { FileViewerPanelHandle } from '../../frontend/features/workspace/files/FileViewerPanel'
 import '../../frontend/styles/style.css'
 import '../../frontend/features/chat/chat.css'
 import '../../frontend/features/workspace/workspace.css'
@@ -22,6 +23,15 @@ function Fixture() {
   activeProjectRef.current = projectId
   const [notice, setNotice] = useState<string | null>(null)
   const panel = useWorkspacePanel(projectId)
+  const filePanelRef = useRef<FileViewerPanelHandle>(null)
+  window.saveFile = (path: string) =>
+    filePanelRef.current?.saveDirty(path) ?? Promise.resolve(false)
+  window.openDiff = () =>
+    panel.openDiff('apps/src/review.ts', {
+      before: 'old',
+      after: 'new',
+      binary: true,
+    })
   const openResource = useResourceRouter({
     projects: [{ id: 'p' }, { id: 'other' }, { id: 'p2' }],
     activeProjectRef,
@@ -79,6 +89,7 @@ function Fixture() {
           onSelectTab: panel.selectTab,
           onRequestCloseTab: panel.closeTab,
           onDirtyChange: panel.setTabDirty,
+          ref: filePanelRef,
           confirm: async () => true,
           onResourceClick: openResource,
         },

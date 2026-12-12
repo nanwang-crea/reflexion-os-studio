@@ -18,9 +18,26 @@ export function applyFileMutation(
       ? mutation.to + path.slice(mutation.path.length)
       : path
   const active = tabs.find((tab) => tabIdOf(tab) === activeId)
-  const next = tabs
-    .filter((tab) => mutation.action !== 'delete' || !affected(tab.path))
-    .map((tab) => ({ ...tab, path: nextPath(tab.path) }))
+  const movedIds = new Set(
+    mutation.action === 'move'
+      ? tabs
+          .filter((tab) => affected(tab.path))
+          .map((tab) => tabIdOf({ ...tab, path: nextPath(tab.path) }))
+      : [],
+  )
+  const nextDirty = new Set([...dirtyPaths].filter((path) => !affected(path)))
+  const next = tabs.flatMap((tab) => {
+    if (affected(tab.path))
+      return mutation.action === 'move'
+        ? [{ ...tab, path: nextPath(tab.path) }]
+        : []
+    // 磁盘目标不存在时仍可能有上一次打开的标签，保留本次移动的标签。
+    if (movedIds.has(tabIdOf(tab))) {
+      if (tab.mode !== 'diff') nextDirty.delete(tab.path)
+      return []
+    }
+    return [tab]
+  })
   const nextActive =
     active && affected(active.path)
       ? mutation.action === 'move'
@@ -32,6 +49,6 @@ export function applyFileMutation(
   return {
     tabs: next,
     activeId: nextActive,
-    dirtyPaths: new Set([...dirtyPaths].filter((path) => !affected(path))),
+    dirtyPaths: nextDirty,
   }
 }

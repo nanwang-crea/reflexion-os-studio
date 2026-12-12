@@ -9,6 +9,7 @@ import { getResolvedTheme } from '../../../lib/theme'
  */
 import {
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -33,6 +34,7 @@ import { EDITOR_CONFIG } from './types'
 import { normalizeLineEndings, preserveLineEndings } from './file-format'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { showToast } from '../../../components/Toast'
+import { FileFitWidthContext } from '../FileDisplayLayout'
 
 /** 上抛给宿主的编辑内核状态（仅变化时通知）。 */
 export interface MonacoSurfaceState {
@@ -53,6 +55,7 @@ export interface MonacoSurfaceState {
 
 export interface MonacoSurfaceHandle {
   save: () => Promise<boolean>
+  dirtyDraft: () => object | null
   discardChanges: () => void
   reloadFromDisk: () => void
   setEditMode: (editMode: boolean) => void
@@ -92,6 +95,7 @@ function sameState(a: MonacoSurfaceState, b: MonacoSurfaceState): boolean {
 
 export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
   const { resolved } = useTheme()
+  const fitWidth = useContext(FileFitWidthContext)
   const {
     projectId,
     path,
@@ -113,25 +117,47 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
   const [saveVersion, setSaveVersion] = useState(0)
   const [externalChanged, setExternalChanged] = useState(false)
   const [externalReloadVersion, setExternalReloadVersion] = useState(0)
-  const [reloadVersion, setReloadVersion] = useState(0)
+  const [reloadRequest, setReloadRequest] = useState<{
+    draft: object
+    automatic: boolean
+  } | null>(null)
   const editorRef = useRef<MonacoEditorType.IStandaloneCodeEditor | null>(null)
+  const contentRef = useRef<string | null>(null)
+  const baselineRef = useRef('')
+  const draftRef = useRef<object>({})
   // 保留本次加载的格式基准，保存后撤销删除仍可恢复被删行的原始分隔符。
   const readTokenRef = useRef<string | undefined>(undefined)
   const formatSourceRef = useRef('')
   const stateRef = useRef<MonacoSurfaceState | null>(null)
-  const dirtyRef = useRef(false)
   const savingRef = useRef(false)
   const ignoreChangesUntilRef = useRef(0)
 
   const dirty =
     content !== null &&
     normalizeLineEndings(content) !== normalizeLineEndings(baseline)
-  dirtyRef.current = dirty
   const language = getLanguageForFile(path)
+  const updateContent = useCallback((next: string) => {
+    if (next !== contentRef.current) draftRef.current = {}
+    contentRef.current = next
+    setContent(next)
+  }, [])
+  const dirtyDraft = useCallback(() => {
+    const content = contentRef.current
+    return content !== null &&
+      normalizeLineEndings(content) !==
+        normalizeLineEndings(baselineRef.current)
+      ? draftRef.current
+      : null
+  }, [])
 
   // 加载文件内容；重置编辑态（canEdit 按大小/截断守卫判定）。
   useEffect(() => {
     let disposed = false
+    if (reloadRequest && reloadRequest.draft !== draftRef.current) {
+      setExternalChanged(true)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     setSaveVersion(0)
@@ -142,6 +168,11 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
           limit: EDITOR_CONFIG.READ_LINE_LIMIT,
         })
         if (disposed) return
+        if (reloadRequest && reloadRequest.draft !== draftRef.current) {
+          setExternalChanged(true)
+          setLoading(false)
+          return
+        }
         const editable =
           readOnly !== true &&
           result.sizeBytes < EDITOR_CONFIG.EDIT_READ_ONLY_THRESHOLD &&
@@ -150,20 +181,23 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
         setEditMode(editable)
         readTokenRef.current = result.readToken
         formatSourceRef.current = result.content
-        setContent(result.content)
+        updateContent(result.content)
+        baselineRef.current = result.content
         setBaseline(result.content)
         setLoading(false)
+        if (reloadRequest?.automatic)
+          setExternalReloadVersion((version) => version + 1)
       } catch (err) {
         if (disposed) return
         setError(err instanceof Error ? err.message : String(err))
-        if (reloadVersion > 0) setExternalChanged(true)
+        if (reloadRequest) setExternalChanged(true)
         setLoading(false)
       }
     })()
     return () => {
       disposed = true
     }
-  }, [projectId, path, readOnly, reloadVersion])
+  }, [projectId, path, readOnly, reloadRequest, updateContent])
 
   useEffect(() => {
     const directory = parentDirectory(path)
@@ -188,10 +222,9 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
       }
       if (reloadTimer !== null) clearTimeout(reloadTimer)
       reloadTimer = setTimeout(() => {
-        if (dirtyRef.current) setExternalChanged(true)
+        if (dirtyDraft() !== null || savingRef.current) setExternalChanged(true)
         else {
-          setExternalReloadVersion((version) => version + 1)
-          setReloadVersion((version) => version + 1)
+          setReloadRequest({ draft: draftRef.current, automatic: true })
         }
       }, 120)
     })
@@ -201,7 +234,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
       if (reloadTimer !== null) clearTimeout(reloadTimer)
       if (watchId !== null) void unwatchDir(watchId).catch(() => {})
     }
-  }, [path, projectId])
+  }, [dirtyDraft, path, projectId])
 
   // 首次异步挂载与同一行重复点击都使用最新定位请求，不重建编辑器。
   const pendingLineRef = useRef({ line: initialLine, focus: focusRevealedLine })
@@ -275,16 +308,18 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     (value: string | undefined) => {
       if (value === undefined) return
       // Monaco 默认 getValue() 不带 BOM；原文件含 BOM 时也应保留。
-      const originalBom = baseline.startsWith('\uFEFF')
+      const originalBom = baselineRef.current.startsWith('\uFEFF')
       const next =
         originalBom && !value.startsWith('\uFEFF') ? `\uFEFF${value}` : value
-      setContent(next)
+      updateContent(next)
       onContentChange?.(next)
     },
-    [onContentChange, baseline],
+    [onContentChange, updateContent],
   )
 
   const handleSave = useCallback(async (): Promise<boolean> => {
+    const content = contentRef.current
+    const baseline = baselineRef.current
     if (content === null || savingRef.current || !canEdit) return false
     // 内容未变化视为保存成功：Cmd+S 不触发对磁盘的无意义写入。
     if (normalizeLineEndings(content) === normalizeLineEndings(baseline))
@@ -308,9 +343,15 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
         readTokenRef.current,
       )
       readTokenRef.current = result.readToken
+      baselineRef.current = savedContent
       setBaseline(savedContent)
       setSaveVersion((version) => version + 1)
       setExternalChanged(false)
+      // 关闭、外部打开和切换守卫只在当前内容全部落盘时继续。
+      if (dirtyDraft() !== null) {
+        setError('本次写入已完成，保存期间有新的修改，请再次保存。')
+        return false
+      }
       return true
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -321,7 +362,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
       savingRef.current = false
       setSaving(false)
     }
-  }, [content, baseline, canEdit, projectId, path])
+  }, [canEdit, dirtyDraft, projectId, path])
 
   const handleSaveRef = useRef(handleSave)
   handleSaveRef.current = handleSave
@@ -353,19 +394,28 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
     props.ref,
     () => ({
       save: handleSave,
+      dirtyDraft,
       discardChanges: (): void => {
-        setContent(baseline)
+        const baseline = baselineRef.current
+        updateContent(baseline)
         onContentChange?.(baseline)
       },
       reloadFromDisk: (): void => {
-        setReloadVersion((version) => version + 1)
+        setReloadRequest({ draft: draftRef.current, automatic: false })
       },
       setEditMode: (next: boolean): void => {
         if (canEdit) setEditMode(next)
       },
       copyText: handleCopy,
     }),
-    [handleSave, handleCopy, canEdit, baseline, onContentChange],
+    [
+      handleSave,
+      handleCopy,
+      canEdit,
+      dirtyDraft,
+      updateContent,
+      onContentChange,
+    ],
   )
 
   return (
@@ -387,6 +437,7 @@ export function MonacoSurface(props: MonacoSurfaceProps): React.JSX.Element {
           beforeMount={registerThemes}
           options={{
             ...DEFAULT_EDITOR_OPTIONS,
+            wordWrap: fitWidth ? 'on' : 'off',
             fontSize: Math.round(
               (DEFAULT_EDITOR_OPTIONS.fontSize ?? 13) * zoom,
             ),

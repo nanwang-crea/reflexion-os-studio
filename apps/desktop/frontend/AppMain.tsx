@@ -115,10 +115,6 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
   const { view, activeSessionId, notice, workspace, terminal } = props
   const navigation = useBrowserNavigationFailure(activeSessionId)
   const surfaceRef = useRef<HTMLDivElement>(null)
-  const [fileActionsTarget, setFileActionsTarget] =
-    useState<HTMLDivElement | null>(null)
-  const [externalActionTarget, setExternalActionTarget] =
-    useState<HTMLDivElement | null>(null)
   const [activeTool, setActiveTool] = useState<
     'files' | 'terminal' | 'collaboration' | 'media' | null
   >(null)
@@ -398,8 +394,6 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
         <div className="right-surface-content">
           <SurfaceHeader
             tabs={surface.tabs}
-            fileActionsRef={setFileActionsTarget}
-            externalActionRef={setExternalActionTarget}
             activeId={activeId}
             onReorder={surface.reorder}
             newPageDisabled={(browser.state?.tabs.length ?? 0) >= 24}
@@ -418,13 +412,7 @@ export function AppMain(props: AppMainProps): React.JSX.Element {
           >
             {(filesVisible || workspace.panel.openTabs.length > 0) && (
               <Suspense fallback={<p role="status">正在加载文件面板…</p>}>
-                <FileViewerPanel
-                  {...workspace.panel}
-                  fileActionsTarget={filesVisible ? fileActionsTarget : null}
-                  externalActionTarget={
-                    filesVisible ? externalActionTarget : null
-                  }
-                />
+                <FileViewerPanel {...workspace.panel} visible={filesVisible} />
               </Suspense>
             )}
           </div>

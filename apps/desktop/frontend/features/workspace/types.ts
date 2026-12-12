@@ -36,13 +36,14 @@ export interface DiffOpenOptions {
 /** 打开右侧 diff 的回调签名（App → Sidebar → ProjectFiles → Git* 透传链统一）。 */
 export type OpenDiffHandler = (path: string, options: DiffOpenOptions) => void
 
-/**
- * 标签唯一标识：content 标签用 path，diff 标签用 `${path}#diff`。
- * 同一路径可能同时存在 content 与 diff 两个标签，path 不足以区分。
- */
-export function tabIdOf(tab: OpenFileTab): string {
-  return tab.mode === 'diff' ? `${tab.path}#diff` : tab.path
+/** 标签标识由类型和完整路径组成，路径中的字符按原样保留。 */
+export function tabIdOf(tab: Pick<OpenFileTab, 'mode' | 'path'>): string {
+  return `${tab.mode ?? 'content'}:${tab.path}`
 }
+
+/** 每次编辑产生独立标记，用于确认某份草稿在异步操作期间是否变化。 */
+export type DirtyDrafts = ReadonlyMap<string, object>
+export type ReloadWorkspaceTabs = (discardedDrafts?: DirtyDrafts) => void
 
 export type WorkspaceOpenRequest =
   | {

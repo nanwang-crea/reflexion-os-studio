@@ -1,10 +1,14 @@
+import type { WorkspaceTabGuard } from '../hooks/workspace/useWorkspaceTabGuard'
 import type { ViewName } from '../hooks/session/useSessionNavigation'
 import type { Project, Session } from '@reflexion-os-studio/runtime-client'
 import { ChatsPanel } from './session/ChatsPanel'
 import { ProjectFiles } from '../features/workspace/files/ProjectFiles'
 import { DesktopRemoteDialog } from '../features/remote/DesktopRemoteDialog'
 import { useState } from 'react'
-import type { OpenDiffHandler } from '../features/workspace/types'
+import type {
+  ReloadWorkspaceTabs,
+  OpenDiffHandler,
+} from '../features/workspace/types'
 import {
   ArchiveIcon,
   BoxIcon,
@@ -56,9 +60,9 @@ interface SidebarProps {
   /** 点击 Git 变更/历史文件：在右侧查看器打开双栏 Diff。 */
   onOpenDiff?: OpenDiffHandler
   /** 切分支/pull 前的脏 buffer 三键守卫（透传给 Git 面板）；内部链，App 恒提供。 */
-  guardDirtyBuffersThen: () => Promise<boolean>
+  guardDirtyBuffersThen: WorkspaceTabGuard['guardDirtyBuffersThen']
   /** checkout/pull 成功后强制重载全部文本标签（透传给 Git 面板）。 */
-  reloadAllTextTabs?: () => void
+  reloadAllTextTabs?: ReloadWorkspaceTabs
   /** 底部导航切换；点击已激活页回到聊天。 */
   onSelectView: (view: OtherView) => void
   onSelectProject: (projectId: string) => void

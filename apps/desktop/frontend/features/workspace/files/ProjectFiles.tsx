@@ -1,3 +1,4 @@
+import type { WorkspaceTabGuard } from '../../../hooks/workspace/useWorkspaceTabGuard'
 import { FileTreeContextMenu } from './actions/FileTreeContextMenu'
 import { EmptyState } from '../../../components/feedback/EmptyState'
 import { isComposing } from '../../../lib/keyboard'
@@ -13,7 +14,7 @@ import { AssetsPanel } from '../assets/AssetsPanel'
 import { FileTree } from './FileTree'
 import { GitChanges } from '../git/GitChanges'
 import { GitHistory } from '../git/GitHistory'
-import type { OpenDiffHandler } from '../types'
+import type { ReloadWorkspaceTabs, OpenDiffHandler } from '../types'
 
 interface ProjectFilesProps {
   /** 当前激活项目；null 时展示占位提示。 */
@@ -27,9 +28,9 @@ interface ProjectFilesProps {
   onOpenFile: (path: string, line?: number) => void
   onOpenDiff?: OpenDiffHandler
   /** 切分支/pull 前的脏 buffer 三键守卫（透传给 Git 面板）；内部链，App 恒提供。 */
-  guardDirtyBuffersThen: () => Promise<boolean>
+  guardDirtyBuffersThen: WorkspaceTabGuard['guardDirtyBuffersThen']
   /** checkout/pull 成功后强制重载全部文本标签（透传给 Git 面板）。 */
-  reloadAllTextTabs?: () => void
+  reloadAllTextTabs?: ReloadWorkspaceTabs
   /** 请求聚焦预览的 Asset（点击消息里的 asset:// 链接）。 */
   focusAssetId?: string | null
   onFocusConsumed?: () => void

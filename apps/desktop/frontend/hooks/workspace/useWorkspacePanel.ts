@@ -17,7 +17,7 @@ export interface WorkspacePanelState {
   workspaceWidth: number
   setWorkspaceWidth: Dispatch<SetStateAction<number>>
   openTabs: OpenFileTab[]
-  /** 当前激活标签的 tabId（content=path / diff=path#diff）；null 表示无激活。 */
+  /** 当前激活标签的 ID，由 tabIdOf 生成。 */
   activeTabId: string | null
   /** 当前激活标签对应的文件路径（侧栏树高亮、保存快捷键用）。 */
   activeFilePath: string | null
@@ -34,18 +34,51 @@ export interface WorkspacePanelState {
   selectTab: (id: string) => void
   /** 切换项目时清空属于上一个项目的文件标签与聚焦。 */
   resetWorkspaceFiles: () => void
-  /** git checkout/pull 后强制所有文本标签从磁盘重载（bump reloadNonce）。 */
-  reloadAllTextTabs: () => void
+  /** 重载磁盘内容，保留仍有未保存修改的编辑器。 */
+  reloadAllTextTabs: (
+    preserve?: ReadonlySet<string>,
+    discard?: ReadonlySet<string>,
+  ) => void
   /** 已修改未保存的文件路径集合（按 path 键控，仅 content 标签会脏）。 */
   dirtyPaths: Set<string>
   /** 编辑内核脏状态上抛入口（值不变时 no-op，防键击级重渲染）。 */
   setTabDirty: (path: string, dirty: boolean) => void
 }
 
+interface FileTabState {
+  tabs: OpenFileTab[]
+  activeId: string | null
+  dirtyPaths: Set<string>
+}
+
+function initialFileTabs(): FileTabState {
+  return { tabs: [], activeId: null, dirtyPaths: new Set() }
+}
+
+function closeFileTab(state: FileTabState, id: string): FileTabState {
+  const index = state.tabs.findIndex((tab) => tabIdOf(tab) === id)
+  if (index === -1) return state
+  const closing = state.tabs[index]
+  const tabs = state.tabs.filter((tab) => tab !== closing)
+  const neighbor = tabs[Math.min(index, tabs.length - 1)]
+  const activeId =
+    state.activeId === id
+      ? neighbor
+        ? tabIdOf(neighbor)
+        : null
+      : state.activeId
+  let dirtyPaths = state.dirtyPaths
+  if (closing.mode !== 'diff' && dirtyPaths.has(closing.path)) {
+    dirtyPaths = new Set(dirtyPaths)
+    dirtyPaths.delete(closing.path)
+  }
+  return { tabs, activeId, dirtyPaths }
+}
+
 /**
  * 对话右侧文件工作区面板状态：开合/宽度偏好持久化，文件标签、激活标签、
  * 资产聚焦与资源定位请求只在内存中维护（标签跟随当前项目生命周期）。
- * 标签身份是 tabId（content=path、diff=path#diff）：同一路径允许同时存在
+ * 标签身份包含类型和路径，同一路径允许同时存在
  * content 与 diff 两个标签，互不串扰；dirtyPaths 仍按 path 键控。
  */
 export function useWorkspacePanel(
@@ -58,8 +91,9 @@ export function useWorkspacePanel(
     const stored = Number(localStorage.getItem('reflexion.workspaceWidth'))
     return Number.isFinite(stored) && stored >= 280 ? stored : 420
   })
-  const [openTabs, setOpenTabs] = useState<OpenFileTab[]>([])
-  const [activeTabId, setActiveTabId] = useState<string | null>(null)
+  // 标签列表、激活项和脏标记按同一队列更新，连续操作读取上一次操作的结果。
+  const [{ tabs: openTabs, activeId: activeTabId, dirtyPaths }, setFileTabs] =
+    useState<FileTabState>(initialFileTabs)
   // 激活标签对应的 path：侧栏文件树高亮与保存快捷键按 path 消费。
   const activeFilePath =
     openTabs.find((tab) => tabIdOf(tab) === activeTabId)?.path ?? null
@@ -71,21 +105,16 @@ export function useWorkspacePanel(
   const [workspaceRequest, setWorkspaceRequest] =
     useState<WorkspaceOpenRequest | null>(null)
 
-  const [dirtyPaths, setDirtyPaths] = useState<Set<string>>(() => new Set())
-
-  // latest-ref：让 closeTab 等回调身份稳定（AGENTS §10），不捕获渲染态。
-  const openTabsRef = useRef(openTabs)
-  openTabsRef.current = openTabs
-  const activeTabIdRef = useRef(activeTabId)
-  activeTabIdRef.current = activeTabId
+  const projectIdRef = useRef(projectId)
+  projectIdRef.current = projectId
 
   const setTabDirty = useCallback((path: string, dirty: boolean): void => {
-    setDirtyPaths((prev) => {
-      if (prev.has(path) === dirty) return prev
-      const next = new Set(prev)
-      if (dirty) next.add(path)
-      else next.delete(path)
-      return next
+    setFileTabs((state) => {
+      if (state.dirtyPaths.has(path) === dirty) return state
+      const dirtyPaths = new Set(state.dirtyPaths)
+      if (dirty) dirtyPaths.add(path)
+      else dirtyPaths.delete(path)
+      return { ...state, dirtyPaths }
     })
   }, [])
 
@@ -99,102 +128,63 @@ export function useWorkspacePanel(
 
   const openFile = useCallback((path: string, line?: number): void => {
     const nonce = nextSurfaceTabSequence()
-    setOpenTabs((tabs) => {
+    const activeId = tabIdOf({ path })
+    setFileTabs((state) => {
       // 只在 content 标签里找同路径项：仅有 diff 标签时应新建 content 标签。
-      const existing = tabs.find(
-        (tab) => tab.path === path && tab.mode !== 'diff',
-      )
-      if (!existing) return [...tabs, { path, line, nonce, openedAt: nonce }]
+      const existing = state.tabs.find((tab) => tabIdOf(tab) === activeId)
       // 每次打开都发出导航意图；无行号时保留编辑器位置，不沿用旧定位请求。
-      return tabs.map((tab) =>
-        tab === existing ? { ...tab, line, nonce } : tab,
-      )
+      const tabs = existing
+        ? state.tabs.map((tab) =>
+            tab === existing ? { ...tab, line, nonce } : tab,
+          )
+        : [...state.tabs, { path, line, nonce, openedAt: nonce }]
+      return { ...state, tabs, activeId }
     })
-    setActiveTabId(path)
     setWorkspaceOpen(true)
   }, [])
 
   const openDiff = useCallback(
     (path: string, options: DiffOpenOptions = {}): void => {
       const nonce = nextSurfaceTabSequence()
-      setOpenTabs((tabs) => {
-        const existing = tabs.find(
-          (tab) => tab.path === path && tab.mode === 'diff',
-        )
-        if (existing) {
-          // 合并更新以「本次入参」为完整事实：diff 全部可选字段显式覆写，
-          // 未提供即清空。spread-merge 会让上一次打开方（GitHistory/Chat）的
-          // 内容快照残留泄漏进 GitChanges 误点的实时 diff（快照优先渲染）。
-          return tabs.map((tab) =>
-            tab === existing
-              ? {
-                  ...tab,
-                  staged: options.staged,
-                  oldPath: options.oldPath,
-                  source: options.source,
-                  before: options.before,
-                  after: options.after,
-                  binary: options.binary,
-                  truncated: options.truncated,
-                  label: options.label,
-                  nonce,
-                  mode: 'diff',
-                }
-              : tab,
-          )
+      const activeId = tabIdOf({ path, mode: 'diff' })
+      setFileTabs((state) => {
+        const existing = state.tabs.find((tab) => tabIdOf(tab) === activeId)
+        // 本次参数完整替换旧 diff，避免历史快照残留在实时 Git 差异里。
+        const next: OpenFileTab = {
+          ...options,
+          path,
+          mode: 'diff',
+          nonce,
+          openedAt: existing ? existing.openedAt : nonce,
         }
-        return [
-          ...tabs,
-          { path, mode: 'diff', nonce, openedAt: nonce, ...options },
-        ]
+        const tabs = existing
+          ? state.tabs.map((tab) => (tab === existing ? next : tab))
+          : [...state.tabs, next]
+        return { ...state, tabs, activeId }
       })
-      setActiveTabId(`${path}#diff`)
       setWorkspaceOpen(true)
     },
     [],
   )
 
   const closeTab = useCallback((id: string): void => {
-    const tabs = openTabsRef.current
-    const closing = tabs.find((tab) => tabIdOf(tab) === id)
-    if (closing === undefined) return
-    const index = tabs.indexOf(closing)
-    const next = tabs.filter((tab) => tabIdOf(tab) !== id)
-    if (activeTabIdRef.current === id) {
-      // 关闭当前激活标签：激活紧随其后的标签（为最后一个时回到前一个）。
-      const neighbor = next[Math.min(index, next.length - 1)] ?? null
-      setActiveTabId(neighbor ? tabIdOf(neighbor) : null)
-    }
-    setOpenTabs(next)
-    // dirtyPaths 按 path 键控：只有关闭 content 标签才清脏点。diff 标签
-    // 永远不会脏，关闭它不得清掉同路径 content 标签的脏点。content 标签
-    // 每路径唯一，故无需再检查是否还有同路径的非 diff 标签。
-    if (closing.mode !== 'diff') {
-      const path = closing.path
-      setDirtyPaths((prev) => {
-        if (!prev.has(path)) return prev
-        const cleared = new Set(prev)
-        cleared.delete(path)
-        return cleared
-      })
-    }
+    setFileTabs((state) => closeFileTab(state, id))
   }, [])
 
-  const latest = useRef({ projectId, dirtyPaths, closeTab })
-  latest.current = { projectId, dirtyPaths, closeTab }
   useEffect(
     () =>
       transport.onEvent((event) => {
-        const current = latest.current
         if (
           event.type !== 'workspace.changed' ||
-          event.projectId !== current.projectId ||
+          event.projectId !== projectIdRef.current ||
           !event.kind.startsWith('Remove') ||
-          !/^\.reflexion-studio\/plans\/[a-f0-9-]{36}\.md$/i.test(event.path) ||
-          current.dirtyPaths.has(event.path)
+          !/^\.reflexion-studio\/plans\/[a-f0-9-]{36}\.md$/i.test(event.path)
         )
           return
-        current.closeTab(event.path)
+        const id = tabIdOf({ path: event.path })
+        setFileTabs((state) =>
+          state.dirtyPaths.has(event.path) ? state : closeFileTab(state, id),
+        )
       }),
     [],
   )
@@ -203,50 +193,57 @@ export function useWorkspacePanel(
     () =>
       subscribeFileMutations(({ projectId: changedProject, mutation }) => {
         if (
-          changedProject !== latest.current.projectId ||
+          changedProject !== projectIdRef.current ||
           (mutation.action !== 'move' && mutation.action !== 'delete')
         )
           return
-        const next = applyFileMutation(
-          openTabsRef.current,
-          activeTabIdRef.current,
-          latest.current.dirtyPaths,
-          mutation,
-        )
-        setOpenTabs(
-          (tabs) =>
-            applyFileMutation(tabs, activeTabIdRef.current, new Set(), mutation)
-              .tabs,
-        )
-        setActiveTabId(next.activeId)
-        setDirtyPaths(
-          (paths) => applyFileMutation([], null, paths, mutation).dirtyPaths,
+        setFileTabs((state) =>
+          applyFileMutation(
+            state.tabs,
+            state.activeId,
+            state.dirtyPaths,
+            mutation,
+          ),
         )
       }),
     [],
   )
 
   const selectTab = useCallback((id: string): void => {
-    setActiveTabId(id)
+    setFileTabs((state) =>
+      state.activeId !== id && state.tabs.some((tab) => tabIdOf(tab) === id)
+        ? { ...state, activeId: id }
+        : state,
+    )
   }, [])
 
   const resetWorkspaceFiles = useCallback((): void => {
-    setOpenTabs([])
-    setActiveTabId(null)
+    setFileTabs(initialFileTabs())
     setFilesFocusAssetId(null)
-    setDirtyPaths(new Set())
   }, [])
 
-  /** git checkout/pull 后强制所有文本标签从磁盘重载（bump reloadNonce）。 */
-  const reloadAllTextTabs = useCallback((): void => {
-    setOpenTabs((tabs) =>
-      tabs.map((tab) =>
-        tab.mode === 'diff'
-          ? tab
-          : { ...tab, reloadNonce: (tab.reloadNonce ?? 0) + 1 },
-      ),
-    )
-  }, [])
+  const reloadAllTextTabs = useCallback(
+    (preserve?: ReadonlySet<string>, discard?: ReadonlySet<string>): void => {
+      setFileTabs((state) => ({
+        ...state,
+        dirtyPaths: discard?.size
+          ? new Set(
+              [...state.dirtyPaths].filter(
+                (path) => !discard.has(path) || preserve?.has(path),
+              ),
+            )
+          : state.dirtyPaths,
+        tabs: state.tabs.map((tab) =>
+          tab.mode === 'diff' ||
+          preserve?.has(tab.path) ||
+          (state.dirtyPaths.has(tab.path) && !discard?.has(tab.path))
+            ? tab
+            : { ...tab, reloadNonce: (tab.reloadNonce ?? 0) + 1 },
+        ),
+      }))
+    },
+    [],
+  )
 
   return {
     workspaceOpen,

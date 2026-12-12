@@ -1,11 +1,13 @@
 .file-open-with {
-  display: grid;
+  display: inline-flex;
   flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+  font-size: 12px;
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);

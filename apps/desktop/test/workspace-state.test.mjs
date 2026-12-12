@@ -21,21 +21,21 @@ const result = await build({
         build.onResolve(
           {
             filter:
-              /^react(\/jsx-runtime)?$|lib\/transport$|api\/(sessions|providers|projects|agents)$|ui\/icons$|\.\/(ContentView|DelimitedFileView|ExternalEditorMenu)$|\/git\/DiffViewer$|\/preview\/(MarkdownFilePreview|BinaryFilePreview)$/,
+              /^react(\/jsx-runtime)?$|lib\/transport$|api\/(sessions|providers|projects|agents)$|ui\/icons$|\.\/(ContentView|DelimitedFileView|ExternalEditorMenu|FileBreadcrumbs)$|\/git\/DiffViewer$|\/preview\/(MarkdownFilePreview|BinaryFilePreview)$/,
           },
           (args) => ({ path: args.path, namespace: 'mock' }),
         )
         build.onLoad({ filter: /.*/, namespace: 'mock' }, (args) => ({
           contents:
             args.path === 'react'
-              ? `export const useState=(...a)=>globalThis.uiHarness.state(...a); export const useRef=(...a)=>globalThis.uiHarness.ref(...a); export const useCallback=f=>f; export const useEffect=()=>{}; export const useImperativeHandle=()=>{};`
+              ? `export const createContext=()=>Symbol('context'); export const useState=(...a)=>globalThis.uiHarness.state(...a); export const useRef=(...a)=>globalThis.uiHarness.ref(...a); export const useCallback=f=>f; export const useEffect=()=>{}; export const useImperativeHandle=(ref,create)=>{if(ref)ref.current=create()};`
               : args.path === 'react/jsx-runtime'
                 ? `export const jsx=(type,props,key)=>({type,props,key}); export const jsxs=jsx;`
                 : args.path.endsWith('transport')
                   ? `export const transport={onEvent:()=>()=>{}};`
                   : args.path.includes('/api/')
                     ? `export const listSessions=id=>globalThis.uiHarness.request('project',id); export const listDelegations=id=>globalThis.uiHarness.request('delegation',id); export const getSessionData=id=>globalThis.uiHarness.request('session',id); export const listProviders=()=>{}; export const listProjects=()=>{};`
-                    : `export const ContentView='content'; export const DelimitedFileView='delimited'; export const ExternalEditorMenu='external-editor'; export const DiffViewer='diff'; export const MarkdownFilePreview='markdown'; export const BinaryFilePreview='binary'; export const FolderIcon='folder';`,
+                    : `export const ContentView='content'; export const DelimitedFileView='delimited'; export const ExternalEditorMenu='external-editor'; export const FileBreadcrumbs='breadcrumbs'; export const DiffViewer='diff'; export const MarkdownFilePreview='markdown'; export const BinaryFilePreview='binary'; export const FolderIcon='folder';`,
         }))
       },
     },
@@ -92,7 +92,7 @@ test('脏文件行号跳转保持挂载 key，只有显式重载更新 key', () 
       FileViewerPanel({
         project: { id: 'project-a' },
         openTabs: state.openTabs,
-        activeTabId: 'a.ts',
+        activeTabId: state.activeTabId,
         dirtyPaths: state.dirtyPaths,
         systemReady: true,
       }),
@@ -108,9 +108,141 @@ test('脏文件行号跳转保持挂载 key，只有显式重载更新 key', () 
   assert.equal(key(state), originalKey)
   assert.equal(state.openTabs[0].line, 12)
   assert.equal(state.dirtyPaths.has('a.ts'), true)
-  state.reloadAllTextTabs()
+  state.reloadAllTextTabs(undefined, new Set(['a.ts']))
   state = render()
   assert.notEqual(key(state), originalKey)
+})
+
+test('批量保存结束时复查已保存文件和后来变脏的文件', async () => {
+  const h = harness()
+  const ref = { current: null }
+  const dirty = new Map([
+    ['a.txt', {}],
+    ['b.txt', {}],
+  ])
+  let finishWrite
+  let startWrite
+  const delayedWriteStarted = new Promise((resolve) => {
+    startWrite = resolve
+  })
+  const tree = h.render(() =>
+    FileViewerPanel({
+      project: { id: 'project-a' },
+      openTabs: ['a.txt', 'b.txt', 'c.txt'].map((path) => ({ path })),
+      activeTabId: 'content:a.txt',
+      dirtyPaths: new Set(dirty.keys()),
+      systemReady: true,
+      ref,
+    }),
+  )
+  for (const page of [tree.props.children].flat(Infinity)) {
+    if (page?.props?.className !== 'workspace-tab-page') continue
+    const { path, registerSurface } = page.props.children.props
+    registerSurface(path, () => ({
+      dirtyDraft: () => dirty.get(path) ?? null,
+      save: async () => {
+        if (path === 'b.txt') {
+          await new Promise((resolve) => {
+            finishWrite = resolve
+            startWrite()
+          })
+        }
+        dirty.delete(path)
+        return true
+      },
+    }))
+  }
+  const pending = ref.current.saveAllDirty()
+  await delayedWriteStarted
+  assert.equal(dirty.has('a.txt'), false)
+  dirty.set('a.txt', {})
+  dirty.set('c.txt', {})
+  finishWrite()
+  assert.deepEqual(await pending, {
+    saved: ['b.txt'],
+    failed: ['a.txt', 'c.txt'],
+  })
+})
+
+test('操作完成时只重载干净文件和已确认放弃的草稿', () => {
+  globalThis.localStorage = { getItem: () => null }
+  const h = harness()
+  const render = () => h.render(() => useWorkspacePanel('project-a'))
+  let state = render()
+  for (const path of ['clean.txt', 'discard.txt', 'late.txt', 'unreported.txt'])
+    state.openFile(path)
+  state.setTabDirty('discard.txt', true)
+  state.setTabDirty('late.txt', true)
+  state.reloadAllTextTabs(
+    new Set(['late.txt', 'unreported.txt']),
+    new Set(['discard.txt']),
+  )
+  state = render()
+  assert.deepEqual(
+    state.openTabs.map((tab) => tab.reloadNonce),
+    [1, 1, undefined, undefined],
+  )
+  assert.deepEqual([...state.dirtyPaths], ['late.txt'])
+})
+
+test('连续关闭标签按顺序更新列表、激活项和脏标记', () => {
+  globalThis.localStorage = { getItem: () => null }
+  const h = harness()
+  const render = () => h.render(() => useWorkspacePanel('project-a'))
+  let state = render()
+  state.openFile('a.ts')
+  state.openFile('b.ts')
+  state.openDiff('b.ts')
+  state.setTabDirty('a.ts', true)
+  state.setTabDirty('b.ts', true)
+  state = render()
+
+  state.closeTab('diff:b.ts')
+  state.closeTab('content:a.ts')
+  state = render()
+  assert.deepEqual(
+    state.openTabs.map((tab) => tab.path),
+    ['b.ts'],
+  )
+  assert.equal(state.activeTabId, 'content:b.ts')
+  assert.deepEqual([...state.dirtyPaths], ['b.ts'])
+
+  state.openFile('c.ts')
+  state.closeTab('content:c.ts')
+  state.closeTab('content:b.ts')
+  state.selectTab('content:c.ts')
+  state = render()
+  assert.deepEqual(state.openTabs, [])
+  assert.equal(state.activeTabId, null)
+  assert.equal(state.dirtyPaths.size, 0)
+})
+
+test('路径栏与同一文件的差异视图有独立 key，切换时只渲染当前路径', () => {
+  const h = harness()
+  const openTabs = [
+    { path: 'a.ts', mode: 'diff' },
+    { path: 'b.ts', mode: 'diff' },
+  ]
+  for (const path of ['a.ts', 'b.ts']) {
+    const tree = h.render(() =>
+      FileViewerPanel({
+        project: { id: 'project-a' },
+        openTabs,
+        activeTabId: `diff:${path}`,
+        dirtyPaths: new Set(),
+        systemReady: true,
+      }),
+    )
+    const nodes = [tree.props.children].flat(Infinity)
+    const bars = nodes.filter(
+      (node) => node?.props?.className === 'workspace-file-context',
+    )
+    const diff = nodes.find((node) => node?.type === 'diff')
+    assert.equal(bars.length, 1)
+    assert.equal(bars[0].props['data-active-file'], path)
+    assert.equal(diff.props.path, path)
+    assert.notEqual(bars[0].key, diff.key)
+  }
 })
 
 test('会话列表和委派乱序响应、清空会话后的旧响应不会覆盖当前状态', async () => {

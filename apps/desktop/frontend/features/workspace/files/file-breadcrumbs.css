@@ -1,0 +1,94 @@
+.workspace-file-context {
+  flex: none;
+  container: file-context / inline-size;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-editor);
+}
+
+.workspace-file-context > :not(.file-breadcrumbs) {
+  flex: none;
+}
+
+.file-breadcrumbs,
+.file-breadcrumb-segment {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.file-breadcrumbs {
+  flex: 1 1 0;
+  overflow: hidden;
+}
+
+.file-breadcrumb-segment {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+.file-breadcrumb-segment > span {
+  flex: none;
+}
+
+.file-breadcrumb-overflow {
+  flex: none;
+}
+
+.file-breadcrumb-current {
+  flex: 0 1 auto;
+  min-width: min(60%, 140px);
+}
+
+@container file-context (max-width: 220px) {
+  .workspace-file-context .file-open-with > span {
+    display: none;
+  }
+}
+
+.file-breadcrumb-button {
+  display: block;
+  min-width: 0;
+  padding: 4px 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+}
+
+.file-breadcrumb-current .file-breadcrumb-button {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.file-breadcrumb-button:hover,
+.file-breadcrumb-button[data-state='open'] {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.file-breadcrumb-menu .external-editor-item span,
+.file-breadcrumb-menu .external-editor-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-breadcrumb-menu .external-editor-item svg {
+  flex: none;
+}
+
+.file-breadcrumb-menu [data-current] {
+  font-weight: 600;
+}

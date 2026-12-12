@@ -38,9 +38,12 @@ export function tabAfterClose(
   previous: readonly string[],
   current: ReadonlySet<string>,
   closed: string,
+  active?: string,
 ): string | undefined {
   const index = previous.indexOf(closed)
   if (index === -1 || current.has(closed)) return undefined
+  if (active !== undefined && current.has(active) && !previous.includes(active))
+    return undefined
   return (
     previous.slice(index + 1).find((id) => current.has(id)) ??
     previous

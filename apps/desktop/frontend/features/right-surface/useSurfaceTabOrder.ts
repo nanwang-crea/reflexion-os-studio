@@ -44,6 +44,7 @@ export function useSurfaceTabOrder(
       before.ids,
       new Set(realIds),
       before.activeId,
+      activeId,
     )
     if (neighbor && neighbor !== activeId) byId.get(neighbor)?.select()
   })

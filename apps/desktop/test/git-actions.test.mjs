@@ -34,7 +34,7 @@ const compiled = await build({
               : args.path === 'react/jsx-runtime'
                 ? `export const jsx=(type,props)=>({type,props}); export const jsxs=jsx; export const Fragment='fragment';`
                 : args.path.endsWith('api/workspace')
-                  ? `export const gitBranches=()=>globalThis.gitHarness.request('branches'); export const gitRemotes=()=>globalThis.gitHarness.request('remotes'); export const gitStage=()=>globalThis.gitHarness.request('stage'); export const gitUnstage=()=>globalThis.gitHarness.request('unstage'); export const gitFetch=()=>globalThis.gitHarness.request('fetch'); export const gitCommit=()=>{}; export const gitPush=()=>{}; export const gitPull=()=>{}; export const gitBranchCreate=()=>{}; export const gitBranchSwitch=()=>{}; export const gitRemoteAdd=()=>{}; export const gitRemoteRemove=()=>{};`
+                  ? `export const gitBranches=()=>globalThis.gitHarness.request('branches'); export const gitRemotes=()=>globalThis.gitHarness.request('remotes'); export const gitStage=()=>globalThis.gitHarness.request('stage'); export const gitUnstage=()=>globalThis.gitHarness.request('unstage'); export const gitFetch=()=>globalThis.gitHarness.request('fetch'); export const gitCommit=()=>{}; export const gitPush=()=>{}; export const gitPull=()=>globalThis.gitHarness.request('pull'); export const gitBranchCreate=()=>{}; export const gitBranchSwitch=()=>{}; export const gitRemoteAdd=()=>{}; export const gitRemoteRemove=()=>{};`
                   : args.path.endsWith('useAgentChanges')
                     ? `export const useAgentChanges=()=>({entries:[],refresh:async()=>{}});`
                     : `export const ${args.path.slice(2)}='${args.path.slice(2)}';`,
@@ -55,7 +55,7 @@ const status = {
   ahead: 0,
   behind: 0,
 }
-function harness() {
+function harness(overrides = {}) {
   const slots = []
   let cursor = 0
   let mounted = false
@@ -82,6 +82,7 @@ function harness() {
     },
     async request(kind) {
       calls.push(kind)
+      if (kind === 'pull' && h.pull) return h.pull
       if (kind === 'stage' && h.fail)
         throw new Error('index.lock: permission denied')
       if (kind === 'branches') return { branches: ['main'], remoteBranches: [] }
@@ -103,6 +104,7 @@ function harness() {
         loadGitStatus: () => h.request('status'),
         guardDirtyBuffersThen: async () => true,
         onOpenFile: () => {},
+        ...overrides,
       })
     },
     async mount() {
@@ -142,6 +144,32 @@ test('opening and staging only refresh local status; no implicit network fetch',
   assert.equal(updated.props.entries[0].staged, true)
   assert.equal(updated.props.busy, false)
 })
+test('Git pull keeps discard permission scoped to the original drafts until completion', async () => {
+  const discarded = new Map([['old.txt', {}]])
+  const reloads = []
+  const h = harness({
+    guardDirtyBuffersThen: async ({ onDiscard }) => {
+      onDiscard(discarded)
+      return true
+    },
+    reloadAllTextTabs: (drafts) => reloads.push(drafts),
+  })
+  let complete
+  h.pull = new Promise((resolve) => {
+    complete = resolve
+  })
+  await h.mount()
+  nodes(h.render())
+    .find((node) => node.props.title === '拉取并合并远端更新')
+    .props.onClick()
+  await settle()
+  assert.ok(h.calls.includes('pull'))
+  assert.deepEqual(reloads, [])
+  complete()
+  await settle()
+  assert.deepEqual(reloads, [discarded])
+})
+
 test('stage failure remains visible after refresh, and busy state is released', async () => {
   const h = harness()
   h.fail = true

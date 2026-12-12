@@ -1,3 +1,5 @@
+import type { WorkspaceTabGuard } from '../hooks/workspace/useWorkspaceTabGuard'
+import type { ReloadWorkspaceTabs } from '../features/workspace/types'
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from 'react'
 import type {
   Delegation,
@@ -104,9 +106,9 @@ export interface ReadyAppProps {
   selectTab: Panel['selectTab']
   requestCloseTab: (tabId: string) => Promise<void>
   setTabDirty: Panel['setTabDirty']
-  guardDirtyBuffersThen: () => Promise<boolean>
+  guardDirtyBuffersThen: WorkspaceTabGuard['guardDirtyBuffersThen']
   guardedResetWorkspaceFiles: () => Promise<boolean>
-  reloadAllTextTabs: Panel['reloadAllTextTabs']
+  reloadAllTextTabs: ReloadWorkspaceTabs
   loadOlderHistory: (
     sessionId: string,
     before: import('@reflexion-os-studio/runtime-client').HistoryCursor,

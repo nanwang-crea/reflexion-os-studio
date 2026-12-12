@@ -1,6 +1,5 @@
-import { createPortal } from 'react-dom'
 import { EmptyState } from '../../../components/feedback/EmptyState'
-import { useCallback, useImperativeHandle, useRef } from 'react'
+import { useCallback, useImperativeHandle, useRef, useState } from 'react'
 import type { Ref } from 'react'
 import type { Project, ResourceLink } from '@reflexion-os-studio/runtime-client'
 import type { ConfirmDialogState } from '../../../components/ConfirmDialog'
@@ -8,14 +7,17 @@ import { FolderIcon } from '../../../ui/icons'
 import { ContentView } from './ContentView'
 import { DiffViewer } from '../git/DiffViewer'
 import { isDesktopHost, isRemoteClient } from '../../../lib/environment'
+import { FileBreadcrumbs } from './FileBreadcrumbs'
+import { workspaceFileUri } from '@reflexion-os-studio/runtime-client'
 import { ExternalEditorMenu } from './ExternalEditorMenu'
 import { MarkdownFilePreview } from '../preview/MarkdownFilePreview'
 import { DelimitedFileView } from './DelimitedFileView'
 import { BinaryFilePreview } from '../preview/BinaryFilePreview'
 import { getPreviewKind } from '../preview/preview'
 import type { MonacoSurfaceHandle } from '../editor/MonacoSurface'
-import type { OpenFileTab } from '../types'
+import type { DirtyDrafts, OpenFileTab } from '../types'
 import { tabIdOf } from '../types'
+import { FileDisplayLayout } from '../FileDisplayLayout'
 
 /** surface 句柄 getter：调用时解引用，规避 useImperativeHandle 重建导致的陈旧闭包。 */
 type SurfaceGetter = () => MonacoSurfaceHandle | null
@@ -25,18 +27,18 @@ export interface FileViewerPanelHandle {
   saveDirty: (path: string) => Promise<boolean>
   /** 逐个保存所有脏文件，返回成功/失败清单（全部尝试，不提前终止）。 */
   saveAllDirty: () => Promise<{ saved: string[]; failed: string[] }>
+  getDirtyDrafts: () => DirtyDrafts
 }
 
 interface FileViewerPanelProps {
-  fileActionsTarget?: HTMLDivElement | null
-  externalActionTarget?: HTMLDivElement | null
+  visible?: boolean
   /** 当前激活项目；null 时展示占位提示。 */
   project: Project | null
   /** Rust System Runtime 可用性：文件读取依赖它。 */
   systemReady: boolean
   /** 已打开的标签（有序，前端保证不重复）。 */
   openTabs: OpenFileTab[]
-  /** 当前激活标签的 tabId（content=path / diff=path#diff）；null 表示无激活。 */
+  /** 当前激活标签的 ID，由 tabIdOf 生成。 */
   activeTabId: string | null
   /** 已修改未保存的文件路径集合。 */
   dirtyPaths: Set<string>
@@ -62,8 +64,8 @@ interface FileViewerPanelProps {
 export function FileViewerPanel(
   props: FileViewerPanelProps,
 ): React.JSX.Element {
-  const { project } = props
-  const fileActions = props.fileActionsTarget ?? null
+  const { project, visible = true } = props
+  const [fileActions, setFileActions] = useState<HTMLDivElement | null>(null)
   const activeTab =
     props.openTabs.find((tab) => tabIdOf(tab) === props.activeTabId) ?? null
   // 仅当激活标签是 diff 时非空：narrow 到 const，规避闭包内 activeTab 收窄丢失。
@@ -71,6 +73,8 @@ export function FileViewerPanel(
     activeTab !== null && activeTab.mode === 'diff' ? activeTab : null
 
   const surfaceGettersRef = useRef(new Map<string, SurfaceGetter>())
+  const dirtyPathsRef = useRef(props.dirtyPaths)
+  dirtyPathsRef.current = props.dirtyPaths
 
   const registerSurface = useCallback(
     (path: string, getter: SurfaceGetter | null): void => {
@@ -87,23 +91,47 @@ export function FileViewerPanel(
     return handle.save()
   }, [])
 
+  const getDirtyDrafts = useCallback((): DirtyDrafts => {
+    const drafts = new Map<string, object>()
+    for (const [path, getter] of surfaceGettersRef.current) {
+      const draft = getter()?.dirtyDraft()
+      if (draft) drafts.set(path, draft)
+    }
+    return drafts
+  }, [])
+
   const saveAllDirty = useCallback(async (): Promise<{
     saved: string[]
     failed: string[]
   }> => {
-    const saved: string[] = []
-    const failed: string[] = []
-    for (const path of props.dirtyPaths) {
-      if (await saveDirty(path)) saved.push(path)
-      else failed.push(path)
+    const saved = new Set<string>()
+    const failed = new Set<string>()
+    const paths = new Set([
+      ...dirtyPathsRef.current,
+      ...getDirtyDrafts().keys(),
+    ])
+    for (const path of paths) {
+      if (await saveDirty(path)) saved.add(path)
+      else failed.add(path)
     }
-    return { saved, failed }
-  }, [props.dirtyPaths, saveDirty])
+    for (const path of getDirtyDrafts().keys()) {
+      saved.delete(path)
+      failed.add(path)
+    }
+    for (const path of dirtyPathsRef.current) {
+      if (!surfaceGettersRef.current.get(path)?.()) {
+        saved.delete(path)
+        failed.add(path)
+      }
+    }
+    return { saved: [...saved], failed: [...failed] }
+  }, [getDirtyDrafts, saveDirty])
 
-  useImperativeHandle(props.ref, () => ({ saveDirty, saveAllDirty }), [
-    saveDirty,
-    saveAllDirty,
-  ])
+  useImperativeHandle(
+    props.ref,
+    () => ({ saveDirty, saveAllDirty, getDirtyDrafts }),
+    [saveDirty, saveAllDirty, getDirtyDrafts],
+  )
 
   if (project === null) {
     return (
@@ -120,30 +148,51 @@ export function FileViewerPanel(
   }
 
   return (
-    <div className="workspace-panel">
-      {activeTab !== null &&
-        activeTab.mode !== 'diff' &&
-        props.externalActionTarget &&
-        isDesktopHost &&
-        !isRemoteClient &&
-        createPortal(
-          <ExternalEditorMenu
+    <FileDisplayLayout fitWidth>
+      {visible && activeTab && (
+        <div
+          key={`file-context:${tabIdOf(activeTab)}`}
+          className="workspace-file-context"
+          data-active-file={activeTab.path}
+        >
+          <FileBreadcrumbs
             key={`${project.id}:${activeTab.path}`}
             projectId={project.id}
+            projectName={project.name ?? '项目'}
             path={activeTab.path}
-            disabled={!props.systemReady}
-            beforeOpen={async () => {
-              if (!props.dirtyPaths.has(activeTab.path)) return true
-              const confirmed = await props.confirm({
-                title: '先保存文件？',
-                message: '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
-                confirmLabel: '保存并打开',
-              })
-              return confirmed && (await saveDirty(activeTab.path))
-            }}
-          />,
-          props.externalActionTarget,
-        )}
+            activeContentPath={diffTab === null ? activeTab.path : undefined}
+            onOpenFile={
+              props.onResourceClick &&
+              ((path) =>
+                props.onResourceClick?.({
+                  kind: 'workspaceFile',
+                  projectId: project.id,
+                  path,
+                  uri: workspaceFileUri(project.id, path),
+                }))
+            }
+          />
+          <div ref={setFileActions} />
+          {activeTab.mode !== 'diff' && isDesktopHost && !isRemoteClient && (
+            <ExternalEditorMenu
+              key={`${project.id}:${activeTab.path}`}
+              projectId={project.id}
+              path={activeTab.path}
+              disabled={!props.systemReady}
+              beforeOpen={async () => {
+                if (!props.dirtyPaths.has(activeTab.path)) return true
+                const confirmed = await props.confirm({
+                  title: '先保存文件？',
+                  message:
+                    '保存 Studio 中的修改后，再用外部应用打开同一个文件。',
+                  confirmLabel: '保存并打开',
+                })
+                return confirmed && (await saveDirty(activeTab.path))
+              }}
+            />
+          )}
+        </div>
+      )}
       {props.openTabs.length === 0 && (
         <div className="workspace-panel-empty">
           <EmptyState
@@ -169,13 +218,13 @@ export function FileViewerPanel(
         const Content = kind === 'delimited' ? DelimitedFileView : ContentView
         return (
           <div
-            key={`${project.id}:${tab.path}#${tab.reloadNonce ?? 0}`}
+            key={`${project.id}:${tab.openedAt ?? 0}:${tab.path}#${tab.reloadNonce ?? 0}`}
             className="workspace-tab-page"
             style={{ display: active ? 'flex' : 'none' }}
           >
             {kind === 'markdown' ? (
               <MarkdownFilePreview
-                actionTarget={active ? fileActions : null}
+                actionTarget={active && visible ? fileActions : null}
                 projectId={project.id}
                 path={tab.path}
                 initialLine={tab.line}
@@ -188,7 +237,7 @@ export function FileViewerPanel(
             ) : (
               <Content
                 active={active}
-                actionTarget={active ? fileActions : null}
+                actionTarget={active && visible ? fileActions : null}
                 projectId={project.id}
                 path={tab.path}
                 initialLine={tab.line}
@@ -205,7 +254,7 @@ export function FileViewerPanel(
 
       {diffTab !== null && (
         <DiffViewer
-          key={tabIdOf(diffTab)}
+          key={`${project.id}:${diffTab.openedAt ?? 0}:${tabIdOf(diffTab)}`}
           projectId={project.id}
           path={diffTab.path}
           staged={diffTab.staged}
@@ -226,7 +275,7 @@ export function FileViewerPanel(
           getPreviewKind(activeTab.path),
         ) && (
           <BinaryFilePreview
-            key={`${project.id}:${activeTab.path}#${activeTab.reloadNonce ?? 0}`}
+            key={`${project.id}:${activeTab.openedAt ?? 0}:${activeTab.path}#${activeTab.reloadNonce ?? 0}`}
             projectId={project.id}
             path={activeTab.path}
             kind={
@@ -237,6 +286,6 @@ export function FileViewerPanel(
             }
           />
         )}
-    </div>
+    </FileDisplayLayout>
   )
 }

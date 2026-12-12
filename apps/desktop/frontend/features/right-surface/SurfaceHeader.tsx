@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps, type Ref } from 'react'
+import { useRef, type ComponentProps } from 'react'
 import { BrowserIcon } from '../browser/BrowserIcon'
 import { SurfaceTabs } from './SurfaceTabs'
 
@@ -8,8 +8,6 @@ export function SurfaceHeader({
   onCollapse,
   onNewPage,
   newPageDisabled,
-  fileActionsRef,
-  externalActionRef,
   ...tabs
 }: Omit<ComponentProps<typeof SurfaceTabs>, 'newPageRef'> & {
   expanded: boolean
@@ -17,8 +15,6 @@ export function SurfaceHeader({
   onCollapse: () => void
   onNewPage: () => void
   newPageDisabled: boolean
-  fileActionsRef?: Ref<HTMLDivElement>
-  externalActionRef?: Ref<HTMLDivElement>
 }) {
   const newPageRef = useRef<HTMLButtonElement>(null)
   return (
@@ -30,7 +26,6 @@ export function SurfaceHeader({
       <SurfaceTabs {...tabs} newPageRef={newPageRef} />
       <div className="browser-tabstrip-spacer" />
       <div className="surface-header-actions">
-        <div className="surface-file-action" ref={fileActionsRef} />
         <button
           type="button"
           className="browser-icon-button"
@@ -42,7 +37,6 @@ export function SurfaceHeader({
         >
           +
         </button>
-        <div className="surface-file-action" ref={externalActionRef} />
         <button
           type="button"
           className="browser-icon-button"
