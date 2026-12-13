@@ -80,6 +80,7 @@ function setup(t, host = desktop) {
   }
   globalThis.guardHarness = h
   const deps = {
+    projectId: 'project-a',
     openTabs: [],
     dirtyPaths: new Set(),
     closeTab() {},
@@ -150,11 +151,70 @@ test('save and close keeps the tab when the editor still has unsaved content', a
   s.deps.confirmAction = async () => 'confirm'
   const closed = []
   s.deps.closeTab = (id) => closed.push(id)
-  s.deps.filePanelRef.current = { saveDirty: async () => false }
+  s.deps.filePanelRef.current = {
+    saveDirty: async () => false,
+    getDirtyDrafts: () => new Map(),
+  }
   const { requestCloseTab } = s.render()
   await requestCloseTab('content:notes.txt')
   assert.deepEqual(closed, [])
   assert.match(s.notices[0], /已保留标签页/)
+})
+
+test('save and close stops before writing if the confirmed tab was replaced', async (t) => {
+  const s = setup(t)
+  const tab = { path: 'notes.txt', openedAt: 1 }
+  s.deps.openTabs = [tab]
+  s.deps.dirtyPaths = new Set([tab.path])
+  const closed = []
+  const writes = []
+  s.deps.closeTab = (id) => closed.push(id)
+  s.deps.filePanelRef.current = {
+    saveDirty: async (path) => {
+      writes.push(path)
+      return true
+    },
+    getDirtyDrafts: () => new Map(),
+  }
+  s.deps.confirmAction = async () => {
+    s.deps.openTabs = [{ ...tab, openedAt: 2 }]
+    s.render()
+    return 'confirm'
+  }
+  await s.render().requestCloseTab('content:notes.txt')
+  assert.deepEqual(writes, [])
+  assert.deepEqual(closed, [])
+})
+
+test('a delayed save never closes a file in a different project', async (t) => {
+  const s = setup(t)
+  const tab = { path: 'notes.txt', openedAt: 1 }
+  s.deps.openTabs = [tab]
+  s.deps.dirtyPaths = new Set([tab.path])
+  s.deps.confirmAction = async () => 'confirm'
+  const closed = []
+  s.deps.closeTab = (id) => closed.push(id)
+  let finishSave
+  let startSave
+  const started = new Promise((resolve) => {
+    startSave = resolve
+  })
+  s.deps.filePanelRef.current = {
+    saveDirty: () =>
+      new Promise((resolve) => {
+        finishSave = resolve
+        startSave()
+      }),
+    getDirtyDrafts: () => new Map(),
+  }
+  const pending = s.render().requestCloseTab('content:notes.txt')
+  await started
+  s.deps.projectId = 'project-b'
+  s.deps.openTabs = [{ ...tab, openedAt: 2 }]
+  s.render()
+  finishSave(true)
+  await pending
+  assert.deepEqual(closed, [])
 })
 
 test('switching projects keeps a draft edited after the discard prompt opened', async (t) => {

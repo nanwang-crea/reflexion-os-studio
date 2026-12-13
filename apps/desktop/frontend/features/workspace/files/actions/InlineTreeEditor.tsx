@@ -27,6 +27,7 @@ export function InlineTreeEditor({
     action === 'move' ? (path.split('/').pop() ?? '') : '',
   )
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   const closeRef = useRef(onClose)
@@ -87,12 +88,13 @@ export function InlineTreeEditor({
   }, [mount, action, directory])
   if (!mount) return null
   async function submit() {
-    if (busy) return
+    if (submitting.current) return
     const error = fileNameError(name)
     if (error) {
       setError(error)
       return
     }
+    submitting.current = true
     setBusy(true)
     setError(null)
     try {
@@ -101,6 +103,7 @@ export function InlineTreeEditor({
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error))
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
@@ -135,7 +138,7 @@ export function InlineTreeEditor({
         readOnly={busy}
         aria-busy={busy}
         onBlur={() => {
-          if (!busy) onClose()
+          if (!submitting.current) onClose()
         }}
         onChange={(event) => {
           setName(event.target.value)

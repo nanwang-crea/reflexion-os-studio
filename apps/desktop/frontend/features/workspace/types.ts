@@ -41,6 +41,16 @@ export function tabIdOf(tab: Pick<OpenFileTab, 'mode' | 'path'>): string {
   return `${tab.mode ?? 'content'}:${tab.path}`
 }
 
+export function isSameFileTabInstance(
+  current: OpenFileTab,
+  expected: OpenFileTab,
+): boolean {
+  return expected.openedAt === undefined
+    ? current === expected
+    : current.openedAt === expected.openedAt &&
+        current.reloadNonce === expected.reloadNonce
+}
+
 /** 每次编辑产生独立标记，用于确认某份草稿在异步操作期间是否变化。 */
 export type DirtyDrafts = ReadonlyMap<string, object>
 export type ReloadWorkspaceTabs = (discardedDrafts?: DirtyDrafts) => void

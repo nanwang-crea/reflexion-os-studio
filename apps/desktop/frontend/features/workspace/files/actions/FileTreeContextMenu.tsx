@@ -1,7 +1,13 @@
 import type { WorkspaceTabGuard } from '../../../../hooks/workspace/useWorkspaceTabGuard'
 import type { DirtyDrafts, ReloadWorkspaceTabs } from '../../types'
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { mutateWorkspaceFile } from '../../../../api/workspace-files'
 import { copyTextToClipboard } from '../../../../lib/clipboard'
 import { showToast } from '../../../../components/Toast'
@@ -37,6 +43,12 @@ export function FileTreeContextMenu({
   const [action, setAction] = useState<TreeAction | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const alive = useRef(true)
+  const renameDialog = useRef<HTMLDialogElement>(null)
+  const [renameCompletion, setRenameCompletion] = useState(0)
+  useLayoutEffect(() => {
+    // 等路径更新提交后再恢复输入，避免旧编辑器接收最后一次输入。
+    renameDialog.current?.close()
+  }, [renameCompletion])
   useEffect(() => {
     alive.current = true
     return () => {
@@ -78,15 +90,35 @@ export function FileTreeContextMenu({
       action === 'move'
         ? ({ action, path, to: child(parent(path), name) } as const)
         : { action, path }
-    await mutateWorkspaceFile(projectId, mutation)
-    if (!alive.current) return
-    if (destructive) reloadAllTextTabs?.(discardedDrafts)
-    onRefresh()
-    if (action === 'create') onOpenFile(path)
-    showToast('文件操作已完成', 'success')
+    if (mutation.action === 'move') {
+      const dialog = renameDialog.current
+      if (!dialog) return
+      dialog.showModal()
+    }
+    try {
+      await mutateWorkspaceFile(projectId, mutation)
+      if (!alive.current) return
+      if (destructive) reloadAllTextTabs?.(discardedDrafts)
+      onRefresh()
+      if (action === 'create') onOpenFile(path)
+      showToast('文件操作已完成', 'success')
+    } finally {
+      if (mutation.action === 'move' && alive.current)
+        setRenameCompletion((completion) => completion + 1)
+    }
   }
   return (
     <>
+      <dialog
+        ref={renameDialog}
+        className="dialog-overlay confirm-dialog-modal"
+        aria-label="正在重命名"
+        onCancel={(event) => event.preventDefault()}
+      >
+        <div className="dialog" role="status">
+          正在重命名…
+        </div>
+      </dialog>
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild disabled={!systemReady}>
           <div

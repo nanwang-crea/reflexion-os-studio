@@ -217,6 +217,24 @@ test('连续关闭标签按顺序更新列表、激活项和脏标记', () => {
   assert.equal(state.dirtyPaths.size, 0)
 })
 
+test('延迟关闭不能移除同一路径重新打开的标签', () => {
+  globalThis.localStorage = { getItem: () => null }
+  const h = harness()
+  const render = () => h.render(() => useWorkspacePanel('project-a'))
+  let state = render()
+  state.openFile('notes.txt')
+  state = render()
+  const old = state.openTabs[0]
+  state.closeTab('content:notes.txt')
+  state.openFile('notes.txt')
+  state.setTabDirty('notes.txt', true)
+  state.closeTab('content:notes.txt', old)
+  state = render()
+  assert.equal(state.openTabs.length, 1)
+  assert.notEqual(state.openTabs[0].openedAt, old.openedAt)
+  assert.equal(state.dirtyPaths.has('notes.txt'), true)
+})
+
 test('路径栏与同一文件的差异视图有独立 key，切换时只渲染当前路径', () => {
   const h = harness()
   const openTabs = [

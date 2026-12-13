@@ -9,7 +9,7 @@ import type {
 import { applyFileMutation } from './file-mutation-tabs'
 import { subscribeFileMutations } from '../../lib/workspace-file-events'
 import { transport } from '../../lib/transport'
-import { tabIdOf } from '../../features/workspace/types'
+import { isSameFileTabInstance, tabIdOf } from '../../features/workspace/types'
 
 export interface WorkspacePanelState {
   workspaceOpen: boolean
@@ -29,7 +29,7 @@ export interface WorkspacePanelState {
   openFile: (path: string, line?: number) => void
   openDiff: (path: string, options?: DiffOpenOptions) => void
   /** 按 tabId 关闭标签（同路径的 content 与 diff 标签互不影响）。 */
-  closeTab: (id: string) => void
+  closeTab: (id: string, expected?: OpenFileTab) => void
   /** 按 tabId 激活标签。 */
   selectTab: (id: string) => void
   /** 切换项目时清空属于上一个项目的文件标签与聚焦。 */
@@ -55,10 +55,15 @@ function initialFileTabs(): FileTabState {
   return { tabs: [], activeId: null, dirtyPaths: new Set() }
 }
 
-function closeFileTab(state: FileTabState, id: string): FileTabState {
+function closeFileTab(
+  state: FileTabState,
+  id: string,
+  expected?: OpenFileTab,
+): FileTabState {
   const index = state.tabs.findIndex((tab) => tabIdOf(tab) === id)
   if (index === -1) return state
   const closing = state.tabs[index]
+  if (expected && !isSameFileTabInstance(closing, expected)) return state
   const tabs = state.tabs.filter((tab) => tab !== closing)
   const neighbor = tabs[Math.min(index, tabs.length - 1)]
   const activeId =
@@ -167,8 +172,8 @@ export function useWorkspacePanel(
     [],
   )
 
-  const closeTab = useCallback((id: string): void => {
-    setFileTabs((state) => closeFileTab(state, id))
+  const closeTab = useCallback((id: string, expected?: OpenFileTab): void => {
+    setFileTabs((state) => closeFileTab(state, id, expected))
   }, [])
 
   useEffect(

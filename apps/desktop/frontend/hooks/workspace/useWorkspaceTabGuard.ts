@@ -5,14 +5,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isDesktopHost } from '../../lib/environment'
 import type { FileViewerPanelHandle } from '../../features/workspace/files/FileViewerPanel'
 import type { DirtyDrafts, OpenFileTab } from '../../features/workspace/types'
-import { tabIdOf } from '../../features/workspace/types'
+import { isSameFileTabInstance, tabIdOf } from '../../features/workspace/types'
 import type { ConfirmDialogState } from '../../components/ConfirmDialog'
 import type { ConfirmResult } from '../useConfirmDialog'
 
 interface WorkspaceTabGuardDeps {
+  projectId: string | null
   openTabs: OpenFileTab[]
   dirtyPaths: Set<string>
-  closeTab: (id: string) => void
+  closeTab: (id: string, expected?: OpenFileTab) => void
   resetWorkspaceFiles: () => void
   confirmAction: (state: ConfirmDialogState) => Promise<ConfirmResult>
   setNotice: (message: string) => void
@@ -50,6 +51,7 @@ export function useWorkspaceTabGuard(
   const requestCloseTab = useCallback(async (id: string): Promise<void> => {
     const {
       openTabs,
+      projectId,
       dirtyPaths,
       closeTab,
       confirmAction,
@@ -60,10 +62,20 @@ export function useWorkspaceTabGuard(
     if (tab === undefined) return
     const { path } = tab
     // diff 标签无编辑内核永不脏：不能被同 path 的 content 标签脏状态误拦。
-    if (tab.mode === 'diff' || !dirtyPaths.has(path)) {
-      closeTab(id)
+    const draft =
+      tab.mode === 'diff'
+        ? undefined
+        : filePanelRef.current?.getDirtyDrafts().get(path)
+    if (tab.mode === 'diff' || (!dirtyPaths.has(path) && !draft)) {
+      closeTab(id, tab)
       return
     }
+    const isCurrent = () =>
+      latest.current.projectId === projectId &&
+      latest.current.openTabs.some(
+        (current) =>
+          tabIdOf(current) === id && isSameFileTabInstance(current, tab),
+      )
     const fileName = path.split('/').pop() ?? path
     const result = await confirmAction({
       title: '有未保存的修改',
@@ -71,16 +83,23 @@ export function useWorkspaceTabGuard(
       confirmLabel: '保存并关闭',
       tertiaryLabel: '不保存',
     })
-    if (result === 'cancel') return
+    if (result === 'cancel' || !isCurrent()) return
     if (result === 'confirm') {
       const ok = (await filePanelRef.current?.saveDirty(path)) ?? false
+      if (!isCurrent()) return
       if (!ok) {
         setNotice('保存失败，已保留标签页；请在编辑器中查看错误。')
         return
       }
     }
-    // await 之后重新读取最新身份：closeTab 闭包捕获的激活态可能已过期。
-    latest.current.closeTab(id)
+    const currentDraft = latest.current.filePanelRef.current
+      ?.getDirtyDrafts()
+      .get(path)
+    if (currentDraft && (result === 'confirm' || currentDraft !== draft)) {
+      setNotice('操作期间有新的未保存修改，已保留标签页。')
+      return
+    }
+    latest.current.closeTab(id, tab)
   }, [])
 
   /** 缓冲守卫：dirtyPaths 非空时三键（保存全部/放弃/取消），返回是否可继续。 */

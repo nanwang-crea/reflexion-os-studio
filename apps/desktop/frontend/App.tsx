@@ -186,6 +186,7 @@ export default function App() {
   )
   const { requestCloseTab, guardDirtyBuffersThen, guardedResetWorkspaceFiles } =
     useWorkspaceTabGuard({
+      projectId: activeProjectId,
       openTabs,
       dirtyPaths,
       closeTab,
