@@ -63,10 +63,13 @@ export function StreamFilePreview({
   if (state.status === 'loading') return loading
   if (state.status === 'error') {
     return (
-      <div className="workspace-panel-empty">
-        <p role="status">
-          无法预览「{name}」：{state.message}
-        </p>
+      <div className="workspace-panel-empty workspace-preview-error">
+        <div role="status">
+          <p className="workspace-preview-error-title">
+            {mode === 'layout' ? '无法生成版式预览' : '无法预览此文件'}
+          </p>
+          <p className="workspace-preview-error-detail">{state.message}</p>
+        </div>
         <button
           type="button"
           className="workspace-preview-mode"

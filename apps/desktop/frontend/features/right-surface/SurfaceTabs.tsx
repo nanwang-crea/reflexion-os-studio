@@ -34,18 +34,70 @@ export function SurfaceTabs({
     const scroller = tabsScrollRef.current
     if (!scroller) return
     const controls = scroller.querySelectorAll<HTMLElement>('[data-tab-id]')
-    const measure = () => {
+    const measure = () =>
       setOverflow(scroller.scrollWidth > scroller.clientWidth)
-      scroller
-        .querySelector<HTMLElement>('[aria-selected="true"]')
-        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
     const observer = new ResizeObserver(measure)
     observer.observe(scroller)
     controls.forEach((control) => observer.observe(control))
     measure()
     return () => observer.disconnect()
-  }, [activeId, membership, tabsScrollRef])
+  }, [membership, tabsScrollRef])
+
+  useLayoutEffect(() => {
+    const scroller = tabsScrollRef.current
+    if (!scroller || activeId === undefined) return
+    // The overflow button may change the viewport width on the same update.
+    const frame = requestAnimationFrame(() => {
+      const tab = scroller
+        .querySelector('[aria-selected="true"]')
+        ?.closest<HTMLElement>('[data-tab-id]')
+      if (!tab) return
+      const start = tab.offsetLeft
+      const end = start + tab.offsetWidth
+      if (start < scroller.scrollLeft) scroller.scrollLeft = start
+      else if (end > scroller.scrollLeft + scroller.clientWidth)
+        scroller.scrollLeft = end - scroller.clientWidth
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeId, tabsScrollRef])
+
+  useLayoutEffect(() => {
+    const scroller = tabsScrollRef.current
+    if (!scroller) return
+    const onWheel = (event: WheelEvent) => {
+      if (
+        event.defaultPrevented ||
+        !event.cancelable ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.deltaX !== 0 ||
+        event.deltaY === 0
+      )
+        return
+      const maxScroll = scroller.scrollWidth - scroller.clientWidth
+      if (maxScroll <= 0) return
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? scroller.clientWidth
+            : 1
+      const current = scroller.scrollLeft
+      if (
+        (event.deltaY < 0 && current <= 0) ||
+        (event.deltaY > 0 && current >= maxScroll - 0.5)
+      )
+        return
+      event.preventDefault()
+      scroller.scrollLeft = Math.max(
+        0,
+        Math.min(maxScroll, current + event.deltaY * unit),
+      )
+    }
+    scroller.addEventListener('wheel', onWheel, { passive: false })
+    return () => scroller.removeEventListener('wheel', onWheel)
+  }, [tabsScrollRef])
 
   useLayoutEffect(() => {
     const focused = lastFocused.current
@@ -68,6 +120,8 @@ export function SurfaceTabs({
     <>
       <div
         className="surface-tabs-scroll"
+        data-overflow={overflow || undefined}
+        data-tauri-drag-region="false"
         ref={tabsScrollRef}
         role="tablist"
         aria-label="右侧标签页"

@@ -388,7 +388,39 @@ test('shared surface expands files, retains drafts across browser switches and r
       'readme.ts（差异）',
     ])
     await page.setViewportSize({ width: 600, height: 700 })
-    await nav.getByRole('button', { name: '查看全部标签' }).click()
+    const allTabs = nav.getByRole('button', { name: '查看全部标签' })
+    await allTabs.waitFor()
+    const scroller = nav.getByRole('tablist', { name: '右侧标签页' })
+    const addTab = nav.getByRole('button', { name: '新建网页标签' })
+    const addTabX = (await addTab.boundingBox()).x
+    assert.equal(await scroller.getAttribute('data-overflow'), 'true')
+    await scroller.evaluate((element) => {
+      element.scrollLeft = element.scrollWidth
+    })
+    const beforeWheel = await scroller.evaluate((element) => element.scrollLeft)
+    await scroller.hover()
+    await page.mouse.wheel(0, -120)
+    await page.waitForFunction(
+      (before) =>
+        document.querySelector('.surface-tabs-scroll').scrollLeft < before,
+      beforeWheel,
+    )
+    assert.equal((await addTab.boundingBox()).x, addTabX)
+    assert.equal(await diff.getAttribute('aria-selected'), 'true')
+    assert.equal(
+      await scroller.evaluate((element) => {
+        element.scrollLeft = 0
+        return element.dispatchEvent(
+          new WheelEvent('wheel', {
+            deltaY: -120,
+            cancelable: true,
+          }),
+        )
+      }),
+      true,
+      'wheel events pass through at the edge',
+    )
+    await allTabs.click()
     await page.getByRole('menuitem', { name: 'a.md' }).click()
     assert.equal(await draft.inputValue(), '未保存草稿')
     assert.equal(await fileContext.getAttribute('data-active-file'), 'a.md')

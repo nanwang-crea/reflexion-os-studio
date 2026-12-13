@@ -7,31 +7,51 @@
 }
 .tree-context-menu {
   z-index: 1200;
-  width: 220px;
-  max-width: calc(100vw - 16px);
+  width: min(208px, calc(100vw - 16px));
+  max-width: var(--radix-context-menu-content-available-width);
   max-height: var(--radix-context-menu-content-available-height);
   overflow: auto;
   padding: 5px;
-  background: var(--bg);
+  background: var(--bg-elevated);
   color: var(--text);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--shadow-lg);
-  font-size: 12px;
+  font-size: 13px;
 }
 .tree-context-label {
-  padding: 6px 9px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+  padding: 5px 7px 7px;
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-muted);
   font-size: 11px;
 }
+.tree-context-label span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tree-context-item {
-  padding: 7px 9px;
-  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 7px;
+  border-radius: 6px;
   outline: none;
   cursor: default;
+}
+.tree-context-menu svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.tree-context-item:not(.danger) svg {
+  color: var(--text-muted);
 }
 .tree-context-item[data-highlighted] {
   background: var(--bg-hover);
@@ -41,7 +61,7 @@
 }
 .tree-context-separator {
   height: 1px;
-  margin: 4px;
+  margin: 3px 2px;
   background: var(--border-subtle);
 }
 .tree-action-field {

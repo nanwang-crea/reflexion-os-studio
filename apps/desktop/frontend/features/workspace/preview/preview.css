@@ -17,6 +17,27 @@
   flex-direction: column;
 }
 
+.workspace-preview-error {
+  gap: 10px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-preview-error > div {
+  width: min(100%, 320px);
+}
+
+.workspace-preview-error-title {
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.workspace-preview-error-detail {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
 .content-view {
   position: relative;
   display: flex;

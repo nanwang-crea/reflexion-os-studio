@@ -11,6 +11,14 @@ import {
 import { mutateWorkspaceFile } from '../../../../api/workspace-files'
 import { copyTextToClipboard } from '../../../../lib/clipboard'
 import { showToast } from '../../../../components/Toast'
+import {
+  CopyIcon,
+  FileIcon,
+  FolderIcon,
+  PencilIcon,
+  RefreshIcon,
+  TrashIcon,
+} from '../../../../ui/icons'
 import type { WorkspaceFileMutation } from '@reflexion-os-studio/contracts'
 import { DeleteTreeDialog } from './DeleteTreeDialog'
 type TreeAction = WorkspaceFileMutation['action']
@@ -56,6 +64,8 @@ export function FileTreeContextMenu({
     }
   }, [])
   const container = target.directory ? target.path : parent(target.path)
+  const targetLabel =
+    target.path === '.' ? '工作区根目录' : target.path.split('/').at(-1)
   function selectTarget(element: EventTarget | null) {
     const row =
       element instanceof Element
@@ -152,23 +162,30 @@ export function FileTreeContextMenu({
           <ContextMenu.Content
             className="tree-context-menu"
             aria-label="文件操作菜单"
+            collisionPadding={8}
             onCloseAutoFocus={(event) => {
               if (action !== null) event.preventDefault()
             }}
           >
-            <ContextMenu.Label className="tree-context-label">
-              {target.path === '.' ? '工作区根目录' : target.path}
+            <ContextMenu.Label
+              className="tree-context-label"
+              title={target.path}
+            >
+              {target.directory ? <FolderIcon /> : <FileIcon />}
+              <span>{targetLabel}</span>
             </ContextMenu.Label>
             <ContextMenu.Item
               className="tree-context-item"
               onSelect={() => setAction('create')}
             >
+              <FileIcon />
               新建文件…
             </ContextMenu.Item>
             <ContextMenu.Item
               className="tree-context-item"
               onSelect={() => setAction('mkdir')}
             >
+              <FolderIcon />
               新建目录…
             </ContextMenu.Item>
             <ContextMenu.Separator className="tree-context-separator" />
@@ -183,12 +200,14 @@ export function FileTreeContextMenu({
                 )
               }}
             >
+              <CopyIcon />
               复制相对路径
             </ContextMenu.Item>
             <ContextMenu.Item
               className="tree-context-item"
               onSelect={onRefresh}
             >
+              <RefreshIcon />
               刷新文件树
             </ContextMenu.Item>
             {target.path !== '.' && (
@@ -198,12 +217,14 @@ export function FileTreeContextMenu({
                   className="tree-context-item"
                   onSelect={() => setAction('move')}
                 >
+                  <PencilIcon />
                   重命名…
                 </ContextMenu.Item>
                 <ContextMenu.Item
                   className="tree-context-item danger"
                   onSelect={() => setAction('delete')}
                 >
+                  <TrashIcon />
                   删除…
                 </ContextMenu.Item>
               </>

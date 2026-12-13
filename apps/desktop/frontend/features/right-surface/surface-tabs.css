@@ -2,13 +2,12 @@
   flex: 0 1 auto;
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
+  height: 40px;
   min-width: 0;
-  padding: 3px 6px;
-  overflow-x: auto;
-  /* 保留触控板和 Shift + 滚轮的横向滚动。 */
-  scrollbar-width: none;
+  padding: 3px 6px 0;
+  overflow: auto hidden;
   overscroll-behavior-x: contain;
   /* 标签文字不可选中，避免拖拽排序时被文本选择干扰 */
   user-select: none;
@@ -16,7 +15,31 @@
 }
 
 .surface-tabs-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+
+.surface-tabs-scroll:not([data-overflow])::-webkit-scrollbar {
   display: none;
+}
+
+.surface-tabs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.surface-tabs-scroll::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--border);
+}
+
+.surface-tabs-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .surface-tabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
 }
 
 .surface-tabs-scroll:focus-visible {
