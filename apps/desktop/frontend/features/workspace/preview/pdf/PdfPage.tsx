@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { TextLayer, type PDFPageProxy } from 'unpdf/pdfjs'
 
 const MAX_CANVAS_PIXELS = 8_000_000
-export const PDF_PAGE_PADDING = 12
-
 export function PdfPage({
   page,
   scale,

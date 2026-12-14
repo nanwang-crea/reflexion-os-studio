@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PDFDocumentProxy, PDFPageProxy } from 'unpdf/pdfjs'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type { PDFDocumentProxy } from 'unpdf/pdfjs'
 import { IS_MAC } from '../../../../lib/platform'
 import {
   changePreviewZoom,
@@ -7,14 +14,17 @@ import {
   PreviewZoom,
   type ZoomAction,
 } from '../../../../components/preview/PreviewZoom'
-import { PdfPage, PDF_PAGE_PADDING } from './PdfPage'
+import { PdfPageSlot } from './PdfPageSlot'
 import { PdfPageNavigation } from './PdfPageNavigation'
 import { PdfSearch } from './PdfSearch'
-
-type Zoom = number | 'page-width' | 'page-fit'
-
-// PDF points are 1/72 in; CSS pixels are 1/96 in.
-const PDF_CSS_SCALE = 96 / 72
+import {
+  layoutPdfPages,
+  PDF_PAGE_PADDING,
+  pdfPageAtOffset,
+  restorePdfOffset,
+  type PdfPageSize,
+  type PdfZoom,
+} from './pdf-page-layout'
 
 export function PdfReader({
   document,
@@ -23,10 +33,9 @@ export function PdfReader({
   document: PDFDocumentProxy
   name: string
 }): React.JSX.Element {
-  const [pageNumber, setPageNumber] = useState(1)
-  const [page, setPage] = useState<PDFPageProxy | null>(null)
-  const [failedPage, setFailedPage] = useState<number | null>(null)
-  const [zoom, setZoom] = useState<Zoom>('page-width')
+  const [position, setPosition] = useState({ top: 0, offset: 0 })
+  const [sizes, setSizes] = useState(() => new Map<number, PdfPageSize>())
+  const [zoom, setZoom] = useState<PdfZoom>('page-width')
   const [turns, setTurns] = useState(0)
   const [finding, setFinding] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -35,25 +44,87 @@ export function PdfReader({
   const expandRef = useRef<HTMLButtonElement>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const visiblePage = page?.pageNumber === pageNumber ? page : null
-  const rotation = ((visiblePage?.rotate ?? 0) + turns * 90) % 360
-  const natural = visiblePage?.getViewport({ scale: PDF_CSS_SCALE, rotation })
-  const fitWidth = natural
-    ? Math.max(0.01, (available.width - PDF_PAGE_PADDING * 2) / natural.width)
-    : 1
-  const scale =
-    typeof zoom === 'number'
-      ? zoom
-      : Math.min(
-          4,
-          fitWidth,
-          zoom === 'page-fit' && natural
-            ? Math.max(
-                0.01,
-                (available.height - PDF_PAGE_PADDING * 2) / natural.height,
-              )
-            : Infinity,
-        )
+  const layout = useMemo(
+    () => layoutPdfPages(document.numPages, sizes, available, zoom, turns),
+    [document.numPages, sizes, available, zoom, turns],
+  )
+  const previousLayout = useRef(layout)
+  const positionRef = useRef(position)
+  const { top, offset } = position
+  const pageIndex = pdfPageAtOffset(layout.pages, offset + 0.5)
+  const pageNumber = pageIndex + 1
+  const scale = layout.pages[pageIndex]?.scale ?? 1
+  // Mount only the visible pages and one screen of pages on each side.
+  const renderFrom = pdfPageAtOffset(layout.pages, offset - available.height)
+  const renderTo = pdfPageAtOffset(layout.pages, offset + 2 * available.height)
+
+  const reportPageSize = useCallback((number: number, size: PdfPageSize) => {
+    setSizes((current) => {
+      const previous = current.get(number)
+      if (previous?.width === size.width && previous.height === size.height)
+        return current
+      return new Map(current).set(number, size)
+    })
+  }, [])
+
+  const updatePosition = useCallback((top: number, offset: number) => {
+    const next = { top, offset }
+    positionRef.current = next
+    setPosition(next)
+  }, [])
+
+  const trackScroll = useCallback(
+    (scroll: HTMLDivElement) => {
+      const layout = previousLayout.current
+      const top = Math.max(0, scroll.scrollTop)
+      if (top === positionRef.current.top) return
+      // Scrollbars can round their end position. Always make the entire range reachable.
+      const physicalEnd = scroll.scrollHeight - scroll.clientHeight
+      const offset =
+        top > 0 && top >= physicalEnd - 0.5
+          ? layout.maxOffset
+          : Math.min(layout.maxOffset, top * layout.scrollRatio)
+      updatePosition(top, offset)
+    },
+    [updatePosition],
+  )
+
+  const scrollToOffset = useCallback(
+    (scroll: HTMLDivElement, target: number) => {
+      const layout = previousLayout.current
+      const offset = Math.min(target, layout.maxOffset)
+      scroll.scrollTop = offset / layout.scrollRatio
+      // Keep jumps exact even when a single scrollbar pixel maps to several document pixels.
+      updatePosition(Math.max(0, scroll.scrollTop), offset)
+    },
+    [updatePosition],
+  )
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    const page = layout.pages[pageIndex]
+    if (!scroll || !page) return
+    const width = Math.max(1, available.width - PDF_PAGE_PADDING * 2)
+    const maxLeft = Math.max(0, page.width - width)
+    if (scroll.scrollLeft > maxLeft) scroll.scrollLeft = maxLeft
+  }, [available.width, layout, pageIndex])
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current
+    const previous = previousLayout.current
+    previousLayout.current = layout
+    if (!scroll || previous === layout || positionRef.current.offset === 0)
+      return
+    // Keep the same page and progress through it when zoom or page sizes change.
+    scrollToOffset(
+      scroll,
+      restorePdfOffset(
+        previous.pages,
+        layout.pages,
+        positionRef.current.offset,
+      ),
+    )
+  }, [layout, scrollToOffset])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -84,28 +155,17 @@ export function PdfReader({
     return () => resize.disconnect()
   }, [])
 
-  useEffect(() => {
-    let current = true
-    void document.getPage(pageNumber).then(
-      (page) => {
-        if (current) setPage(page)
-      },
-      () => {
-        if (current) setFailedPage(pageNumber)
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [document, pageNumber])
-
   const goToPage = useCallback(
     (next: number): void => {
-      const page = Math.min(document.numPages, Math.max(1, next))
-      scrollRef.current?.scrollTo(0, 0)
-      setPageNumber(page)
+      const scroll = scrollRef.current
+      const pages = previousLayout.current.pages
+      const page = pages[Math.min(pages.length - 1, Math.max(0, next - 1))]
+      if (scroll && page) {
+        scroll.scrollLeft = 0
+        scrollToOffset(scroll, page.top)
+      }
     },
-    [document.numPages],
+    [scrollToOffset],
   )
 
   const adjustZoom = (action: ZoomAction): void => {
@@ -210,21 +270,25 @@ export function PdfReader({
         role="region"
         aria-label={`第 ${pageNumber} 页，共 ${document.numPages} 页`}
         tabIndex={0}
-        onKeyDown={(event) => {
-          if (event.key !== 'PageDown' && event.key !== 'PageUp') return
-          event.preventDefault()
-          goToPage(pageNumber + (event.key === 'PageDown' ? 1 : -1))
-        }}
+        onScroll={(event) => trackScroll(event.currentTarget)}
       >
-        {visiblePage && available.width > 0 ? (
-          <PdfPage
-            page={visiblePage}
-            scale={scale * PDF_CSS_SCALE}
-            rotation={rotation}
-          />
-        ) : (
-          <div className="workspace-panel-empty" role="status">
-            {failedPage === pageNumber ? '无法读取此页。' : '正在加载页面…'}
+        {available.width > 0 && (
+          <div className="pdf-pages" style={{ height: layout.scrollHeight }}>
+            {layout.pages.slice(renderFrom, renderTo + 1).map((page, index) => {
+              const number = renderFrom + index + 1
+              return (
+                <PdfPageSlot
+                  key={number}
+                  document={document}
+                  number={number}
+                  top={top + (page.top - offset)}
+                  height={page.height}
+                  scale={page.scale}
+                  turns={turns}
+                  onMeasure={reportPageSize}
+                />
+              )
+            })}
           </div>
         )}
       </div>

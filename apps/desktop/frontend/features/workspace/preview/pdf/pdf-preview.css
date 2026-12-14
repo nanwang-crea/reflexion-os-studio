@@ -70,6 +70,21 @@
   padding: 12px;
   background: var(--bg-editor);
   scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+
+.pdf-pages {
+  position: relative;
+  overflow-y: clip;
+}
+
+.pdf-page-slot {
+  position: absolute;
+  inset-inline: 0;
+}
+
+.pdf-page-placeholder {
+  height: 100%;
 }
 
 .pdf-sheet {

@@ -23,7 +23,7 @@ export function PdfPageNavigation({
       <button
         type="button"
         aria-label="上一页"
-        title="上一页（Page Up）"
+        title="上一页"
         disabled={page <= 1}
         onClick={() => onChange(page - 1)}
       >
@@ -42,7 +42,7 @@ export function PdfPageNavigation({
       <button
         type="button"
         aria-label="下一页"
-        title="下一页（Page Down）"
+        title="下一页"
         disabled={page >= count}
         onClick={() => onChange(page + 1)}
       >
